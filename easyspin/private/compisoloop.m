@@ -127,6 +127,16 @@ for iComponent = 1:nComponents
       if isfield(info_,'resfields')
         info.resfields{idx} = info_.resfields;
       end
+      if includeInverseDomain  % saffron: largest over the isotopologues
+        for name = {'nRFDirections','rfRWAError'}
+          if ~isfield(info_,name{1}), continue; end
+          if isfield(info,name{1})
+            info.(name{1}) = max(info.(name{1}),info_.(name{1}));
+          else
+            info.(name{1}) = info_.(name{1});
+          end
+        end
+      end
     end
 
   end
@@ -142,7 +152,7 @@ if thirdOutput
   if isfield(info,'resfields') && numel(info.resfields)==1
     info.resfields = info.resfields{1};
   end
-  if includeInverseDomain % for saffron: run information of the last isotopologue
+  if includeInverseDomain % for saffron: other run information of the last isotopologue
     if fdProvided
       info_.fd = data_invdomain;
     end

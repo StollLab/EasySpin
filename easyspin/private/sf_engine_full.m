@@ -175,7 +175,7 @@ end
 timeEvenPart = reversal=="timeeven";
 Uy = [];
 if timeEvenPart
-  Uy = spinrotation(Sys.Spins,[0 pi 0]);  % rotation by pi about y, Theta = Uy*K
+  Uy = sf_spinrotation(Sys.Spins,[0 pi 0]);  % rotation by pi about y, Theta = Uy*K
   logmsg(1,'  partial-sphere grid: time-even part of the initial state');
 end
 if reversal=="compute"
@@ -189,25 +189,15 @@ if reversal=="compute", info.reversedField = "compute"; end
 
 % RF pulses: their excitation operator is set up for each orientation. In
 % a shifted frame, they are propagated in the nuclear RF frame (see
-% sf_rfframe), with the rotating-wave approximation, if its error is below
-% rwaTolerance, and are stepped otherwise (see rfSteppedPropagators in
-% sf_propagate). For the error, rfDrive lists the largest field amplitude
-% (mT) and the frequency band (MHz) of each RF pulse, one row per point,
-% rfDriveEvent the RF pulse of each row, and rfDrivePoint the point (index
-% into the wave forms of the pulse in Vary, 0 for the single wave form in
-% Events).
+% sf_rfframe), with the rotating-wave approximation where its error is
+% below the threshold of sf_rfframe, and are stepped otherwise (see
+% rfSteppedPropagators in sf_propagate). For the error, rfDrive lists the
+% largest field amplitude (mT) and the frequency band (MHz) of each RF
+% pulse, one row per point, rfDriveEvent the RF pulse of each row, and
+% rfDrivePoint the point (index into the wave forms of the pulse in Vary,
+% 0 for the single wave form in Events).
 % The choice is made for each point, so that e.g. an RF sweep is stepped
 % only at the RF frequencies where the error is large.
-% Threshold on the relative error of the rotating-wave approximation (the
-% Bloch-Siegert shift relative to the nutation frequency). Measured
-% deviation from lab-frame stepping (largest difference relative to the
-% largest signal, single orientation) for the estimated error eps: Mims
-% ENDOR of 1H at 350 mT with RF pi pulses of 2.5, 5, 10, 20 us: eps =
-% 3.7e-3, 1.9e-3, 9.3e-4, 4.6e-4, deviation 9.6e-3, 3.1e-3, 1.3e-3, 9.4e-4;
-% 14N with |A| > 2*nuL, 10 us: eps = 2.0e-3, deviation 1.6e-3; time-domain
-% ENDOR with 1 us RF pi/2 pulses: eps = 4.2e-3, deviation 5.9e-3. The
-% deviation is 0.8 to 2.6 times eps.
-rwaTolerance = 0.01;
 rfEvents = find(cellfun(@(E) strcmp(E.type,'pulse') && isfield(E,'Channel') && strcmp(E.Channel,'rf'),Events));
 nRF = numel(rfEvents);
 useRFFrame = shiftedFrame && nRF>0;
@@ -216,7 +206,7 @@ rfDriveEvent = zeros(0,1);
 rfDrivePoint = zeros(0,1);
 rfPointsSize = cell(1,nRF);  % size of the array of wave forms in Vary, [] if none
 if useRFFrame
-  logmsg(1,'  RF pulses in the nuclear RF frame (rotating-wave approximation), stepped where its error exceeds %g',rwaTolerance);
+  logmsg(1,'  RF pulses in the nuclear RF frame (rotating-wave approximation), stepped where its error is too large');
   for k = 1:nRF
     iEvent = rfEvents(k);
     iPulse = find(pulseEvents==iEvent);
@@ -290,7 +280,7 @@ else
 end
 rfSetup = struct('rfEvents',rfEvents,'pulseEvents',pulseEvents,'nRFPhases',nRFPhases,...
   'useRFFrame',useRFFrame,'rfDrive',rfDrive,'rfDriveEvent',rfDriveEvent,...
-  'rfDrivePoint',rfDrivePoint,'rfPointsSize',{rfPointsSize},'rwaTolerance',rwaTolerance,...
+  'rfDrivePoint',rfDrivePoint,'rfPointsSize',{rfPointsSize},...
   'Spins',Sys.Spins,'nElectrons',Sys.nElectrons,...
   'averageDirections',averageOverChi && nRF>0,'chiRange',chiRange);
 
@@ -352,7 +342,7 @@ parfor (iOrientation = 1 : nOrientations, maxWorkers)
   if userInitState
     switch initStateBasis
       case 'uncoupled'
-        U = spinrotation(Sys.Spins,Orientations(iOrientation,:));
+        U = sf_spinrotation(Sys.Spins,Orientations(iOrientation,:));
         Sigma_ = U'*rho_M*U;
       case 'eigen'
         Sigma_ = initstate(Sys_L,Ham);
@@ -411,10 +401,13 @@ end
 if useRFFrame
   logmsg(1,'  RF pulses: largest relative error of the rotating-wave approximation %0.2g',max(rwaError));
   if any(nSteppedRF)
-    logmsg(1,'  RF pulses stepped (error above %g) at some points in %d of %d orientations',...
-      rwaTolerance,sum(nSteppedRF>0),nOrientations);
+    logmsg(1,'  RF pulses stepped (error too large) at some points in %d of %d orientations',...
+      sum(nSteppedRF>0),nOrientations);
   end
 end
+% largest error of the rotating-wave approximation of the RF pulses, also
+% where they were stepped (0 without RF frame)
+info.rfRWAError = max([0 rwaError]);
 if rfRandomPhase && any(nPhasesUsed>nRFPhases)
   logmsg(1,'  random RF phase: up to %d phases (counter-rotating RF field)',max(nPhasesUsed));
 end
@@ -657,14 +650,14 @@ end
 %   RF phase seen by the nuclei.
 %   In a shifted frame, the RF pulses are propagated in the nuclear RF
 %   frame (see sf_rfframe), and stepped in the shifted microwave frame
-%   instead at the points where the rotating-wave error exceeds
-%   rf.rwaTolerance. This is exact, since the RF operator has electron
-%   coherence order 0 and is the same in that frame. The stepped points are
-%   chosen once for all directions, from the largest error over them, so
-%   that the signal is a smooth function of the direction, as the average
-%   needs: a choice per direction would switch between the two methods
-%   from one direction to the next and change the signal by up to the
-%   rotating-wave error there.
+%   instead at the points where the rotating-wave error exceeds the
+%   threshold of sf_rfframe. This is exact, since the RF operator has
+%   electron coherence order 0 and is the same in that frame. The stepped
+%   points are chosen once for all directions, from the largest error over
+%   them, so that the signal is a smooth function of the direction, as the
+%   average needs: a choice per direction would switch between the two
+%   methods from one direction to the next and change the signal by up to
+%   the rotating-wave error there.
 %
 %   Input:
 %     X0x, X0y  RF operators for fields along x(Lab) and y(Lab), from
@@ -700,8 +693,7 @@ end
 Xp = cell(size(X0));
 stepped = false(size(rf.rfDrive,1),1);
 if rf.useRFFrame
-  [rfFrame,err,Xp] = sf_rfframe(P.Ham,P.V,X0,rf.Spins,rf.nElectrons,rf.rfDrive);
-  stepped = err>rf.rwaTolerance;
+  [rfFrame,err,Xp,stepped] = sf_rfframe(P.Ham,P.V,X0,rf.Spins,rf.nElectrons,rf.rfDrive);
   res.rwaError = max([0; err]);
   res.nStepped = sum(stepped);
   if ~isempty(P.Relaxation)
@@ -859,8 +851,14 @@ end
 %
 %   The settings of each RF pulse (rows of IQ and PhaseCycle, also for the
 %   points of the indirect dimensions in Vary) are repeated for each phase
-%   phi in phases, with the wave forms multiplied by exp(1i*phi). The
-%   signal is averaged over the phases, with weights 1/numel(phases):
+%   phi in phases, the settings of phase j following those of phase j-1:
+%   - RF pulses in the nuclear RF frame (rfFrame): the phases are passed in
+%     rfPhases. The propagator of each setting is computed once, for the
+%     phase 0, and rotated about G for each phase (see rfFramePropagators
+%     in sf_propagate), which stepped pulses cannot do: they get copies of
+%     their wave forms, multiplied by exp(1i*phi), there.
+%   - otherwise, the wave forms are multiplied by exp(1i*phi) here.
+%   The signal is averaged over the phases, with weights 1/numel(phases):
 %   - one RF pulse: the states after the pulse are averaged over its
 %     settings for all phases within each run (see sf_propagate)
 %   - several RF pulses: one run per phase, in which all RF pulses use the
@@ -888,6 +886,10 @@ for k = 1:numel(rfEvents)
   PC = Events{iEvent}.PhaseCycle;
   nSettings(k) = size(PC,1);
   Events{iEvent}.PhaseCycle = repmat(PC,nPhases,1) + repelem(phases(:),nSettings(k),size(PC,2));
+  if isfield(Events{iEvent},'rfFrame')
+    Events{iEvent}.rfPhases = phases(:);
+    continue
+  end
   Events{iEvent}.IQ = kron(phaseFactors,Events{iEvent}.IQ);
   if isstruct(Vary) && isfield(Vary,'Pulses') && ~isempty(Vary.Pulses{iPulse})
     Vary.Pulses{iPulse}.IQs = cellfun(@(IQ) kron(phaseFactors,IQ),Vary.Pulses{iPulse}.IQs,'UniformOutput',false);
@@ -1028,7 +1030,7 @@ if Sys.nNuclei>0
   error(err);
 end
 rho = initstate(SysE);
-Uy = spinrotation(SysE.Spins,[0 pi 0]);
+Uy = sf_spinrotation(SysE.Spins,[0 pi 0]);
 rhoEven = (rho + Uy*conj(rho)*Uy')/2;
 tol = 1e-10*norm(rho,1);
 if norm(rho-rhoEven,1)>tol, reversal = "timeeven"; end
@@ -1036,7 +1038,7 @@ if Sys.nElectrons>1
   nNucStates = Sys.nStates/size(rho,1);
   keepE = keep(1:nNucStates:end,1:nNucStates:end);  % electron part of the mask
   for iOri = 1:size(Orientations,1)
-    U = spinrotation(SysE.Spins,Orientations(iOri,:));
+    U = sf_spinrotation(SysE.Spins,Orientations(iOri,:));
     rhoL = U'*rhoEven*U;
     if norm(imag(rhoL(keepE)),1)>tol
       reversal = "compute";
@@ -1085,24 +1087,4 @@ for t = 1:numel(tensors2rotate)
   Sys_L.(tFrame_) = ang_L2T;
 end
 
-end
-
-%===============================================================================
-% spinrotation  Spin rotation operator for the mol->lab frame transformation
-%
-%   U = spinrotation(Spins,angles_M2L)
-%
-%   Input:
-%     Spins       spin quantum numbers of all spins (Sys.Spins)
-%     angles_M2L  Euler angles [phi theta chi] (radians) of the
-%                 transformation from the molecular frame to the lab frame
-%
-%   Output:
-%     U           rotation operator such that H_L = U'*H_M*U and
-%                 rho_L = U'*rho_M*U, consistent with rotatesystem
-function U = spinrotation(Spins,angles_M2L)
-U = 1;
-for S = Spins
-  U = kron(U,wignerd(S,angles_M2L(1),angles_M2L(2),angles_M2L(3)));
-end
 end

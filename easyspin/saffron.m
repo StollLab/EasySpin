@@ -90,7 +90,10 @@
 %             inhomogeneous line (nOffsets, manifold), the binned
 %             dimensions (binnedDims, manifold), and the number of RF
 %             field directions in the average over them in powders
-%             (nRFDirections, ENDOR)
+%             (nRFDirections, ENDOR), and the largest error of the
+%             rotating-wave approximation of the RF pulses (rfRWAError,
+%             full; Inf if the frequency range of an RF pulse covers a
+%             transition that the approximation leaves out)
 
 function varargout = saffron(Sys,Exp,Opt)
 

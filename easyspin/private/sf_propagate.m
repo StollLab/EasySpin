@@ -26,6 +26,11 @@
 %                   the pulse with the lab-frame field instead (see
 %                   rfSteppedPropagators), one value, or one per wave form
 %                   of the pulse in Vary
+%       rfPhases    RF pulses in a shifted simulation frame, optional: RF
+%                   carrier phases (rad, column) added to the settings of
+%                   the pulse. The settings are the rows of IQ for the
+%                   first phase, then for the second phase, etc., as if IQ
+%                   were kron(exp(1i*rfPhases),IQ) (see rfFramePropagators)
 %     Relaxation  relaxation structure, [] without relaxation, with fields
 %       Gamma             relaxation superoperator (1/µs), from
 %                         sf_relaxationsuperoperator
@@ -269,7 +274,11 @@ for iPoints = 1 : nPoints
         LoadfromArray(Events{iEvent}.rfStepped,DimensionIndices);  % per point (see sf_engine_full)
       if stepped
         % stepped with the lab-frame field, without the rotating-wave
-        % approximation
+        % approximation, with a copy of the wave form for each RF carrier
+        % phase (the counter-rotating field is not rotated by the phase)
+        if isfield(Events{iEvent},'rfPhases')
+          IQ = kron(exp(1i*Events{iEvent}.rfPhases(:)),IQ);
+        end
         Events{iEvent}.Propagation = rfSteppedPropagators(Events{iEvent},IQ,startPhase,Ham0,Relaxation);
       else
         % nuclear RF frame: the lab-frame field at the middle of each step
@@ -844,7 +853,7 @@ end
 %
 %   Input:
 %     Event       pulse event; uses Propagation (results of an earlier
-%                 call), PhaseCycle, TimeStep, xOp, yOp, CoherenceOrder,
+%                 call), TimeStep, xOp, yOp, CoherenceOrder,
 %                 Relaxation, Detection, vertRes, and MaxWave (amplitude
 %                 scale of the lookup table, optional; default max(abs(IQ)))
 %     IQ          field of each time step in the simulation frame (MHz; rows:
@@ -872,7 +881,7 @@ if isfield(Prop,'IQ') && isequal(Prop.IQ,IQ) && Prop.TimeStep==Event.TimeStep
   return
 end
 
-nPhaseSteps = size(Event.PhaseCycle,1);
+nPhaseSteps = size(IQ,1);
 
 %------------------------------------------------------------
 % convert the IQ wave form into a binary form, so that it
@@ -1142,7 +1151,7 @@ end
 %   The RF pulse is propagated in the frame rotating at F = Event.FrameFreq
 %   about the generator G = V*diag(f)*V', which is diagonal in the
 %   eigenbasis V of the static Hamiltonian H (labels f, see
-%   sf_engine_full). G commutes with H, so H is not truncated. In the
+%   sf_rfframe). G commutes with H, so H is not truncated. In the
 %   frame, H_rot = diag(E - F*f) in the eigenbasis, and only the parts of
 %   the RF field that rotate with the frame are kept (rotating-wave
 %   approximation): H1 = conj(c)*Xp + c*Xp', where c is the lab-frame field
@@ -1154,42 +1163,49 @@ end
 %   q.*U.*q.' (q = exp(-1i*pi*F*f*dt)), rotated about G by the lab-frame
 %   phase of the field at the middle of the step, which IQ includes. The
 %   product of the steps is therefore the lab-frame propagator.
-%   The propagators are computed for the pulse starting at t = 0. A start
-%   phase phi of the whole pulse (the field times exp(1i*phi)) rotates
-%   them about G: U -> D*U*D' with D = diag(exp(-1i*phi*f)) in the
+%   The propagators are computed for the pulse starting at t = 0, with RF
+%   phase 0. A phase phi of the whole pulse (the field times exp(1i*phi))
+%   rotates them about G: U -> D*U*D' with D = diag(exp(-1i*phi*f)) in the
 %   eigenbasis, since H commutes with G and the kept RF terms change their
-%   phase under this rotation like the field. So the propagators of a pulse
-%   are computed once and reused at all start times. The rotation is
-%   included in the transformation back to the product basis, W = V*D.
+%   phase under this rotation like the field. The start phase and the RF
+%   carrier phases of the average over the random RF phase
+%   (Event.rfPhases) are such phases. So the propagators of each setting
+%   of the pulse are computed once and reused at all start times and RF
+%   phases. The rotation is included in the transformation back to the
+%   product basis, W = V*D.
 %
 %   Input:
 %     Event       RF pulse event; uses rfFrame (V, E, f, Xp, and, with
 %                 relaxation, Gamma and equilibriumState in the eigenbasis),
-%                 FrameFreq (MHz), Propagation, TimeStep, Relaxation, and
+%                 FrameFreq (MHz), rfPhases (optional, see the input Events
+%                 of sf_propagate), Propagation, TimeStep, Relaxation, and
 %                 the fields used by pulsePropagators
 %     IQ          lab-frame field (mT) at the middle of each time step,
-%                 for the pulse starting at t = 0 (rows: phase cycle steps,
-%                 columns: time steps)
+%                 for the pulse starting at t = 0 with RF phase 0 (rows:
+%                 settings of the pulse, columns: time steps)
 %     startPhase  phase of the field at the start time of the pulse (rad)
 %
 %   Output:
 %     Prop        structure as from pulsePropagators (Utotal, or Ltotal,
 %                 SigmaOffsetTotal and an empty PhaseTotal), in the product
-%                 basis, with the fields
+%                 basis, with one row per setting and RF phase (the rows of
+%                 IQ for each RF phase in turn), and the fields
 %       eigen       propagators in the eigenbasis and their lookup table,
-%                   for the pulse starting at t = 0
-%       IQ, TimeStep, FrameFreq, startPhase  inputs of these propagators
+%                   for the pulse starting at t = 0 with RF phase 0
+%       IQ, TimeStep, FrameFreq, startPhase, rfPhases  inputs of these
+%                   propagators
 function Prop = rfFramePropagators(Event,IQ,startPhase)
 Prop = Event.Propagation;
 F = Event.FrameFreq;
+rfPhases = 0;
+if isfield(Event,'rfPhases'), rfPhases = Event.rfPhases(:); end
 if isfield(Prop,'IQ') && isequal(Prop.IQ,IQ) && Prop.TimeStep==Event.TimeStep && ...
-    Prop.FrameFreq==F && Prop.startPhase==startPhase
+    Prop.FrameFreq==F && Prop.startPhase==startPhase && isequal(Prop.rfPhases,rfPhases)
   return
 end
 
 fr = Event.rfFrame;
 f = fr.f;
-W = fr.V.*exp(-1i*startPhase*f.');  % V*D, rotation about G by the start phase
 
 % Pulse event in the eigenbasis; its propagators and lookup table are kept
 % while the frame frequency stays the same (pulsePropagators reuses the
@@ -1212,34 +1228,46 @@ if Event.Relaxation
 end
 eigenProp = pulsePropagators(eigenEvent,IQ,Ham0,RelaxationEigen);
 
-% Back to the product basis, with the rotation by the start phase
+% Back to the product basis, with the rotation by the start phase plus the
+% RF phase, W = V*D, for each RF phase
+nPhases = numel(rfPhases);
 Prop = struct;
 if ~Event.Relaxation
-  Prop.Utotal = cellfun(@(U) W*U*W', eigenProp.Utotal,'UniformOutput',false);
+  nSettings = size(eigenProp.Utotal,1);
+  Prop.Utotal = cell(nPhases*nSettings,size(eigenProp.Utotal,2));
 else
+  [nSettings,nWavePoints] = size(eigenProp.Ltotal);
+  Prop.Ltotal = cell(nPhases*nSettings,nWavePoints);
+  Prop.SigmaOffsetTotal = cell(nPhases*nSettings,nWavePoints);
+  Prop.PhaseTotal = [];
+end
+for j = 1:nPhases
+  W = fr.V.*exp(-1i*(startPhase+rfPhases(j))*f.');
+  rows = (j-1)*nSettings + (1:nSettings);
+  if ~Event.Relaxation
+    Prop.Utotal(rows,:) = cellfun(@(U) W*U*W', eigenProp.Utotal,'UniformOutput',false);
+    continue
+  end
   % vec(W*sigma*W') = R'*vec(sigma); the rotation about G, d(i)*conj(d(j))
   % for the vectorized state, is included in each step
   R = kron(W.',W');
-  [nPhaseSteps,nWavePoints] = size(eigenProp.Ltotal);
-  Prop.Ltotal = cell(nPhaseSteps,nWavePoints);
-  Prop.SigmaOffsetTotal = cell(nPhaseSteps,nWavePoints);
-  for iPhaseStep = 1:nPhaseSteps
+  for iSetting = 1:nSettings
     for iWavePoint = 1:nWavePoints
-      d = eigenProp.PhaseTotal{iPhaseStep}(:,iWavePoint);
+      d = eigenProp.PhaseTotal{iSetting}(:,iWavePoint);
       p = d.*d';
       p = p(:);
-      L = p.*eigenProp.Ltotal{iPhaseStep,iWavePoint}.*p';
-      Prop.Ltotal{iPhaseStep,iWavePoint} = R'*L*R;
-      Prop.SigmaOffsetTotal{iPhaseStep,iWavePoint} = R'*(p.*eigenProp.SigmaOffsetTotal{iPhaseStep,iWavePoint});
+      L = p.*eigenProp.Ltotal{iSetting,iWavePoint}.*p';
+      Prop.Ltotal{rows(iSetting),iWavePoint} = R'*L*R;
+      Prop.SigmaOffsetTotal{rows(iSetting),iWavePoint} = R'*(p.*eigenProp.SigmaOffsetTotal{iSetting,iWavePoint});
     end
   end
-  Prop.PhaseTotal = [];
 end
 Prop.eigen = eigenProp;
 Prop.IQ = IQ;
 Prop.TimeStep = Event.TimeStep;
 Prop.FrameFreq = F;
 Prop.startPhase = startPhase;
+Prop.rfPhases = rfPhases;
 end
 
 
