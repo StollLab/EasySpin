@@ -148,20 +148,27 @@ function bytes = base64decode(str)
 % Decode Base64 string into column vector of bytes (uint8). Characters
 % outside the Base64 alphabet (e.g. whitespace) are ignored.
 
+% Lookup table over all char codes (0..65535): 6-bit values for the Base64
+% alphabet, 64 for the padding character '=', 255 for characters to ignore
 alphabet = ['A':'Z' 'a':'z' '0':'9' '+/'];
-lut = zeros(1,256,'uint8');
+lut = 255*ones(1,65536,'uint8');
 lut(double(alphabet)+1) = 0:63;
-valid = false(1,256);
-valid(double([alphabet '='])+1) = true;
+lut(double('=')+1) = 64;
 
-str = str(valid(min(double(str),255)+1));
-if mod(numel(str),4)~=0
+% Look up all characters in one pass (uint16 indexing is faster than double)
+v = lut(uint16(str)+1);
+if any(v==255)
+  v(v==255) = [];
+end
+if mod(numel(v),4)~=0
   error('Invalid Base64 data: number of characters is not a multiple of 4.');
 end
-nPad = numel(str) - numel(regexprep(str,'=+$',''));
+nPad = numel(v) - find(v~=64,1,'last');
+if isempty(nPad), nPad = numel(v); end
+v(v==64) = 0;
 
 % Convert groups of 4 characters (4x6 bits) to 3 bytes (3x8 bits)
-v = reshape(lut(double(str)+1),4,[]);
+v = reshape(v,4,[]);
 b1 = bitor(bitshift(v(1,:),2),bitshift(v(2,:),-4));
 b2 = bitor(bitshift(v(2,:),4),bitshift(v(3,:),-2));
 b3 = bitor(bitshift(v(3,:),6),v(4,:));
