@@ -80,15 +80,14 @@ for iCurve = 1:numel(CurveList)
       error('Data is not Base64 encoded. Cannot read file.');
     end
 
-    % Append 6 zero bits to each double (64 bits) to pad to 9 base64
-    % chars per entry (9*6=72 bits=9 chars)
-    data_txt(data_txt=='=') = 'A';
-
-    % Decode (9 bytes per double)
+    % Decode base64 chars into bytes, then typecast to double.
+    % Each double (8 bytes = 64 bits) is encoded separately as 12 base64
+    % chars (72 bits): 11 data chars and one '=' padding char. base64decode
+    % decodes each inner '=' as zero bits, giving a ninth (padding) byte
+    % per double, and drops the padding byte of the last double.
     bytestream_ = base64decode(data_txt);
-    
-    bytestream_(9:9:end) = []; % remove every ninth byte (double has 8 bytes)
-    data = typecast(bytestream_,'double'); % typecast without changing the underlying data
+    bytestream_(9:9:end) = []; % remove padding bytes
+    data = typecast(bytestream_,'double');  % typecast without changing the underlying data
     Curves.(Name).data = data;
 
     % Check whether all chars got decoded and typecast.

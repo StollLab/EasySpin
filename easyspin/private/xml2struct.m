@@ -117,7 +117,10 @@ for count = 1:getLength(childNodes)
   end
 
   str = rowchar(getTextContent(theChild));
-  if all(isspace(str)), continue; end
+
+  % Skip whitespace-only content.
+  if isempty(regexp(str,'\S','once')), continue; end
+  
   if isfield(text,textfield)
     % <element>Text <!--Comment--> More text</element>: append the text
     text.(textfield) = [text.(textfield) str];
@@ -173,6 +176,8 @@ function name = validName(name)
 % Convert XML name to valid MATLAB field name.
 
 name = char(name);
+if isvarname(name), return; end
+
 name = strrep(name, '-', '_dash_');
 name = strrep(name, ':', '_colon_');
 name = strrep(name, '.', '_dot_');
