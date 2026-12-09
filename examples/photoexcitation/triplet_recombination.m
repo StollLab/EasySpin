@@ -17,7 +17,7 @@ Triplet.lwpp = 1;  % mT
 
 % Experimental parameters
 Exp.mwFreq = 9.5;  % GHz
-Exp.Range = [300 380];  % mT
+Exp.Field = [300 380];  % mT
 Exp.Harmonic = 0;  % time-resolved EPR: no field modulation
 
 % Shortcut for recombination triplet: exclusive population of T0 level
@@ -30,15 +30,15 @@ Triplet.initState = 'T0';
 
 % Plotting energy level diagrams for x, y and z orientations and powder spectrum
 subplot(4,1,1)
-levelsplot(Triplet,'x',Exp.Range,Exp.mwFreq);
+levelsplot(Triplet,'x',Exp.Field,Exp.mwFreq);
 title('B0 || x')
 
 subplot(4,1,2)
-levelsplot(Triplet,'y',Exp.Range,Exp.mwFreq);
+levelsplot(Triplet,'y',Exp.Field,Exp.mwFreq);
 title('B0 || y')
 
 subplot(4,1,3)
-levelsplot(Triplet,'z',Exp.Range,Exp.mwFreq);
+levelsplot(Triplet,'z',Exp.Field,Exp.mwFreq);
 title('B0 || z')
 
 subplot(4,1,4)

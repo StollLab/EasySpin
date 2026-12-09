@@ -1,4 +1,4 @@
-function ok = test()
+function ok = test() %#ok<FNDEF>
 
 % resfields_eig should give the same thermal intensities as resfields
 % when nuclei are present (nuclear population normalization)
@@ -8,7 +8,7 @@ Sys.Nucs = '1H';
 Sys.A = 200;  % MHz
 
 Exp.mwFreq = 95;  % GHz
-Exp.Range = [3300 3500];  % mT
+Exp.Field = [3300 3500];  % mT
 Exp.Temperature = 1;  % K
 
 Opt.Threshold = 0;

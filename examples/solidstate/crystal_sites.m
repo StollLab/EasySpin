@@ -10,7 +10,7 @@ P1.lwpp = 0.03;              % mT
 
 % Experimental parameters
 Exp.mwFreq = 9.5;            % GHz
-Exp.CenterSweep = [339 10];  % mT
+Exp.Field = [334 344];  % mT
 
 % P1 and crystal orientation, crystal symmetry
 ma = 54.7361;                       % magic angle (deg)

@@ -12,7 +12,7 @@ Sys.g = [2.01 2.04 2.07];
 Sys.Nucs = '1H';
 Sys.A = [150 90 130];
 Sys.lw = 2;
-Exp.mwFreq = 95; Exp.CenterSweep = [3330 240];
+Exp.mwFreq = 95; Exp.Field = [3210 3450];
 [x,y] = pepper(Sys,Exp);
 y = addnoise(y,200,'n');
 

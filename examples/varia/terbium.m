@@ -35,7 +35,7 @@ set(h,'LineWidth',1.5);
 xlabel('magnetic field (T)');
 ylabel('energy (GHz)');
 
-Exp.Range = [0 B0max];
+Exp.Field = [0 B0max];
 Exp.SampleFrame = [0 0 0]; % crystal orientation in spectrometer
 
 % Define a set of microwave frequencies (log scale)

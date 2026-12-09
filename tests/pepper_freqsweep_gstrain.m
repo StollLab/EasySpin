@@ -1,4 +1,4 @@
-function [ok,data] = test(opt,olddata)
+function [ok,data] = test(opt,olddata) %#ok<FNDEF>
 
 % Frequency sweep with pepper, g strain
 clear Sys Exp
@@ -7,7 +7,7 @@ Sys.StrainPars = {'g(1)','g(2)','g(3)'};
 Sys.StrainFWHM = [0.02 0.01 0.003];
 
 Exp.Field = 340; % mT
-Exp.mwRange = [9 10]; % GHz
+Exp.mwFreq = [9 10]; % GHz
 
 [x,y] = pepper(Sys,Exp);
 

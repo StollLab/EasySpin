@@ -1,4 +1,4 @@
-function ok = test(opt)
+function ok = test(opt) %#ok<FNDEF>
 
 % Check that explicit and binning accumulation give the same dispersion
 % spectrum when both Gaussian and Lorentzian broadening are present. This
@@ -9,7 +9,7 @@ Sys.Nucs = '1H';
 Sys.A = 20;
 Sys.lw = [0.1 0.05];
 Exp.mwFreq = 9.5;
-Exp.Range = [336 343];
+Exp.Field = [336 343];
 Exp.nPoints = 2000;
 
 harmonics = [0 1];

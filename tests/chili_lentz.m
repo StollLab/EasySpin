@@ -1,4 +1,4 @@
-function ok = test()
+function ok = test() %#ok<FNDEF>
 
 % Left-to-right (Lentz) and right-to-left continued-fraction evaluation
 % must give the same spectrum on the full abscissa
@@ -6,7 +6,7 @@ function ok = test()
 Sys.g = [2.008 2.006 2.003];
 Sys.tcorr = 1e-9;
 
-Exp.Range = [336 340];
+Exp.Field = [336 340];
 Exp.mwFreq = 9.4788;
 Exp.nPoints = 1000;
 

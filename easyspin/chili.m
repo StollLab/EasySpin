@@ -31,12 +31,12 @@
 %                       [L1 M1 K1 lambda1; L2 M2 K2 lambda2; ...]
 %
 %    Exp: experimental parameter settings
-%      mwFreq         microwave frequency, in GHz (for field sweeps)
-%      Range          sweep range, [sweepmin sweepmax], in mT (for field sweeps)
-%      CenterSweep    sweep range, [center sweep], in mT (for field sweeps)
-%      Field          static field, in mT (for frequency sweeps)
-%      mwRange        sweep range, [sweepmin sweepmax], in GHz (for frequency sweeps)
-%      mwCenterSweep  sweep range, [center sweep], in GHz (for frequency sweeps)
+%      mwFreq         microwave frequency, in GHz
+%                       field sweep: mwFreq (single value)
+%                       frequency sweep: [min max]
+%      Field          magnetic field, in mT
+%                       field sweep: [min max], omit for automatic range
+%                       frequency sweep: Field (single value)
 %      nPoints        number of points
 %      Harmonic       detection harmonic: 0, 1, 2
 %      ModAmp         peak-to-peak modulation amplitude, in mT (field sweeps only)
@@ -109,27 +109,26 @@ Exp = adddefaults(Exp,DefaultExp);
 
 logmsg(1,'Experiment:');
 
-% Field or frequency sweep, mw frequency, field, number of points
-allowZeroField = false;
-FieldSweep = p_sweeptype(Exp,allowZeroField);
-Exp.FrequencySweep = ~FieldSweep;
-logmsg(1,'  %d points',Exp.nPoints);
-
-% Sweep range from CenterSweep or Range (CenterSweep has precedence),
-% stored in Exp.Range or Exp.mwRange ([] for automatic range, which is
-% available for field sweeps only)
+% Field or frequency sweep, sweep range ([] for automatic range, which is
+% available for field sweeps only), number of points
+[SweepAxis,SweepRange] = p_sweepaxis(Exp,{'Field','mwFreq'});
+FieldSweep = strcmp(SweepAxis,'Field');
 if FieldSweep
-  Exp.Range = p_sweeprange(Exp,false,false);
-  Exp.CenterSweep = [];
-  SweepAutoRange = isempty(Exp.Range);
-else
-  Exp.mwRange = p_sweeprange(Exp,true,false);
-  Exp.mwCenterSweep = [];
-  if isempty(Exp.mwRange)
-    error('Either Exp.mwRange or Exp.mwCenterSweep need to be given.');
+  if any(SweepRange<0)
+    error('Negative fields in Exp.Field are not supported.');
   end
-  SweepAutoRange = false;
+else
+  if isempty(SweepRange)
+    error('Give the frequency range in Exp.mwFreq = [min max] (GHz).');
+  end
+  if Exp.Field==0
+    error('Exp.Field cannot be zero.');
+  end
 end
+Exp.FrequencySweep = ~FieldSweep;
+Exp.(SweepAxis) = SweepRange;
+SweepAutoRange = isempty(SweepRange);
+logmsg(1,'  %d points',Exp.nPoints);
 
 % Microwave phase: unlike pepper and garlic, Exp.mwPhase is not flipped for
 % frequency sweeps, since chili_single applies it to the complex spectrum,
@@ -375,8 +374,9 @@ end
 %===============================================================================
 % Single-isotopologue spectrum
 %===============================================================================
-% Exp and Opt have been parsed by chili(); Exp.Range is empty for automatic
-% range determination.
+% Exp and Opt have been parsed by chili(). The swept quantity (Exp.Field
+% for field sweeps, Exp.mwFreq for frequency sweeps) holds the sweep range.
+% Exp.Field is empty for automatic range determination.
 function [xAxis,outspec,info] = chili_single(Sys,Exp,Opt)
 
 FieldSweep = ~Exp.FrequencySweep;
@@ -513,29 +513,22 @@ end
 % Sweep range
 %-------------------------------------------------------------------------------
 if FieldSweep
-  Range = Exp.Range;
-  if isempty(Range)
+  if isempty(Exp.Field)
     logmsg(1,'  automatic estimation of sweep range');
     [minB,maxB] = p_resfieldspan(Sys,Exp.mwFreq);
     Stretch = 1.25;
-    Range = (maxB+minB)/2 + [-1 1]/2*Stretch*max(maxB-minB,5);
+    Exp.Field = (maxB+minB)/2 + [-1 1]/2*Stretch*max(maxB-minB,5);
   end
-  CenterField = mean(Range);
-  SweepWidth = diff(Range);
-  Exp.Range = CenterField + [-1 1]/2*SweepWidth;
-else
-  CenterFreq = mean(Exp.mwRange);
-  SweepWidth = diff(Exp.mwRange);
-  Exp.mwRange = CenterFreq + [-1 1]/2*SweepWidth;
-  CenterField = Exp.Field;
-end
-
-if FieldSweep
+  CenterField = mean(Exp.Field);
+  SweepWidth = diff(Exp.Field);
   logmsg(1,'  field range (mT): min %g, max %g, center %g, width %g',...
-    Exp.Range(1),Exp.Range(2),CenterField,SweepWidth);
+    Exp.Field(1),Exp.Field(2),CenterField,SweepWidth);
 else
+  CenterFreq = mean(Exp.mwFreq);
+  SweepWidth = diff(Exp.mwFreq);
+  CenterField = Exp.Field;
   logmsg(1,'  frequency range (GHz): min %g, max %g, center %g, width %g',...
-    Exp.mwRange(1),Exp.mwRange(2),CenterFreq,SweepWidth);
+    Exp.mwFreq(1),Exp.mwFreq(2),CenterFreq,SweepWidth);
 end
 
 % Detection harmonic and field modulation amplitude
@@ -724,7 +717,7 @@ end
 %-------------------------------------------------------------------------------
 % Determine B0 and nu based on sweep domain and method
 if FieldSweep
-  B_ = linspace(Exp.Range(1),Exp.Range(2),Exp.nPoints);
+  B_ = linspace(Exp.Field(1),Exp.Field(2),Exp.nPoints);
   switch Opt.FieldSweepMethod
     case 'explicit'
       B0 = B_;
@@ -740,7 +733,7 @@ if FieldSweep
   end
 else % frequency sweep
   B0 = CenterField;
-  nu = linspace(Exp.mwRange(1),Exp.mwRange(2),Exp.nPoints);
+  nu = linspace(Exp.mwFreq(1),Exp.mwFreq(2),Exp.nPoints);
 end
 
 % Adjust units
@@ -749,7 +742,7 @@ omega0 = complex(2*pi*nu*1e9,1/Dynamics.T2); % GHz -> rad s^-1
 
 % Set x axis
 if FieldSweep
-  xAxis = linspace(Exp.Range(1),Exp.Range(2),Exp.nPoints);  % field axis, mT
+  xAxis = linspace(Exp.Field(1),Exp.Field(2),Exp.nPoints);  % field axis, mT
 else
   xAxis = nu; % frequency axis, GHz
 end
@@ -1319,14 +1312,13 @@ if doPostConvolution
   pcSys.Nucs = nuclist2string(fullSys.Nucs(pcidx));
   
   % Experimental parameters for isotropic shf spectrum
+  pcExp.Field = Exp.Field;
+  pcExp.mwFreq = Exp.mwFreq;
   if FieldSweep
-    pcExp.Range = Exp.Range;
-    pcExp.mwFreq = unitconvert(mean(Exp.Range),'mT->MHz',pcSys.g)/1e3; % GHz
-    Range = Exp.Range;
+    pcExp.mwFreq = unitconvert(mean(Exp.Field),'mT->MHz',pcSys.g)/1e3; % GHz
+    Range = Exp.Field;
   else
-    pcExp.mwRange = Exp.mwRange;
-    pcExp.Field = Exp.Field;
-    Range = Exp.mwRange*1e3;
+    Range = Exp.mwFreq*1e3;
   end
   pcExp.Harmonic = 0;
   pcExp.nPoints = Exp.nPoints;

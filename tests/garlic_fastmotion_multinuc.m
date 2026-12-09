@@ -1,4 +1,4 @@
-function [ok,data] = test(opt,olddata)
+function [ok,data] = test(opt,olddata) %#ok<FNDEF>
 
 %=======================================================
 % Fast motional regime: specifying the correlation time
@@ -11,7 +11,7 @@ Spins.A = unitconvert([5.8 5.8 30.8; -3 -3 10]/10,'mT->MHz'); % G -> MHz
 Spins.tcorr = 1e-9;
 
 Exp = struct('mwFreq',9.7);
-Exp.Range = [343 348];
+Exp.Field = [343 348];
 [x,y] = garlic(Spins,Exp);
 
 data.y = y;

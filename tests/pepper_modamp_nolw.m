@@ -1,4 +1,4 @@
-function ok = test(opt)
+function ok = test(opt) %#ok<FNDEF>
 
 % Check that field modulation works without convolutional line width: the
 % modulated spectrum is the modulation-broadened stick spectrum, and the
@@ -6,7 +6,7 @@ function ok = test(opt)
 
 Sys.g = 2;
 Exp.mwFreq = 9.5;
-Exp.Range = [335 345];
+Exp.Field = [335 345];
 
 Exp.Harmonic = 0;
 [x,spc0] = pepper(Sys,Exp);

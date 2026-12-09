@@ -15,7 +15,7 @@ Sys2.lwpp = 2;  % mT
 Sys2.weight = 0.3;
 
 Exp.mwFreq = 10;  % GHz
-Exp.Range = [300 400];  % mT
+Exp.Field = [300 400];  % mT
 
 [B,spc] = pepper({Sys1,Sys2},Exp);
 spc = addnoise(spc,50,'n');

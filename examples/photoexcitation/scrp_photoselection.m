@@ -29,7 +29,7 @@ Sys.lwpp = 0.33; % mT
 Sys.initState = 'singlet';
 
 % Experimental parameters
-Exp.Range = [328 332.5]; % mT
+Exp.Field = [328 332.5]; % mT
 Exp.mwFreq = 9.26; % GHz
 Exp.Harmonic = 0;
 
@@ -47,6 +47,6 @@ Exp.lightBeam = 'parallel';
 
 % Plot spectra
 stackplot(B,spc,'none',1,{'parallel','perpendicular','unpolarized'})
-xlim(Exp.Range)
+xlim(Exp.Field)
 xlabel('{\itB} (mT)')
 

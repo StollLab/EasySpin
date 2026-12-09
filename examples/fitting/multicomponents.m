@@ -11,7 +11,7 @@ Sys1.weight = 1;
 Sys2.weight = 0.3;
 
 Exp.mwFreq = 9.5;  % GHz
-Exp.Range = [300 350];  % mT
+Exp.Field = [300 350];  % mT
 
 spc1 = pepper(Sys1,Exp);
 spc2 = pepper(Sys2,Exp);

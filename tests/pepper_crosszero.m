@@ -1,4 +1,4 @@
-function ok = test()
+function ok = test() %#ok<FNDEF>
 
 % Spectrum over a symmetric field range across zero is even (absorption)
 % or odd (first harmonic)
@@ -6,7 +6,7 @@ function ok = test()
 Sys.g = [2 2.1 2.2];
 Sys.lw = 1;
 Exp.mwFreq = 9.5;
-Exp.Range = [-400 400];
+Exp.Field = [-400 400];
 Exp.nPoints = 2001;
 
 Exp.Harmonic = 0;

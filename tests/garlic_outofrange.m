@@ -1,4 +1,4 @@
-function ok = test(opt)
+function ok = test(opt) %#ok<FNDEF>
 
 % Make sure that garlic doesn't crash if there are out-of-range transitions.
 % This was a bug in 5.0.16.
@@ -17,7 +17,7 @@ Sys.A = [A_N1;A_N2;A_H1;A_H2;A_H3];
 
 Sys.lwpp = [0.0 0.00156];
 
-Exp.Range = [347 353];
+Exp.Field = [347 353];
 Exp.mwFreq = 9.85184;
 Exp.ModAmp = 0.03;
 

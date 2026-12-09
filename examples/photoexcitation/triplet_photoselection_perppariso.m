@@ -24,7 +24,7 @@ Sys.tdm = [-3 74]*pi/180;
 
 % Experimental parameters
 Exp.mwFreq = 9.5;  % GHz
-Exp.Range = [280 400];  % mT
+Exp.Field = [280 400];  % mT
 Exp.Harmonic = 0;
 
 % Calculate spectrum for isotropic excitation

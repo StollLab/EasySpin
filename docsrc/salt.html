@@ -111,25 +111,14 @@ Magnetic field (in mT) at which the experiment is performed.
 </p>
 </div>
 
-<div class="optionfield"><code>Range</code></div>
+<div class="optionfield"><code>rfFreq</code></div>
 <div class="optiondescr">
 <p>
-<em>2-element vector</em> <code>[sweepmin sweepmax]</code><br>
-Lower and upper limit of the rf sweep range, in MHz, e.g. <code>Exp.Range = [1 30]</code>.
+<em>2-element vector</em> <code>[min max]</code><br>
+Lower and upper limit of the rf sweep range, in MHz, e.g. <code>Exp.rfFreq = [1 30]</code>. The lower limit must be smaller than the upper limit. To give the range as a center frequency and a sweep width, write e.g. <code>Exp.rfFreq = 51 + [-1 1]*10/2</code>.
 </p>
 <p>
-Give the sweep range either in <code>CenterSweep</code> or in <code>Range</code>. If both are given, <code>CenterSweep</code> has precedence. The lower limit must be smaller than the upper limit. If both are omitted, EasySpin tries to determine the rf range automatically.
-</p>
-</div>
-
-<div class="optionfield"><code>CenterSweep</code></div>
-<div class="optiondescr">
-<p>
-<em>2-element vector</em> <code>[center sweep]</code><br>
-Center and width of the rf sweep range, in MHz, e.g. <code>Exp.CenterSweep = [51 10]</code>.
-</p>
-<p>
-Give the sweep range either in <code>CenterSweep</code> or in <code>Range</code>. If both are given, <code>CenterSweep</code> has precedence. The lower limit must be smaller than the upper limit. If both are omitted, EasySpin tries to determine the rf range automatically.
+If <code>rfFreq</code> is omitted, EasySpin tries to determine the rf range automatically.
 </p>
 </div>
 
@@ -467,7 +456,7 @@ Sys.g = 2;
 Sys.Nucs = '1H';
 Sys.A = [-2 1 4];
 Sys.lwEndor = 0.1;
-Exp.Range = [8 18];
+Exp.rfFreq = [8 18];
 Exp.Field = 308.46;
 salt(Sys,Exp);
 </pre>

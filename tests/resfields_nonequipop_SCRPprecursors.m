@@ -1,4 +1,4 @@
-function ok = test(opt)
+function ok = test(opt) %#ok<FNDEF>
 
 % Test spin polarization of spin-correlated radical pair spectra for different precursors
 %
@@ -70,7 +70,7 @@ Sys.g = [ga gb];
 Sys.J = -2*J; % MHz
 
 Exp.mwFreq = mwFreq; % GHz
-Exp.Range = B0+[-2 2]; % mT
+Exp.Field = B0+[-2 2]; % mT
 
 % State vectors
 V = cgmatrix(Sys.S(1), Sys.S(2));

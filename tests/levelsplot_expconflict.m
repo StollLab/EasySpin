@@ -1,9 +1,9 @@
-function ok = test()
+function ok = test() %#ok<FNDEF>
 
 % Exp fields that conflict with Ori or B throw an error
 
 Sys = struct('S',1,'D',[3000 500]);
-conflictingFields = {'SampleFrame',[0 0 0]; 'Range',[0 600]};
+conflictingFields = {'SampleFrame',[0 0 0]; 'Field',[0 600]};
 
 hFig = figure('Visible','off');
 for k = size(conflictingFields,1):-1:1

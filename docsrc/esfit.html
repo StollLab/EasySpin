@@ -105,7 +105,7 @@ For multi-component systems, <code>Sys0</code> is a cell array of spin system st
 esfit(data,@pepper,{{Sys1,Sys2},Exp0},{{varySys1,varySys2}})
 </pre>
 <p>
-<code>Exp0</code> contains the experimental parameters needed for the simulation. For EPR spectral simulations, make sure to specify the field or frequency range and the number of points you used for the experimental data in <code>Exp.Range</code> or <code>Exp.mwRange</code>. If you let the simulation function automatically pick a range, it will likely be different from the experimental one, and <code>esfit</code> cannot do its work. For example, if <code>x</code> is the experimental field range, use <code>Exp.Range = [min(x) max(x)]</code> and <code>Exp.nPoints = numel(x)</code>.
+<code>Exp0</code> contains the experimental parameters needed for the simulation. For EPR spectral simulations, make sure to specify the field or frequency range and the number of points you used for the experimental data in <code>Exp.Field = [min max]</code> (field sweeps), <code>Exp.mwFreq = [min max]</code> (frequency sweeps) or <code>Exp.rfFreq = [min max]</code> (ENDOR). If you let the simulation function automatically pick a range, it will likely be different from the experimental one, and <code>esfit</code> cannot do its work. For example, if <code>x</code> is the experimental field range, use <code>Exp.Field = [min(x) max(x)]</code> and <code>Exp.nPoints = numel(x)</code>.
 </p>
 <p>
 <code>Opt</code> contains simulation options that are forwarded directly to the simulation function. Refer to the documentation of

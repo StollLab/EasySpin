@@ -1,11 +1,11 @@
-function [ok,data] = test(opt,olddata)
+function [ok,data] = test(opt,olddata) %#ok<FNDEF>
 
 % g strain
 
 Sys.g = [2 2.1 2.2];
 Sys.lwpp = 2;
 Exp.mwFreq = 9.8;
-Exp.CenterSweep = [335 60];
+Exp.Field = [305 365];
 Exp.Harmonic = 1;
 
 Opt.Method = 'perturb';

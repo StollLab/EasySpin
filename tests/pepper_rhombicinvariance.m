@@ -1,9 +1,9 @@
-function ok = test(opt)
+function ok = test(opt) %#ok<FNDEF>
 
 % Rhombic symmetry invariance
 
 Sys = struct('S',0.5,'g',[1.9,2,2.3]);
-Exp = struct('Range',[285 365],'mwFreq',9.5,'nPoints',1054,'Harmonic',0);
+Exp = struct('Field',[285 365],'mwFreq',9.5,'nPoints',1054,'Harmonic',0);
 Opt = struct('GridSize',[20 0]);
 Symmetry = {'D2h','Ci','C1','C2h'};
 Sys.lw = 1;

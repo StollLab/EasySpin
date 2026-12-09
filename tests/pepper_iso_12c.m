@@ -1,4 +1,4 @@
-function [ok,data] = test(opt,olddata)
+function [ok,data] = test(opt,olddata) %#ok<FNDEF>
 
 % 12C natural abundance mixture
 
@@ -9,7 +9,7 @@ Sys.A = [50 400];
 Sys.lwpp = 0.3;
 
 Exp.mwFreq = 9.5;
-Exp.Range = [280 350];
+Exp.Field = [280 350];
 
 [x,y] = pepper(Sys,Exp);
 

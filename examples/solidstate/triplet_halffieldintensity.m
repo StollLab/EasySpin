@@ -16,7 +16,7 @@ D0 = unitconvert(0.024,'cm^-1->MHz');  % center of Gaussian distribution of D va
 Dfwhm = 150;  % full width at half maximum of Gaussian distribution of D values, MHz
 
 Exp.mwFreq = 9.5;  % GHz
-Exp.Range = [150 400];  % mT
+Exp.Field = [150 400];  % mT
 
 Opt.GridSize = 90;
 

@@ -1,4 +1,4 @@
-function ok = test(opt)
+function ok = test(opt) %#ok<FNDEF>
 
 % Check that the template accumulation gives the same dispersion spectrum as
 % the explicit evaluation of the line shapes
@@ -8,7 +8,7 @@ Sys.Nucs = '1H';
 Sys.A = 20;
 Sys.lw = [0 0.1];
 Exp.mwFreq = 9.5;
-Exp.Range = [336 343];
+Exp.Field = [336 343];
 Exp.nPoints = 2000;
 Exp.mwPhase = pi/2;
 

@@ -1,4 +1,4 @@
-function ok = test(opt)
+function ok = test(opt) %#ok<FNDEF>
 
 % For a multi-component or multi-isotopologue powder simulation, return
 % transitions for all components separately if Opt.separate='components'
@@ -10,7 +10,7 @@ Sys.Nucs = 'Cu';
 Sys.A = 50;
 
 Exp.mwFreq = 9.3260;
-Exp.Range = [325 340];
+Exp.Field = [325 340];
 
 Opt.separate = 'components';
 [B,spc1] = pepper(Sys,Exp,Opt);

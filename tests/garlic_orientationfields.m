@@ -1,4 +1,4 @@
-function ok = test()
+function ok = test() %#ok<FNDEF>
 
 % Sample orientation fields have no effect on isotropic spectra and are
 % ignored without a warning
@@ -8,7 +8,7 @@ Sys.Nucs = '14N';
 Sys.A = 40;
 Sys.lw = 0.1;
 Exp.mwFreq = 9.5;
-Exp.Range = [335 343];
+Exp.Field = [335 343];
 
 [~,y0] = garlic(Sys,Exp);
 

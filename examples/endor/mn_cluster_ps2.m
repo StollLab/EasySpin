@@ -8,7 +8,7 @@ A = [311 270; 232 270; 200 250; 180 240];
 
 % Experiment at W band - no need for mw frequency,
 % since no orientation selection
-Exp.Range = [0 250];
+Exp.rfFreq = [0 250];
 Exp.Field = 3380;
 Exp.nPoints = 501;
 

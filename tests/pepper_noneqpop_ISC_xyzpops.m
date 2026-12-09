@@ -1,4 +1,4 @@
-function ok = test(opt)
+function ok = test(opt) %#ok<FNDEF>
 
 % ISC triplet: compare results for population vector provided in xyz or
 % energy-ordered basis
@@ -9,7 +9,7 @@ D = 900*[1  1 -1 -1];  % MHz
 E = 280*[1 -1  1 -1];  % MHz
 
 Exp.mwFreq = 9.5;  % GHz
-Exp.Range = [290 390];  % mT
+Exp.Field = [290 390];  % mT
 Exp.Harmonic = 0;
 
 Triplet.S = 1;

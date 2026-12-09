@@ -1,4 +1,4 @@
-function ok = test()
+function ok = test() %#ok<FNDEF>
 
 % Test whether resfields returns intensities that depend on
 % photoexcitation.
@@ -10,7 +10,7 @@ Triplet.initState = {[1 0 1],'zerofield'};
 Triplet.tdm = 'y';  % transition dipole moment along yMol
 
 Exp.mwFreq = 9.5;  % GHz
-Exp.Range = [280 400];  % mT
+Exp.Field = [280 400];  % mT
 Exp.Harmonic = 0;
 
 Exp.SampleFrame = [pi/3 pi/2 pi/8];

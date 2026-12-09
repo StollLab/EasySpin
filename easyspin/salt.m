@@ -13,8 +13,7 @@
 %   - Exp: experiment specification
 %       mwFreq        spectrometer frequency, in GHz
 %       Field         magnetic field, in mT
-%       Range         sweep range, [sweepmin sweepmax], in MHz
-%       CenterSweep   sweep range, [center sweep], in MHz
+%       rfFreq        rf sweep range, [min max], in MHz (omit for automatic range)
 %       nPoints       number of points
 %       Temperature   temperature of the sample, by default off (NaN)
 %       ExciteWidth   ENDOR excitation width, FWHM, in MHz, combined with Sys.lwAnisoG
@@ -85,8 +84,6 @@ logmsg(1,'-general-----------------------------------------------');
 % Documented fields and their defaults (mandatory parameters are set to NaN)
 DefaultExp.Field = NaN;
 DefaultExp.mwFreq = NaN;
-DefaultExp.Range = NaN;
-DefaultExp.CenterSweep = NaN;
 DefaultExp.nPoints = 1024;
 DefaultExp.Temperature = NaN;
 DefaultExp.ExciteWidth = [];
@@ -102,13 +99,10 @@ DefaultExp.Harmonic = 0;
 % Make user-given fields case-insensitive.
 Exp = adddefaults(Exp,DefaultExp);
 
-% Check for obsolete fields
-if isfield(Exp,'Orientations')
-  error('Exp.Orientations is no longer supported, use Exp.SampleFrame instead.');
-end
-if isfield(Exp,'CrystalOrientation')
-  error('Exp.CrystalOrientation is no longer supported, use Exp.SampleFrame instead.');
-end
+% RF sweep range ([] for automatic range), number of points; also checks
+% for obsolete fields
+[~,Exp.rfFreq] = p_sweepaxis(Exp,{'rfFreq'});
+SweepAutoRange = isempty(Exp.rfFreq);
 
 % Photoselection is not supported
 if isfield(Exp,'lightBeam') && ~isempty(Exp.lightBeam)
@@ -116,8 +110,10 @@ if isfield(Exp,'lightBeam') && ~isempty(Exp.lightBeam)
 end
 
 % Error if vital parameters are missing.
-if isnan(Exp.Field), error('Experiment.Field is missing!'); end
-if any(Exp.Field<0), error('Exp.Field cannot be negative.'); end
+if ~isnumeric(Exp.Field) || ~isscalar(Exp.Field) || isnan(Exp.Field)
+  error('Exp.Field is missing or not a single value. Give the magnetic field in mT.');
+end
+if Exp.Field<0, error('Exp.Field cannot be negative.'); end
 
 % Excitation width: [] or Inf means all spins are excited
 if ~isempty(Exp.ExciteWidth) && (~isnumeric(Exp.ExciteWidth) || ~isscalar(Exp.ExciteWidth) || ~(Exp.ExciteWidth>0))
@@ -125,15 +121,12 @@ if ~isempty(Exp.ExciteWidth) && (~isnumeric(Exp.ExciteWidth) || ~isscalar(Exp.Ex
 end
 selectiveExcitation = ~isempty(Exp.ExciteWidth) && isfinite(Exp.ExciteWidth);
 
+if ~isnumeric(Exp.mwFreq) || ~isscalar(Exp.mwFreq) || ~isreal(Exp.mwFreq) || ~(isnan(Exp.mwFreq) || Exp.mwFreq>0)
+  error('Exp.mwFreq must be a single positive value, in GHz.');
+end
 if isnan(Exp.mwFreq) && selectiveExcitation
   error('Experiment.mwFreq is missing! It is needed, since Exp.ExciteWidth is given.');
 end
-
-% Sweep range from CenterSweep or Range (CenterSweep has precedence),
-% stored in Exp.Range ([] for automatic range)
-Exp.Range = p_sweeprange(Exp,false,false);
-Exp.CenterSweep = [];
-SweepAutoRange = isempty(Exp.Range);
 
 % Temperature (NaN: high-temperature limit)
 if ~p_temperature(Exp)
@@ -312,11 +305,11 @@ end
 %==================================================================
 % Single-isotopologue spectrum
 %==================================================================
-% Exp and Opt have been parsed by salt(); Exp.Range is empty for automatic
+% Exp and Opt have been parsed by salt(); Exp.rfFreq is empty for automatic
 % range determination.
 function [xAxis,spec,info] = salt_single(Sys,Exp,Opt)
 
-SweepAutoRange = isempty(Exp.Range);
+SweepAutoRange = isempty(Exp.rfFreq);
 selectiveExcitation = ~isempty(Exp.ExciteWidth) && isfinite(Exp.ExciteWidth);
 crystalSample = Opt.crystalSample;
 suppliedOriWeights = ~isempty(Opt.OriWeights);
@@ -350,15 +343,10 @@ end
 %==========================================================================
 
 
-% Automatic on-resonance setting: (1) isotropic g, (2) mwFreq==0
-if Exp.mwFreq==0 && (all(diff(Sys.g)==0))
-  Exp.mwFreq = mean(Sys.g)*bmagn*Exp.Field*1e-3/planck/1e9;
-end
-
 if logmsg>=1
   if ~SweepAutoRange
     msg = sprintf('field %g mT, rf range [%g %g] MHz, %d points',...
-      Exp.Field,Exp.Range(1),Exp.Range(2),Exp.nPoints);
+      Exp.Field,Exp.rfFreq(1),Exp.rfFreq(2),Exp.nPoints);
   else
     msg = sprintf('field %g mT, automatic rf range, %d points',...
       Exp.Field,Exp.nPoints);
@@ -387,10 +375,10 @@ logmsg(1,msg);
 %--------------------------------------------------------------
 if Sys.nNuclei==0
   if SweepAutoRange
-    error('Cannot automatically determine the rf range for a spin system without nuclei. Please specify Exp.Range or Exp.CenterSweep.');
+    error('Cannot automatically determine the rf range for a spin system without nuclei. Please give Exp.rfFreq = [min max] (MHz).');
   end
-  Exp.deltaX = diff(Exp.Range)/(Exp.nPoints-1);
-  xAxis = Exp.Range(1) + (0:Exp.nPoints-1)*Exp.deltaX;
+  Exp.deltaX = diff(Exp.rfFreq)/(Exp.nPoints-1);
+  xAxis = Exp.rfFreq(1) + (0:Exp.nPoints-1)*Exp.deltaX;
   spec = zeros(1,Exp.nPoints);
   info.Transitions = [];
   return
@@ -454,7 +442,7 @@ if nTransitions==0
   else
     error(['No ENDOR resonances between %g and %g MHz (%g mT).\n'...
         'Check frequency range, magnetic field and transition selection.'],...
-      Exp.Range(1),Exp.Range(2),Exp.Field);
+      Exp.rfFreq(1),Exp.rfFreq(2),Exp.Field);
   end
 end
 logmsg(1,'  %d transitions with resonances in range',nTransitions);
@@ -485,10 +473,10 @@ if SweepAutoRange
   Range = [min(Pdat(:)) max(Pdat(:))]+[-1 1]*max(Sys.lwEndor)*2;
   Range = Range + diff(Range)*[-1 1]*0.2;
   Range(1) = max(Range(1),0); 
-  Exp.Range = Range;
+  Exp.rfFreq = Range;
 end
-Exp.deltaX = diff(Exp.Range)/(Exp.nPoints-1); % includes last value
-xAxis = Exp.Range(1) + (0:Exp.nPoints-1)*Exp.deltaX;
+Exp.deltaX = diff(Exp.rfFreq)/(Exp.nPoints-1); % includes last value
+xAxis = Exp.rfFreq(1) + (0:Exp.nPoints-1)*Exp.deltaX;
 
 %=======================================================================
 %=======================================================================
@@ -805,9 +793,9 @@ else % if ~BruteForceSum else ...
   logmsg(1,'  constructing stick spectrum');
   logmsg(1,'  summation over %d orientations',nOrientations);
   spec = zeros(1,Exp.nPoints);
-  prefactor = (Exp.nPoints-1)/(Exp.Range(2)-Exp.Range(1));
+  prefactor = (Exp.nPoints-1)/(Exp.rfFreq(2)-Exp.rfFreq(1));
   for k = 1:nOrientations
-    p = round(1+prefactor*(Pdat{k}-Exp.Range(1)));
+    p = round(1+prefactor*(Pdat{k}-Exp.rfFreq(1)));
     OutOfRange = (p<1) | (p>Exp.nPoints);
     p(OutOfRange) = [];
     Idat{k}(OutOfRange) = [];

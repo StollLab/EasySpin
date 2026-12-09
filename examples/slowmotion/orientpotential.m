@@ -11,7 +11,7 @@ Sys.g = [2 2.05];
 Sys.lw = [0.5 0];
 
 Exp.mwFreq = 9.5;  % GHz
-Exp.Range = [325 345];  % mT
+Exp.Field = [325 345];  % mT
 Exp.Harmonic = 0;   % show absorption spectrum, which is more intuitive
 
 % orientational basis set of chili simulations

@@ -37,7 +37,7 @@ SysTT.initState = {[0  0 0 0  0  0 1 0 0],'eigen'};
 
 % Experimental parameters
 Exp.mwFreq = 9.5; % GHz
-Exp.Range = [270 405]; % mT
+Exp.Field = [270 405]; % mT
 Exp.Harmonic = 0;
 
 Opt.separate = 'transitions';
@@ -54,7 +54,7 @@ title('Triplet state')
 hold on; box on;
 plot(B,spcT)
 plot(B,sum(spcT),'k')
-xlim(Exp.Range)
+xlim(Exp.Field)
 xlabel('magnetic field (mT)')
 leg = [num2str(trT(:,1)), repmat(' < - > ',size(trT,1),1),num2str(trT(:,2))];
 legend(leg,'Location','NorthWest')
@@ -67,7 +67,7 @@ title('Pair of exchange-coupled triplet states')
 hold on; box on;
 plot(B,spcTT)
 plot(B,sum(spcTT),'k')
-xlim(Exp.Range)
+xlim(Exp.Field)
 xlabel('magnetic field (mT)')
 leg = [num2str(trTT(:,1)), repmat(' < - > ',size(trTT,1),1),num2str(trTT(:,2))];
 legend(leg,'Location','NorthWest')

@@ -1,4 +1,4 @@
-function [ok,data] = test(opt,olddata)
+function [ok,data] = test(opt,olddata) %#ok<FNDEF>
 
 % g strain
 
@@ -8,7 +8,7 @@ Sys.Nucs = '63Cu,1H';
 Sys.A = [70 500; 50 50];
 Sys.lwpp = 0.4;
 Exp.mwFreq = 9.8;
-Exp.CenterSweep = [330 100];
+Exp.Field = [280 380];
 Exp.Harmonic = 1;
 
 Opt.Method = 'perturb';

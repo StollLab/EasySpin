@@ -9,7 +9,7 @@ Nx.Nucs = '14N';
 Nx.A = unitconvert([5.8, 5.8, 30.8]/10,'mT->MHz');   % G -> MHz;
 
 Exp.mwFreq = 9.5;    % GHz
-Exp.CenterSweep = [338, 10];  % mT
+Exp.Field = [333 343];  % mT
 
 tcorr = 1e-9;  % seconds
 lw = 0.03;     % mT

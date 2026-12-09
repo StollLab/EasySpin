@@ -346,11 +346,14 @@ if EasySpinFunction
   % For field and frequency sweeps, require manual field range (to prevent
   % users from comparing sim and exp spectra with different ranges), and
   % get x-axis for plotting in GUI
-  mwSweep = isfield(p0{2},'mwRange') || isfield(p0{2},'mwCenterSweep');
-  allowNegative = ~mwSweep && any(strcmp(esfitdata.fcnName,{'pepper','garlic'}));
-  range = p_sweeprange(p0{2},mwSweep,allowNegative);
+  if strcmp(esfitdata.fcnName,'salt')
+    sweepAxes = {'rfFreq'};
+  else
+    sweepAxes = {'Field','mwFreq'};
+  end
+  [sweepAxis,range] = p_sweepaxis(p0{2},sweepAxes);
   if isempty(range)
-    error('Please specify field or frequency range, in Exp.Range/Exp.mwRange or in Exp.CenterSweep/Exp.mwCenterSweep.');
+    error('Please specify the sweep range in Exp.%s = [min max].',sweepAxis);
   end
   Opt.x = linspace(range(1),range(2),p0{2}.nPoints);
 

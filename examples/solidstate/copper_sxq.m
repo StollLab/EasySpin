@@ -11,15 +11,15 @@ SysCu.A = [50 400];  % for 63Cu (most abundant isotope), MHz
 % Set spectrometer frequency for S band, X band and Q band
 % experiments and simulate; use automatic field ranging
 Exp.mwFreq = 2;  % GHz
-Exp.CenterSweep = [65 80];  % mT
+Exp.Field = [25 105];  % mT
 [Bs,specS] = pepper(SysCu,Exp);
 
 Exp.mwFreq = 9.5;  % GHz
-Exp.CenterSweep = [315 80];  % mT
+Exp.Field = [275 355];  % mT
 [Bx,specX] = pepper(SysCu,Exp);
 
 Exp.mwFreq = 34;  % GHz
-Exp.CenterSweep = [1150 150];  % mT
+Exp.Field = [1075 1225];  % mT
 [Bq,specQ] = pepper(SysCu,Exp);
 
 % Plotting

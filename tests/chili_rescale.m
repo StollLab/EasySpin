@@ -1,4 +1,4 @@
-function ok = test(opt)
+function ok = test(opt) %#ok<FNDEF>
 
 % Explicit field-sweep doublet, fast method
 
@@ -7,7 +7,7 @@ Sys.g = [2.01 2.005 2.002];
 Sys.tcorr = 10e-9;
 
 Exp.mwFreq = 9.5;
-Exp.Range = [336 341];
+Exp.Field = [336 341];
 Exp.Harmonic = 0;
 
 Opt.Rescale = true;

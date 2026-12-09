@@ -1,4 +1,4 @@
-function [ok,data] = test(opt,olddata)
+function [ok,data] = test(opt,olddata) %#ok<FNDEF>
 
 % Regression test: Two coupled electrons
 %------------------------------------------------------
@@ -8,7 +8,7 @@ Sys = struct('S',[1/2 1/2],'g',[2 2.05 2.1; 2.2 2.25 2.3],'lwAnisoG',[1 1 1]*30)
 Sys.ee = [1 1 -2]*100; % electron-electron coupling in MHz
 
 % X band conditions
-Par = struct('mwFreq',9.5,'Range',[280 350]);
+Par = struct('mwFreq',9.5,'Field',[280 350]);
 Opt = [];
 
 [x,spc] = pepper(Sys,Par,Opt);

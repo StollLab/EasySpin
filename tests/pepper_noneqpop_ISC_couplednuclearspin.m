@@ -1,4 +1,4 @@
-function ok = test(opt)
+function ok = test(opt) %#ok<FNDEF>
 
 % Photoexcited triplet state coupled to a nuclear spin
 % Check that input of electron state populations matches
@@ -8,7 +8,7 @@ function ok = test(opt)
 
 % Spin system and experimental parameters
 Sys = struct('S',1,'g',2,'lw',0.3,'D',[-800 100],'Nucs','14N','A',[10 10 60]);
-Exp = struct('mwFreq',9.5,'Range',[290 390],'Harmonic',0);
+Exp = struct('mwFreq',9.5,'Field',[290 390],'Harmonic',0);
 
 % User-specified population vector for each electron manifold
 Sys.initState = {[0.1 0.5 0.4],'zerofield'};

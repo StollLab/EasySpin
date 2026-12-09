@@ -1,4 +1,4 @@
-function ok = test(opt)
+function ok = test(opt) %#ok<FNDEF>
 
 % Calculate absorption and dispersion lineshapes using the solution
 % of the Bloch equations
@@ -20,7 +20,7 @@ chi2 = chi2/max(abs(chi2));
 
 % Calculate lineshape using pepper
 nu_GHz = om/2/pi/1e9;
-Exp.mwRange = [min(nu_GHz) max(nu_GHz)];
+Exp.mwFreq = [min(nu_GHz) max(nu_GHz)];
 Exp.nPoints = numel(nu_GHz);
 Exp.Field = B0*1e3;
 

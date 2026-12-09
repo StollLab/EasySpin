@@ -14,8 +14,7 @@
 %    Sys: spin system structure
 %    Exp: experimental parameters
 %      mwFreq              microwave frequency, in GHz
-%      Range               sweep range, [sweepmin sweepmax], in mT
-%      CenterSweep         sweep range, [center sweep], in mT
+%      Field               field range, [min max], in mT
 %                            negative fields are possible (field along -z(Lab))
 %      Temperature         temperature, in K; if omitted: high-temperature limit
 %      SampleFrame         Nx3 array of Euler angles (in radians) for sample/crystal orientations
@@ -142,8 +141,6 @@ end
 % Experiment
 %------------------------------------------------------
 DefaultExp.mwFreq = NaN;
-DefaultExp.Range = NaN;
-DefaultExp.CenterSweep = NaN;
 DefaultExp.Temperature = NaN;
 DefaultExp.mwMode = '';
 
@@ -154,25 +151,24 @@ DefaultExp.SampleRotation = [];
 
 Exp = adddefaults(Exp,DefaultExp);
 
-% Check for obsolete fields
-if isfield(Exp,'CrystalOrientation')
-  error('Exp.CrystalOrientation is no longer supported, use Exp.SampleFrame/Exp.MolFrame instead.');
-end
-if isfield(Exp,'Mode')
-  error('Exp.Mode is no longer supported. Use Exp.mwMode instead.');
+if ~isnumeric(Exp.mwFreq) || ~isscalar(Exp.mwFreq) || ~isreal(Exp.mwFreq) || ~(Exp.mwFreq>0) || ~isfinite(Exp.mwFreq)
+  error('Exp.mwFreq is missing or not a single positive value. Give the microwave frequency in GHz.');
 end
 
-if isnan(Exp.mwFreq), error('Experiment.mwFreq is missing!'); end
+% Field range (also checks for obsolete fields)
+[~,sweepRange] = p_sweepaxis(Exp,{'Field'});  % field axis for Opt.ImmediateBinning
+if isempty(sweepRange), error('Exp.Field = [min max] (mT) is missing.'); end
 
-% Sweep range from CenterSweep or Range (CenterSweep has precedence)
-Exp.Range = p_sweeprange(Exp,false,true);
-sweepRange = Exp.Range;  % field axis for Opt.ImmediateBinning
-if isfield(Exp,'SearchRange'), Exp.Range = Exp.SearchRange; end
-if isempty(Exp.Range), error('Exp.Range/Exp.CenterSweep is missing!'); end
+% Field search window: pepper widens it beyond the sweep range (internal option)
+if isfield(Opt,'SearchRange')
+  searchRange = Opt.SearchRange;
+else
+  searchRange = sweepRange;
+end
 
 % Negative fields: resonances at -B are obtained from those at +B via time
 % reversal symmetry
-mirror = any(Exp.Range<0);
+mirror = any(searchRange<0);
 
 % Determine excitation mode
 [xi1,xik,nB1,nk,nB0_L,mwmode] = p_excitationgeometry(Exp.mwMode);
@@ -545,7 +541,7 @@ else
     Int = [Int; IntMirror];
     if ~isempty(Wid), Wid = [Wid; Wid]; end
     Transitions = [Transitions; Transitions];
-    keep = any(B>=Exp.Range(1) & B<=Exp.Range(2),2);
+    keep = any(B>=searchRange(1) & B<=searchRange(2),2);
     B = B(keep,:);
     Int = Int(keep,:);
     if ~isempty(Wid), Wid = Wid(keep,:); end

@@ -1,10 +1,10 @@
-function ok = test(opt)
+function ok = test(opt) %#ok<FNDEF>
 
 % Verify projective approximation for various
 % values of relative spectral broadening
 
 Sys = struct('S',1/2,'g',[2 2.4 3]);
-Exp = struct('mwFreq',9.5,'Range',[200 400],'Harmonic',0);
+Exp = struct('mwFreq',9.5,'Field',[200 400],'Harmonic',0);
 Opt = struct('Verbosity',opt.Verbosity,'GridSize',[19 3],'Method','perturb');
 Exp.nPoints = 1e4;
 

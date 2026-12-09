@@ -1,9 +1,9 @@
-function [ok,data] = test(opt,olddata)
+function [ok,data] = test(opt,olddata) %#ok<FNDEF>
 
 % Rhombic diffusion tensor
 
 Sys = struct('g',[2.1 2.0 1.9],'lw',1);
-Exp = struct('mwFreq',9.5,'CenterSweep',[340 100]);
+Exp = struct('mwFreq',9.5,'Field',[290 390]);
 
 q = 0.3e8;
 Sys.Diff = [10  1  1]*q; [x,y(1,:)] = chili(Sys,Exp);

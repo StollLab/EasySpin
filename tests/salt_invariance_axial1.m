@@ -1,10 +1,10 @@
-function [ok,data] = test(opt,olddata)
+function [ok,data] = test(opt,olddata) %#ok<FNDEF>
 
 % Rotational invariance
       
 Sy = struct('S',1/2,'Nucs','1H','g',[2 2.01 2.02],...
   'A',2*[-1,-1,2],'lwEndor',0.1);
-Ex = struct('Range',[10 20],'Field',326.5,'mwFreq',9.7);
+Ex = struct('rfFreq',[10 20],'Field',326.5,'mwFreq',9.7);
 Si = struct('Threshold',1e-5,'GridSize',[20 5],'Intensity','on',...
   'Enhancement','off','Verbosity',opt.Verbosity);
 

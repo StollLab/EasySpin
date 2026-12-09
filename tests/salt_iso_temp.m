@@ -1,4 +1,4 @@
-function ok = test(opt)
+function ok = test(opt) %#ok<FNDEF>
 
 % Assure that intensities contain temperature
 % dependence when running an isotropic system
@@ -9,7 +9,7 @@ Sys.A = 5;
 Sys.lwEndor = 0.5;
 
 Exp.Field = 1150;
-Exp.Range = [10 20];
+Exp.rfFreq = [10 20];
 
 Temps = [5 10 20 40 80];
 

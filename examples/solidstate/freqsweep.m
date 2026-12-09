@@ -14,7 +14,7 @@ Nx.lwpp = 5; % MHz
 % Frequency-sweep experiment
 %------------------------------------------------------------
 Exp1.Field = 1100;         % static magnetic field, mT
-Exp1.mwRange = [30.7 31];  % frequency range, GHz
+Exp1.mwFreq = [30.7 31];  % frequency range, GHz
 
 % Simulate and plot frequency-sweep spectrum
 pepper(Nx,Exp1);

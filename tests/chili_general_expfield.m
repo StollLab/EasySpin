@@ -1,4 +1,4 @@
-function [ok,data] = test(opt,olddata)
+function [ok,data] = test(opt,olddata) %#ok<FNDEF>
 
 % Explicit field-sweep triplet, general solver
 
@@ -8,7 +8,7 @@ Sys.D = 100;
 Sys.tcorr = 10e-9;
 
 Exp.mwFreq = 9.5;
-Exp.Range = [332 345];
+Exp.Field = [332 345];
 Exp.Harmonic = 0;
 
 Opt.LiouvMethod = 'general';

@@ -1,4 +1,4 @@
-function ok = test(opt)
+function ok = test(opt) %#ok<FNDEF>
 
 % A powder spectrum of an spin system with axial g tensor should be
 % independent of the region of orientational integration.
@@ -7,7 +7,7 @@ Sys.g = [1.9,2.3]; % axial g tensor
 Sys.lw = 1;
 
 Exp.mwFreq = 9.5;
-Exp.Range = [285 365];
+Exp.Field = [285 365];
 Exp.Harmonic = 0;
 
 Opt.Method = 'perturb1';

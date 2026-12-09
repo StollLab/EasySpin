@@ -1,4 +1,4 @@
-function ok = test()
+function ok = test() %#ok<FNDEF>
 
 % Circularly polarized excitation
 % (1) crystal: I(circ+) + I(circ-) = 4*I(unpolarized)
@@ -23,7 +23,7 @@ ok(2) = any(abs(Ip(:)-Im(:))>1e-6*max(Ip(:)));
 Sys.lwpp = 20;  % MHz
 clear Exp
 Exp.Field = 350;
-Exp.mwRange = [9.5 11];
+Exp.mwFreq = [9.5 11];
 Opt.Method = 'perturb';
 theta = [0 0.5 1];
 for iTheta = numel(theta):-1:1

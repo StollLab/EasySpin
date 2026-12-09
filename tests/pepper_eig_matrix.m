@@ -1,4 +1,4 @@
-function ok = test(opt)
+function ok = test(opt) %#ok<FNDEF>
 
 %=======================================================
 % resfields_eig should give the same integral intensity as resfields
@@ -11,7 +11,7 @@ Sys.A = 100;
 Sys.lwpp = 1;
 
 Exp.mwFreq = 9.5;
-Exp.Range = [300 360];
+Exp.Field = [300 360];
 Exp.Harmonic = 0;
 
 % isotropic powder

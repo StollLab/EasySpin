@@ -1,4 +1,4 @@
-function ok = test(opt)
+function ok = test(opt) %#ok<FNDEF>
 
 % Check that the first and second harmonic equal the derivatives of the
 % absorption spectrum, independent of how pepper constructs the spectrum
@@ -6,7 +6,7 @@ function ok = test(opt)
 % sweeps).
 
 Exp.mwFreq = 9.5;
-Exp.Range = [315 345];
+Exp.Field = [315 345];
 Exp.nPoints = 2000;
 
 SysIso.g = 2.02;
@@ -25,7 +25,7 @@ cases = {
 
 % Frequency sweep
 ExpF.Field = 340;
-ExpF.mwRange = [9.3 9.8];
+ExpF.mwFreq = [9.3 9.8];
 ExpF.nPoints = 2000;
 cases(end+1,:) = {SysPowder, [0 20], [], ExpF};
 

@@ -18,7 +18,7 @@
 function [minB,maxB] = p_resfieldspan(Sys,mwFreq)
 
 if ~isscalar(Sys.S) || Sys.S~=1/2 || any(Sys.L(:))
-  error('Cannot automatically determine the field range for this spin system. Provide Exp.Range or Exp.CenterSweep.');
+  error('Cannot automatically determine the field range for this spin system. Give it in Exp.Field = [min max] (mT).');
 end
 
 % Magnitudes of the principal g values

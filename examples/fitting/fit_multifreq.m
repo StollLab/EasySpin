@@ -12,8 +12,8 @@ Sys.logDiff = 8;
 Sys.lwX = [0, 0.1];  % linewidth values for X-band
 Sys.lwQ = [0, 0.1];  % Q-band
 
-Exp.CenterSweepX = [335.6, 12];
-Exp.CenterSweepQ = [1214.0, 20];
+Exp.FieldX = [329.6 341.6];
+Exp.FieldQ = [1204 1224];
 Exp.nPointsX = 1024;
 Exp.nPointsQ = 1024;
 Exp.mwFreqX = 9.4;
@@ -29,14 +29,14 @@ Vary.lwQ = [0, 0.05];
 
 % Simulate mock X-band data
 Sys.lw = Sys.lwX;
-Exp.CenterSweep = Exp.CenterSweepX;
+Exp.Field = Exp.FieldX;
 Exp.mwFreq = Exp.mwFreqX;
 
 [B{1},expdata{1}] = chili(Sys,Exp);
 
 % Simulate mock Q-band data
 Sys.lw = Sys.lwQ;
-Exp.CenterSweep = Exp.CenterSweepQ;
+Exp.Field = Exp.FieldQ;
 Exp.mwFreq = Exp.mwFreqQ;
 
 [B{2},expdata{2}] = chili(Sys,Exp);
@@ -70,7 +70,7 @@ function y = chili_multifreq(Sys,Exp)
 % X-band spectrum
 Sys.lw = Sys.lwX;
 
-Exp.CenterSweep = Exp.CenterSweepX;
+Exp.Field = Exp.FieldX;
 Exp.nPoints = Exp.nPointsX;
 Exp.mwFreq = Exp.mwFreqX;
 
@@ -79,7 +79,7 @@ y{1} = chili(Sys,Exp);
 % Q-band spectrum
 Sys.lw = Sys.lwQ;
 
-Exp.CenterSweep = Exp.CenterSweepQ;
+Exp.Field = Exp.FieldQ;
 Exp.nPoints = Exp.nPointsQ;
 Exp.mwFreq = Exp.mwFreqQ;
 

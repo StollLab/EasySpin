@@ -20,7 +20,7 @@ Sys.lwEndor = 0.1;    % MHz
 
 % ENDOR parameters
 Exp.Field = 300;
-Exp.Range = larmorfrq('1H',Exp.Field) + [-1 1]*10; % MHz
+Exp.rfFreq = larmorfrq('1H',Exp.Field) + [-1 1]*10; % MHz
 Exp.mwFreq = 9.5;
 Exp.ExciteWidth = 100;
 

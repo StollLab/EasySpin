@@ -1,9 +1,9 @@
-function ok = test()
+function ok = test() %#ok<FNDEF>
 
 % Isotope mixtures: stick spectrum integral should be independent of mixture
 
 Exp.mwFreq = 9.668;
-Exp.CenterSweep = [345 2];
+Exp.Field = [344 346];
 Exp.Harmonic = 0;
 
 Sys1.Nucs = 'B';

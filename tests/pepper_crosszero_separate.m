@@ -1,4 +1,4 @@
-function ok = test()
+function ok = test() %#ok<FNDEF>
 
 % Separate transition spectra over a field range across zero: resonances of
 % the same transition at positive and negative fields are combined
@@ -7,7 +7,7 @@ Sys.S = 1;
 Sys.D = 300;
 Sys.lw = 5;
 Exp.mwFreq = 9.5;
-Exp.Range = [-500 500];
+Exp.Field = [-500 500];
 Opt.separate = 'transitions';
 
 [~,ysep,info] = pepper(Sys,Exp,Opt);

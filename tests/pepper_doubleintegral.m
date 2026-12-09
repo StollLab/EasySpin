@@ -1,10 +1,10 @@
-function ok = test(opt)
+function ok = test(opt) %#ok<FNDEF>
 
 % Test whether the double integral is independent of the number of nuclei
 
 Exp.mwFreq = 9.5;
 Exp.Harmonic = 1;
-Exp.CenterSweep = [339 10];
+Exp.Field = [334 344];
 
 Sys1.S = 1/2;
 Sys1.lw = 0.3;

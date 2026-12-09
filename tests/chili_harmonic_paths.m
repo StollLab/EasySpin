@@ -1,4 +1,4 @@
-function ok = test(opt)
+function ok = test(opt) %#ok<FNDEF>
 
 % Check that the first and second harmonic equal the derivatives of the
 % absorption spectrum in chili, with and without Gaussian convolution.
@@ -6,7 +6,7 @@ function ok = test(opt)
 Sys.g = [2.008 2.006 2.003];
 Sys.tcorr = 1e-9;
 Exp.mwFreq = 9.5;
-Exp.Range = [334 342];
+Exp.Field = [334 342];
 Exp.nPoints = 1000;
 
 lws = {[0 0], [0.3 0]};

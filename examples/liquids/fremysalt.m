@@ -15,7 +15,7 @@ Fremy.lw = [0, 0.03];   % mT
 
 % X band experimental conditions
 Exp.mwFreq = 9.5;             % GHz
-Exp.CenterSweep = [338.5 5];  % mT
+Exp.Field = [336 341];  % mT
 
 % Simulation
 garlic(Fremy,Exp);

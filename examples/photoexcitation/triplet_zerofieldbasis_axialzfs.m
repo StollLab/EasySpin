@@ -20,7 +20,7 @@ Sys.lw = 1;  % mT
 
 % Experimental parameters
 Exp.mwFreq = 9.5;  % GHz
-Exp.Range = [100 450];  % mT
+Exp.Field = [100 450];  % mT
 Exp.Harmonic = 0;
 
 % Population vector for (Tx,Ty,Tz), only Tx populated

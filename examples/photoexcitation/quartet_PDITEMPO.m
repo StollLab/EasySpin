@@ -33,7 +33,7 @@ Pop = [0 0 0 0.50 0.63 0.77 0.13 0.00 0.80 0.85 0.54 0.48 0.04 0.96 0.04 0 0 0];
 Sys.initState = {Pop,'eigen'};
 
 % Experimental parameters
-Exp.Range = [1165 1260];  % mT
+Exp.Field = [1165 1260];  % mT
 Exp.mwFreq = 34;  % GHz
 Exp.Harmonic = 0;
 

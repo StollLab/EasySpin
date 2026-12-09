@@ -13,7 +13,7 @@
 %      Temperature         in K (optional, by default off (NaN))
 %      ExciteWidth         FWHM of excitation [MHz], combined with Sys.lwAnisoG
 %                          (optional, default [] = all spins excited)
-%      Range               frequency range [MHz] (optional, default [])
+%      rfFreq              frequency range [min max] in MHz (optional, default [])
 %      SampleFrame         Nx3 array of Euler angles (in radians) for sample orientations
 %      CrystalSymmetry     crystal symmetry (space group etc.)
 %      MolFrame            Euler angles (in radians) for molecular frame orientation
@@ -83,7 +83,6 @@ DefaultExp.CrystalSymmetry = 1;
 DefaultExp.MolFrame = [0 0 0];
 DefaultExp.SampleRotation = [];
 
-DefaultExp.Range = []; % for compatibility, internal
 
 if ~isfield(Exp,'Field'), error('Exp.Field is missing.'); end
 if any(Exp.Field<0), error('Exp.Field cannot be negative.'); end
@@ -91,6 +90,9 @@ if any(Exp.Field<0), error('Exp.Field cannot be negative.'); end
 Exp = adddefaults(Exp,DefaultExp);
 
 mwFreq = Exp.mwFreq*1e3; % GHz -> MHz
+
+% RF frequency range ([] if not given)
+[~,rfRange] = p_sweepaxis(Exp,{'rfFreq'});
 
 computeNonEquiPops = isfield(Sys,'initState') && ~isempty(Sys.initState);
 computeBoltzmann = p_temperature(Exp) && ~computeNonEquiPops;
@@ -256,8 +258,8 @@ if isempty(Opt.Transitions)
   clear Vs E EE smupM smuxM smuyM smuzM st ct sp cp TRWeights idx;
   
   % Remove transitions completely out of range.
-  if ~isempty(Exp.Range) && ~any(isnan(Exp.Range))
-    TransitionRates((maxE<Exp.Range(1))|(minE>Exp.Range(2))) = 0;
+  if ~isempty(rfRange)
+    TransitionRates((maxE<rfRange(1))|(minE>rfRange(2))) = 0;
   end
   clear maxE minE;
   

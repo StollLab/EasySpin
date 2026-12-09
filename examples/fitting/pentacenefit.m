@@ -19,7 +19,7 @@ Pentacene.lwpp = [0 0.01]; % Lorentzian broadening
 Pentacene.A =  [11.9 8.5 2.6 2.4];  % MHz
 
 Exp.mwFreq = 9.5;  % GHz
-Exp.CenterSweep = [339.4 5];  % mT
+Exp.Field = [336.9 341.9];  % mT
 Exp.nPoints = 3e3;
 Exp.Harmonic = 1;
 

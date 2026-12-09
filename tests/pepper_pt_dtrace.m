@@ -1,4 +1,4 @@
-function ok = test(opt)
+function ok = test(opt) %#ok<FNDEF>
 
 % compare spectra traceless D and non-traceless D
 
@@ -6,7 +6,7 @@ Sys.S = 1;
 Sys.g = 2;
 Sys.lwpp = 1;
 Exp.mwFreq = 9.8;
-Exp.CenterSweep = [350 100];
+Exp.Field = [300 400];
 Exp.Harmonic = 1;
 
 D = [-300 -300 600];

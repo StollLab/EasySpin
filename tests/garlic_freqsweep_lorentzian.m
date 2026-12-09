@@ -1,4 +1,4 @@
-function ok = test(opt)
+function ok = test(opt) %#ok<FNDEF>
 
 % Check that the Lorentzian line width of a frequency sweep is in MHz for all
 % accumulation methods
@@ -6,7 +6,7 @@ function ok = test(opt)
 Sys.g = 2;
 Sys.lw = [0 5];  % MHz
 Exp.Field = 340;
-Exp.mwRange = [9.45 9.6];
+Exp.mwFreq = [9.45 9.6];
 Exp.nPoints = 2000;
 Exp.Harmonic = 0;
 

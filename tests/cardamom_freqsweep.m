@@ -1,4 +1,4 @@
-function ok = test(opt)
+function ok = test(opt) %#ok<FNDEF>
 
 % Check results of cardamom frequency sweep against chili
 
@@ -21,7 +21,7 @@ Par.nTraj = 50;
 Par.Model = 'diffusion';
 
 Exp.Field = 340;
-Exp.mwRange = [9.4, 9.8];
+Exp.mwFreq = [9.4, 9.8];
 
 Opt.Verbosity = 0;
 Opt.Method = 'fast';

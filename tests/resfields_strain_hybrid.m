@@ -1,4 +1,4 @@
-function ok = test()
+function ok = test() %#ok<FNDEF>
 
 % In hybrid mode, nuclei with strains are moved to the exact core, so widths
 % equal those from full matrix diagonalization.
@@ -10,7 +10,7 @@ Sys.StrainPars = {'A(3)','g(1)'};
 Sys.StrainFWHM = [5 0.01];
 
 Exp.mwFreq = 9.5;
-Exp.Range = [300 345];
+Exp.Field = [300 345];
 Exp.SampleFrame = [0.2 0.9 0.4];
 
 [B0,~,W0] = resfields(Sys,Exp);

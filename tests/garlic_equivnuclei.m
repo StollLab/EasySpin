@@ -1,10 +1,10 @@
-function ok = test()
+function ok = test() %#ok<FNDEF>
 
 %=======================================================
 % Make sure that '1H' and n=3 is the same as '1H,1H,1H'
 %=======================================================
 Exp.mwFreq = 9.669;
-Exp.CenterSweep = [345 5];
+Exp.Field = [342.5 347.5];
 Exp.Harmonic = 0;
 Exp.nPoints = 10e3;
 Opt.Method = 'perturb2';

@@ -1,4 +1,4 @@
-function ok = test(opt)
+function ok = test(opt) %#ok<FNDEF>
 
 % Spherical syntax for Sys.g
 
@@ -13,7 +13,7 @@ Sys2.g_ = [giso gax grh];
 Sys2.lw = lw;
 
 Exp.mwFreq = 9.8;
-Exp.Range = [300 400];
+Exp.Field = [300 400];
 
 [x,y1] = pepper(Sys1,Exp);
 [x,y2] = pepper(Sys2,Exp);

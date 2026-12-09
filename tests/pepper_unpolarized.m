@@ -1,4 +1,4 @@
-function ok = test()
+function ok = test() %#ok<FNDEF>
 
 % Compare matrix-diag and perturbation-theory simulations
 % for excitation with unpolarized light.
@@ -7,7 +7,7 @@ Sys.g = [3 2];
 Sys.lwpp = 10;
 
 Exp.mwFreq = 9.5;
-Exp.Range = [180 380];
+Exp.Field = [180 380];
 Exp.mwMode = {rand*pi/2 'unpolarized'};
 
 Opt.Method = 'matrix';

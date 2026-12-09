@@ -1,11 +1,11 @@
-function ok = test()
+function ok = test() %#ok<FNDEF>
 
 % Negative magnetic field is rejected
 
 Sys.g = 2;
 Sys.lw = 1;
 Exp.Field = -340;
-Exp.mwRange = [9 10];
+Exp.mwFreq = [9 10];
 
 try
   pepper(Sys,Exp);

@@ -1,4 +1,4 @@
-function ok = test(opt)
+function ok = test(opt) %#ok<FNDEF>
 
 % Test different types of potentials (M=K=0, M=0, K=0, both nonzero)
 
@@ -6,7 +6,7 @@ Sys.g = [2.05 2.00];
 Sys.logDiff = 7;
 
 Exp.Field = 340;
-Exp.mwRange = [9.4 9.9];
+Exp.mwFreq = [9.4 9.9];
 Exp.nPoints = 200;
 Exp.SampleFrame = [0 0 0];
 

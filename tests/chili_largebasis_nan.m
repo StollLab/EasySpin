@@ -1,4 +1,4 @@
-function ok = test()
+function ok = test() %#ok<FNDEF>
 
 % Check a case that gave NaN values in Liouville matrix
 % due to overflow in 3j calculation in chili_lm0/lm1/lm2
@@ -8,7 +8,7 @@ Sys.lw = 0.01;
 Sys.tcorr = 10e-6;
 
 Exp.mwFreq = 9.5;
-Exp.CenterSweep = [338.4 1.5];
+Exp.Field = [337.65 339.15];
 
 Opt.LLMK = [50 1 1 1];
 

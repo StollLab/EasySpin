@@ -115,7 +115,7 @@ Sys.lwEndor = 0.2; % MHz
 
 % EPR experiment settings
 Exp.mwFreq = 9.5; % GHz
-Exp.Range = [250 400]; % mT
+Exp.Field = [250 400]; % mT
 Exp.Harmonic = 0;
 
 [B,spec] = pepper(Sys,Exp);
@@ -123,7 +123,7 @@ Exp.Harmonic = 0;
 % ENDOR experiment settings
 ExpEndor.mwFreq = Exp.mwFreq;
 ExpEndor.ExciteWidth = 100;
-ExpEndor.Range = [8 20]; % MHz
+ExpEndor.rfFreq = [8 20]; % MHz
 
 Fields = [295 310 323 332 339]; % mT
 

@@ -16,7 +16,7 @@ Gd.lwpp = 2;  % mT
 
 % Experimental parameters
 Exp.mwFreq = 95;  % GHz
-Exp.Range = [2900 3900];  % mT
+Exp.Field = [2900 3900];  % mT
 Exp.Temperature = 10;  % K
 Exp.Harmonic = 0;
 

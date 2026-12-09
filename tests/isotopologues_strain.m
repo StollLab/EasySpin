@@ -1,4 +1,4 @@
-function ok = test()
+function ok = test() %#ok<FNDEF>
 
 % Strains on nuclear parameters are rewritten for each isotopologue
 
@@ -25,7 +25,7 @@ Nucs = {iso.Nucs};
 i14 = find(strcmp(Nucs,'14N'));
 i15 = find(strcmp(Nucs,'15N'));
 ok(6) = isequal(iso(i14).StrainPars,{'Q(1,1)'}) && isempty(iso(i15).StrainPars);
-Exp = struct('mwFreq',9.5,'Range',[330 350]);
+Exp = struct('mwFreq',9.5,'Field',[330 350]);
 try
   pepper(Sys,Exp);
   ok(7) = true;
