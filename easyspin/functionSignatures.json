@@ -3238,7 +3238,16 @@
         "name": "Isotopes",
         "kind": "required",
         "type": [
-          "char"
+          [
+            "char"
+          ],
+          [
+            "string",
+            "scalar"
+          ],
+          [
+            "cell"
+          ]
         ],
         "purpose": "list of isotope labels"
       }
@@ -3251,7 +3260,16 @@
         "name": "Isotopes",
         "kind": "required",
         "type": [
-          "char"
+          [
+            "char"
+          ],
+          [
+            "string",
+            "scalar"
+          ],
+          [
+            "cell"
+          ]
         ],
         "purpose": "list of isotope labels"
       }
@@ -3294,7 +3312,16 @@
         "name": "Isotopes",
         "kind": "required",
         "type": [
-          "char"
+          [
+            "char"
+          ],
+          [
+            "string",
+            "scalar"
+          ],
+          [
+            "cell"
+          ]
         ],
         "purpose": "list of isotope labels"
       }
@@ -3307,7 +3334,16 @@
         "name": "Isotopes",
         "kind": "required",
         "type": [
-          "char"
+          [
+            "char"
+          ],
+          [
+            "string",
+            "scalar"
+          ],
+          [
+            "cell"
+          ]
         ],
         "purpose": "list of isotope labels"
       }
@@ -3320,7 +3356,16 @@
         "name": "Isotopes",
         "kind": "required",
         "type": [
-          "char"
+          [
+            "char"
+          ],
+          [
+            "string",
+            "scalar"
+          ],
+          [
+            "cell"
+          ]
         ],
         "purpose": "list of isotope labels"
       }
