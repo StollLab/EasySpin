@@ -114,7 +114,7 @@ if Exp.Field<0
 end
 
 % Frequency range ([] if not given; also checks for obsolete fields)
-[~,freqRange] = p_sweepaxis(Exp,{'mwFreq'});
+[~,freqRange,Exp] = p_sweepaxis(Exp,{'mwFreq'});
 freqRange = freqRange*1e3; % GHz -> MHz, for comparison with Pdat
 
 % Determine excitation mode

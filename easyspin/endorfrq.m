@@ -92,7 +92,7 @@ Exp = adddefaults(Exp,DefaultExp);
 mwFreq = Exp.mwFreq*1e3; % GHz -> MHz
 
 % RF frequency range ([] if not given)
-[~,rfRange] = p_sweepaxis(Exp,{'rfFreq'});
+[~,rfRange,Exp] = p_sweepaxis(Exp,{'rfFreq'});
 
 computeNonEquiPops = isfield(Sys,'initState') && ~isempty(Sys.initState);
 computeBoltzmann = p_temperature(Exp) && ~computeNonEquiPops;

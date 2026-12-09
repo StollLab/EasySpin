@@ -1,6 +1,6 @@
 % p_sweepaxis  Swept quantity and sweep range from Exp.Field, Exp.mwFreq, Exp.rfFreq
 %
-%   [SweepAxis,SweepRange] = p_sweepaxis(Exp,Axes)
+%   [SweepAxis,SweepRange,Exp] = p_sweepaxis(Exp,Axes)
 %
 %   Input:
 %     Exp         experiment structure
@@ -21,10 +21,16 @@
 %   Negative values are allowed in a field range only. Fixed fields must
 %   not be negative, and fixed frequencies must be positive.
 %
-%   Also rejects obsolete and removed fields, and checks Exp.nPoints if
-%   present.
+%   The older sweep range fields Exp.Range, Exp.CenterSweep, Exp.mwRange
+%   and Exp.mwCenterSweep are still accepted, with a warning. Range and
+%   CenterSweep give the range of the first quantity in Axes, mwRange and
+%   mwCenterSweep the range of the mw frequency. The returned Exp has the
+%   range in the new field and the old fields removed. CenterSweep has
+%   precedence over Range, and mwCenterSweep over mwRange.
+%
+%   Also rejects obsolete fields, and checks Exp.nPoints if present.
 
-function [SweepAxis,SweepRange] = p_sweepaxis(Exp,Axes)
+function [SweepAxis,SweepRange,Exp] = p_sweepaxis(Exp,Axes)
 
 % Obsolete fields
 if isfield(Exp,'Orientations')
@@ -37,19 +43,46 @@ if isfield(Exp,'Mode')
   error('Exp.Mode is no longer supported. Use Exp.mwMode instead.');
 end
 
-% Removed sweep range fields: Range and CenterSweep belong to the first
+% Older sweep range fields: Range and CenterSweep belong to the first
 % quantity in Axes, mwRange and mwCenterSweep to the mw frequency (if it
-% can be swept)
-removedFields = {'Range','CenterSweep','mwRange','mwCenterSweep'};
-replacement = {Axes{1},Axes{1},'mwFreq','mwFreq'};
-for k = 1:numel(removedFields)
-  if ~isfield(Exp,removedFields{k}), continue; end
-  if any(strcmp(Axes,replacement{k}))
-    error('Exp.%s is no longer supported. Use Exp.%s = [min max] (%s).',...
-      removedFields{k},replacement{k},unitof(replacement{k}));
+% can be swept). Each is converted to a range in the new field. Empty or
+% NaN values count as not given.
+oldFields = {'CenterSweep','Range'; 'mwCenterSweep','mwRange'};
+newFields = {Axes{1},'mwFreq'};
+for p = 1:size(oldFields,1)
+  csField = oldFields{p,1};
+  rangeField = oldFields{p,2};
+  newField = newFields{p};
+  if hasValue(Exp,csField)
+    oldField = csField;
+  elseif hasValue(Exp,rangeField)
+    oldField = rangeField;
   else
-    error('Exp.%s is no longer supported.',removedFields{k});
+    oldField = '';
   end
+  if ~isempty(oldField)
+    value = Exp.(oldField);
+    if ~isnumeric(value) || numel(value)~=2
+      error('Exp.%s must be a two-element array.',oldField);
+    end
+    if strcmp(oldField,csField)
+      value = value(1) + [-1 1]*value(2)/2;
+    end
+    if ~any(strcmp(Axes,newField))
+      warning('EasySpin:SweepRangeFields',...
+        'Exp.%s is obsolete and is ignored.',oldField);
+    elseif hasValue(Exp,newField)
+      error('Exp.%s and Exp.%s cannot be used together. Use Exp.%s = [min max] (%s) only.',...
+        oldField,newField,newField,unitof(newField));
+    else
+      Exp.(newField) = reshape(value,1,2);
+      warning('EasySpin:SweepRangeFields',...
+        ['Exp.%s is obsolete and will be removed in a future release. ',...
+         'Its range is used as Exp.%s = [%g %g] (%s). Use Exp.%s instead.'],...
+        oldField,newField,value(1),value(2),unitof(newField),newField);
+    end
+  end
+  Exp = rmfield(Exp,intersect({csField,rangeField},fieldnames(Exp)));
 end
 
 % Classify each quantity as not given, fixed or swept
@@ -132,4 +165,8 @@ switch ax
   case 'mwFreq', unit = 'GHz';
   case 'rfFreq', unit = 'MHz';
 end
+end
+
+function tf = hasValue(Exp,f)
+tf = isfield(Exp,f) && ~isempty(Exp.(f)) && ~all(isnan(Exp.(f)(:)));
 end

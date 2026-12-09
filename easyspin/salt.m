@@ -101,7 +101,8 @@ Exp = adddefaults(Exp,DefaultExp);
 
 % RF sweep range ([] for automatic range), number of points; also checks
 % for obsolete fields
-[~,Exp.rfFreq] = p_sweepaxis(Exp,{'rfFreq'});
+[~,rfRange,Exp] = p_sweepaxis(Exp,{'rfFreq'});
+Exp.rfFreq = rfRange;
 SweepAutoRange = isempty(Exp.rfFreq);
 
 % Photoselection is not supported

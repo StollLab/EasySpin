@@ -97,7 +97,7 @@ if ~isnumeric(Exp.mwFreq) || ~isscalar(Exp.mwFreq) || ~isreal(Exp.mwFreq) || ~(E
   error('Exp.mwFreq is missing or not a single positive value. Give the microwave frequency in GHz.');
 end
 
-[~,fieldRange] = p_sweepaxis(Exp,{'Field'});
+[~,fieldRange,Exp] = p_sweepaxis(Exp,{'Field'});
 if isempty(fieldRange), fieldRange = [0 realmax]; end
 
 if isempty(Exp.mwMode), Exp.mwMode = 'perpendicular'; end

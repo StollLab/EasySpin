@@ -96,7 +96,7 @@ end
 mwFreq = Exp.mwFreq*1e3; % GHz -> MHz
 
 % Field range (also checks for obsolete fields)
-[~,fieldRange] = p_sweepaxis(Exp,{'Field'});
+[~,fieldRange,Exp] = p_sweepaxis(Exp,{'Field'});
 if isempty(fieldRange), error('Exp.Field = [min max] (mT) is missing.'); end
 
 % Negative fields: resonances at -B are obtained from those at +B via time

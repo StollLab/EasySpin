@@ -238,7 +238,7 @@ Exp = adddefaults(Exp,DefaultExp);
 
 % Field or frequency sweep, sweep range (automatic range for field sweeps
 % only), number of points
-[SweepAxis,SweepRange] = p_sweepaxis(Exp,{'Field','mwFreq'});
+[SweepAxis,SweepRange,Exp] = p_sweepaxis(Exp,{'Field','mwFreq'});
 FieldSweep = strcmp(SweepAxis,'Field');
 Exp.FrequencySweep = ~FieldSweep;
 if FieldSweep

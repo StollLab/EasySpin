@@ -351,7 +351,7 @@ if EasySpinFunction
   else
     sweepAxes = {'Field','mwFreq'};
   end
-  [sweepAxis,range] = p_sweepaxis(p0{2},sweepAxes);
+  [sweepAxis,range,p0{2}] = p_sweepaxis(p0{2},sweepAxes);
   if isempty(range)
     error('Please specify the sweep range in Exp.%s = [min max].',sweepAxis);
   end

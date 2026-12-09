@@ -111,7 +111,7 @@ logmsg(1,'Experiment:');
 
 % Field or frequency sweep, sweep range ([] for automatic range, which is
 % available for field sweeps only), number of points
-[SweepAxis,SweepRange] = p_sweepaxis(Exp,{'Field','mwFreq'});
+[SweepAxis,SweepRange,Exp] = p_sweepaxis(Exp,{'Field','mwFreq'});
 FieldSweep = strcmp(SweepAxis,'Field');
 if FieldSweep
   if any(SweepRange<0)

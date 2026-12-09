@@ -118,7 +118,7 @@ DefaultExp.CrystalSymmetry = '';
 Exp = adddefaults(Exp,DefaultExp);
 
 % Field or frequency sweep, sweep range ([] for automatic range), number of points
-[SweepAxis,SweepRange] = p_sweepaxis(Exp,{'Field','mwFreq'});
+[SweepAxis,SweepRange,Exp] = p_sweepaxis(Exp,{'Field','mwFreq'});
 FieldSweep = strcmp(SweepAxis,'Field');
 Exp.FrequencySweep = ~FieldSweep;
 Exp.(SweepAxis) = SweepRange;

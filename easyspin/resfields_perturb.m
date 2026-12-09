@@ -156,7 +156,7 @@ if ~isnumeric(Exp.mwFreq) || ~isscalar(Exp.mwFreq) || ~isreal(Exp.mwFreq) || ~(E
 end
 
 % Field range (also checks for obsolete fields)
-[~,sweepRange] = p_sweepaxis(Exp,{'Field'});  % field axis for Opt.ImmediateBinning
+[~,sweepRange,Exp] = p_sweepaxis(Exp,{'Field'});  % field axis for Opt.ImmediateBinning
 if isempty(sweepRange), error('Exp.Field = [min max] (mT) is missing.'); end
 
 % Field search window: pepper widens it beyond the sweep range (internal option)
