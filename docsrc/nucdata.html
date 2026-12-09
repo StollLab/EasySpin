@@ -53,8 +53,13 @@ natural abundance of the nucleus or nuclei specified in <code>Isotopes</code>.
 <code>Isotopes</code> is a character array giving the mass number and the
 chemical symbol of the element, e.g. <code>'14N'</code> or <code>'63Cu'</code>.
 If <code>Isotopes</code> is a comma-separated list of isotope labels,
+such as <code>'14N,1H'</code>, or a cell array of labels, such as <code>{'14N','1H'}</code>,
 the function returns lists of all nuclear spins, g values, quadrupole
 moments and abundances in vector form.
+</p>
+
+<p>
+If you call <code>nucdata</code> without output arguments, it prints the values as a table.
 </p>
 
 <p>
