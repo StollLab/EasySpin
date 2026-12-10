@@ -27,9 +27,7 @@
 
 function K = dipkernel(t,r,gAB)
 
-if nargin==0 && nargout==0
-  help(mfilename);
-end
+if nargin==0, help(mfilename); return; end
 
 if nargin<2
   error('At least two inputs are required: t and r.')
@@ -57,14 +55,17 @@ D = D/planck*1e21;  % J m^3 -> MHz nm^3
 wdd = 2*pi*D./r.^3;
 
 ph = wdd.'.*abs(t);
+ph(t==0,:) = 0;  % also for r=0, where wdd is infinite
 kappa = sqrt(6*ph/pi);
 
 C = fresnelC(kappa)./kappa;
 S = fresnelS(kappa)./kappa;
 K = cos(ph).*C + sin(ph).*S;
 
-% Replace NaN values (at time zero) with 1
-K(isnan(K)) = 1;
+% Zero phase (t=0 or r=Inf): no dipolar evolution, K=1
+% Infinite phase (r=0): the infinitely fast oscillation averages to K=0
+K(ph==0) = 1;
+K(isinf(ph)) = 0;
 
 % Include dr
 if numel(r)>1
