@@ -343,7 +343,7 @@ Exp.Field = 340 + [-1 1]*80/2;  % the same range, given as center field and swee
 </pre>
 
 <p>
-If <code>Exp.Field</code> is omitted, EasySpin tries to determine a field range large enough to accommodate the full spectrum. This automatic ranging works for many common systems, but fails in more complicated situations. EasySpin issues an error when it fails.
+If <code>Exp.Field</code> is omitted, EasySpin tries to determine a field range large enough to accommodate the full spectrum. This automatic ranging works only for systems with a single electron spin S=1/2. For other systems, EasySpin issues an error.
 </p>
 
 <p>
