@@ -8,12 +8,16 @@
 %
 %  Inputs:
 %    t ...       array of time values (microseconds)
-%    r ...       array of distance values (nanometers)
+%    r ...       array of distance values (nanometers), strictly increasing
+%                or decreasing, not necessarily equidistant
 %    [gA gB] ... the g values of the two spins, assumed 2.002319 if not
 %                given
 %
 %  Output:
-%    K ... kernel matrix where K(i,j) is K(t(i),r(j))
+%    K ... kernel matrix where K(i,j) is K(t(i),r(j))*dr(j); for a single
+%          distance, dr = 1. Otherwise, dr(j) is the width of the distance
+%          interval around r(j), so that K*P approximates the integral of
+%          K(t,r)*P(r) over r. For equidistant r, dr is the increment.
 %
 %  Example: Calculate the DEER signal from a distance distribution P(r)
 %
@@ -68,13 +72,17 @@ K = (cos(ph).*C + sin(ph).*S)./kappa;
 K(ph==0) = 1;
 K(isinf(ph)) = 0;
 
-% Include dr
+% Include the integration weights dr, so that K*P approximates the integral
+% over r. Each distance gets the width of its interval, bounded by the
+% midpoints to its neighbors. The two end intervals are centered on their
+% distance. For equidistant r, all weights equal the increment.
 if numel(r)>1
-  dr = r(2)-r(1);
-  if abs(dr/mean(diff(r))-1)>1e-8
-    error('Distance vector must have equidistant increments.')
+  increments = diff(r);
+  if ~all(increments>0) && ~all(increments<0)
+    error('Distance vector must be strictly increasing or decreasing.')
   end
-  K = dr*K;
+  dr = abs([increments(1); (increments(1:end-1)+increments(2:end))/2; increments(end)]);
+  K = K.*dr.';
 end
 
 end

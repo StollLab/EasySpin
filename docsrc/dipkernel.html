@@ -52,6 +52,10 @@ If <code>r</code> is a single value, then the output <code>K</code> contains a s
 </p>
 
 <p>
+For a vector <code>r</code>, each column of <code>K</code> is multiplied by the spacing around <code>r(j)</code>, so that <code>K*P</code> gives the DEER signal for the distance distribution <code>P</code>. <code>r</code> must be increasing or decreasing, but needn't be equally spaced.
+</p>
+
+<p>
 The optional input <code>gAB</code> contains the g factors of the two electron spins, <code>[gA gB]</code>. If omitted, the free-electron g value 2.002319 (see <a class="esf" href="gfree.html">gfree</a>) is used for both spins.
 </p>
 
