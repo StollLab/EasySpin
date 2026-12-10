@@ -408,7 +408,9 @@ switch PropagationMethod
 
     % Calculate propagators
     %---------------------------------------------------------------------------
-    algo = 'eig';
+    % Propagators are exponentiated via eigendecomposition. The Hamiltonians are
+    % symmetrized to remove roundoff, so that eig uses the Hermitian solver,
+    % which returns real eigenvalues and unitary eigenvectors.
     useSzonly = true;
     if useSzonly
       % filter to eliminate Sx and Sy terms from Hamiltonians
@@ -418,10 +420,15 @@ switch PropagationMethod
     else
       SzFilter = 1;
     end
-    U0 = expm_(-1i*dtSpin*SzFilter.*H0,algo);  % interaction frame transformation operator
+    % interaction frame transformation operator
+    Hk = SzFilter.*H0;
+    [V,E] = eig((Hk+Hk')/2,'vector');
+    U0 = V*diag(exp(-1i*dtSpin*E))*V';
     U = zeros(size(H));
     for k = 1:size(H,3)
-      U(:,:,k) = U0*expm_(1i*dtSpin*SzFilter.*H(:,:,k),algo);
+      Hk = SzFilter.*H(:,:,k);
+      [V,E] = eig((Hk+Hk')/2,'vector');
+      U(:,:,k) = U0*(V*diag(exp(1i*dtSpin*E))*V');
     end
     U = reshape(U(:,:,iAll),Sys.nStates,Sys.nStates,nSteps,[]);
     
