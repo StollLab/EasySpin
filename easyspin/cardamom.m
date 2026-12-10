@@ -96,10 +96,12 @@
 %     OriStart   numeric, size = (3,1), (1,3), or (3,nTraj)
 %                Euler angles for starting orientation(s)
 %     nOrients   number of lab-to-molecule orientations to loop over
-%     Orients    numeric matrix, size = (nOrients,2)
-%                (optional) (phi,theta) angles of lab-to-molecule 
-%                orientations. If not given, these are chosen as points
-%                on a spherical spiral grid
+%                (default 100)
+%     Orients    (optional) (phi,theta) angles of lab-to-molecule
+%                orientations, either a 2-element vector (one orientation,
+%                used nOrients times) or a (2,N) array (N orientations,
+%                sets nOrients). If not given, the orientations are chosen
+%                as points on a spherical spiral grid.
 %
 %   Opt: simulation options
 %     chkCon         if equal to 1, after the first nSteps of the 
@@ -110,12 +112,12 @@
 %                    extended by either a length of time equal to the 
 %                    average of tcorr or by 20% more time steps, whichever 
 %                    is larger
-%     specCon        if equal to 1, after the first nOrients of the FID
-%                    are calculated, both inter- and intra-FID convergence 
-%                    are checked using the Gelman-Rubin R statistic such 
-%                    that R<1.1, and if this condition is not satisfied, 
-%                    then nOrients will be increased by 20% to simulate
-%                    additional FIDs until R<1.1 is achieved
+%     specCon        true or false (default); if true, the number of
+%                    orientations is doubled repeatedly until the spectrum
+%                    converges. Without Par.Orients, this starts with
+%                    nOrients/2 orientations; with Par.Orients, the given
+%                    orientations are repeated with new random trajectories
+%                    (no effect for 'MD-direct').
 %     Verbosity      0: no display, 1: show info
 %     Method         string
 %                    fast: propagate the density matrix using an 
@@ -580,7 +582,24 @@ else
   Par.lag = 0;
 end
 
-% Set default number of orientations
+% Set number of orientations: one orientation repeated nOrients times, or as
+% many as given in Par.Orients
+if isfield(Par,'Orients')
+  if isvector(Par.Orients)
+    if numel(Par.Orients)~=2
+      error('Par.Orients must contain 2 angles (phi,theta).');
+    end
+  else
+    if size(Par.Orients,1)~=2
+      error('Par.Orients must have 2 rows (phi,theta), one column per orientation.');
+    end
+    if isfield(Par,'nOrients') && Par.nOrients~=size(Par.Orients,2)
+      error('Par.nOrients (%d) differs from the number of columns of Par.Orients (%d).',...
+        Par.nOrients,size(Par.Orients,2));
+    end
+    Par.nOrients = size(Par.Orients,2);
+  end
+end
 if ~isfield(Par,'nOrients')
   Par.nOrients = 100;
 end
@@ -663,8 +682,7 @@ else
   if checkConvergence
     % Generate Sobol sequence over a spiral grid
     nOrientations = ceil(nOrientations/2);
-    skip = 0;
-    gridPts = 2*cardamom_sobol_generate(1,nOrientations,skip)-1;
+    gridPts = 2*sobol1d(nOrientations,0)-1;
     gridPhi = sqrt(pi*nOrientations)*asin(gridPts);
     gridTheta = acos(gridPts);
     weight = ones(size(gridPhi));
@@ -895,17 +913,18 @@ while ~converged
     rmsdLast = rmsdNew;
     dspcLast = dspcNew;  % store for comparison after next iteration completes
     nOrientsTot = nOrientsTot + nOrientations;
-    skip = iter*nOrientsTot;  % seed Sobol sequence generator for next iteration
     
     nOrientations = nOrientsTot;
     if ~isempty(Orientations)
-      gridPhi = repmat(Orientations(:,1),[2^(iter-1),1]);
-      gridTheta = repmat(Orientations(:,2),[2^(iter-1),1]);
+      gridPhi = repmat(Orientations(1,:),[1,2^(iter-1)]);
+      gridTheta = repmat(Orientations(2,:),[1,2^(iter-1)]);
     else
-      gridPts = 2*cardamom_sobol_generate(1,nOrientations,skip)-1;
+      % continue the Sobol sequence after the points used so far
+      gridPts = 2*sobol1d(nOrientations,nOrientsTot)-1;
       gridPhi = sqrt(pi*nOrientations)*asin(gridPts);
       gridTheta = acos(gridPts);
     end
+    weight = weight(1)*ones(size(gridPhi));  % all orientations have equal weight
     iter = iter + 1;
   else
     spcAvg = spcNew;
@@ -1038,6 +1057,21 @@ end
 
 reverseStr = repmat(sprintf('\b'), 1, length(msg));
 
+end
+
+function x = sobol1d(N,skip)
+% Points skip+1 to skip+N of the one-dimensional Sobol sequence, as a row vector
+% in [0,1). In one dimension, the Sobol sequence is the base-2 van der Corput
+% sequence in Gray-code order: point n is the Gray code of n with its bits
+% mirrored at the binary point.
+%   Antonov, Saleev, USSR Comput. Math. Math. Phys. 19, 252 (1979)
+%   https://doi.org/10.1016/0041-5553(79)90085-5
+n = uint32(skip+(0:N-1));
+g = bitxor(n,bitshift(n,-1));  % Gray code
+x = zeros(1,N);
+for b = 1:32
+  x = x + double(bitget(g,b))*2^-b;
+end
 end
 
 function  y = zeropad(x, M)

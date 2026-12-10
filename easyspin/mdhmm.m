@@ -310,7 +310,7 @@ N = full(N);
 
 % Calculate transition probability matrix and initial distribution
 %-------------------------------------------------------------------------------
-[tpmat,distr] = msmtransitionmatrix(N);
+[tpmat,distr] = mdhmm_transitionmatrix(N);
 
 end
 
@@ -416,85 +416,5 @@ else
   loglik = log(p);
 end
 %}
-
-end
-
-
-%===============================================================================
-function [TPM, pi_i] = msmtransitionmatrix(N, maxIter)
-% estimate transition probability matrix TPM from count matrix N
-%
-% [TPM, pi_i] = msmtransitionmatrix(N);
-% [TPM, pi_i] = msmtransitionmatrix(N, maxiteration);
-%
-% Input:
-%    N        count matrix (nStates x nStates)
-%    maxIter  maximum number of iterations
-% Output:
-%    TPM      estimated transition probability matrix
-%    pi_i     equilibrium distribution
-%
-% Description
-% this routines uses the reversible maximum likelihood estimator
-%
-% Adapted from Yasuhiro Matsunaga's mdtoolbox
-% 
-
-if ~exist('maxIter', 'var')
-  maxIter = 1000;
-end
-
-nStates = size(N, 1);
-
-N_sym = N + N.'; % symmetrize count matrix
-x = N_sym;
-
-N_i = sum(N, 2);
-%x_i = sum(x, 2);
-
-% optimization by L-BFGS-B
-fcn = @(x) myfunc_column(x, N, N_i, nStates);
-opts.x0 = x(:);
-opts.maxIts = maxIter;
-opts.maxTotalIts = 50000;
-%opts.factr = 1e5;
-%opts.pgtol = 1e-7;
-
-[x, ~, ~] = mdhmm_lbfgsb(fcn, zeros(nStates*nStates, 1), Inf(nStates*nStates, 1), opts);
-x = reshape(x,nStates,nStates);
-
-x_i = sum(x,2);
-TPM = x./x_i;
-TPM(isnan(TPM)) = 0;
-pi_i = x_i./sum(x_i);
-
-end
-
-%-------------------------------------------------------------------------------
-function [f, g] = myfunc_column(x, c, c_i, nStates)
-x = reshape(x,nStates,nStates);
-[f, g] = myfunc_matrix(x, c, c_i);
-g = g(:);
-
-end
-
-%-------------------------------------------------------------------------------
-function [f, g] = myfunc_matrix(x, c, c_i)
-x_i = sum(x, 2);
-
-% F
-tmp = c .* log(x./x_i);
-%index = ~(isnan(tmp));
-index = (x > (10*eps));
-f = - sum(tmp(index));
-
-% G
-t = c_i./x_i;
-g = (c./x) + (c'./x') - (t + t');
-g((x_i < (10*eps)), :) = 0;
-index = ((x > (10*eps)) & (x' > (10*eps)));
-g(~index) = 0;
-g(isnan(g)) = 0;
-g = -g;
 
 end
