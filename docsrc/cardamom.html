@@ -325,12 +325,12 @@ The total number of trajectories to simulate.
 <div class="optionfield"><code>Par.Orients</code></div>
 <div class="optiondescr">
 <p>
-Orientations of the system in the lab frame (powder-like summation).
+Orientations of the system in the lab frame (powder-like summation), as angles (&phi;,&theta;) in radians. Give either a 2-element vector, for one orientation that is used <code>Par.nOrients</code> times, or a 2&times;N array with one orientation per column. For an array, the number of orientations is N, and <code>Par.nOrients</code> is not needed.
 </div>
 
 <div class="optionfield"><code>Par.nOrients</code></div>
 <div class="optiondescr">
-<p>The total number of orientations in the lab frame.
+<p>The total number of orientations in the lab frame. The default is 100.
 </div>
 
 <p>
@@ -338,7 +338,7 @@ If only one set of starting orientations <code>OriStart</code> is given and <cod
 </p>
 
 <p>
-For the lab orientations <code>Orients</code>, if these are not specified but <code>nOrients</code> is declared, then <code>nOrients</code> orientations will be chosen using a spiral grid on the unit sphere. If neither is provided, then the number of lab orientations to sum over will be set equal to <code>Par.nTraj</code> and they will be chosen from a spiral grid.
+For the lab orientations <code>Orients</code>, if these are not specified but <code>nOrients</code> is declared, then <code>nOrients</code> orientations will be chosen using a spiral grid on the unit sphere. If neither is provided, 100 orientations are chosen from a spiral grid.
 </p>
 
 <!-- ============================================================= -->
@@ -369,7 +369,9 @@ Determines the method with which the time-dependent spin Hamiltonian is construc
 <div class="optionfield"><code>Opt.specCon</code></div>
 <div class="optiondescr">
 <p>
-Termination tolerance for simulating spectra at different lab orientations. If true, <code>cardamom</code> will keep doubling the number of lab orientations in the spectral summation until the RMSD between the last sum and the new sum, say N vs. 2N orientations, changes by less than 10%.
+<code>true</code> or <code>false</code> (default). If <code>true</code>, <code>cardamom</code> keeps doubling the number of lab orientations in the powder summation until the spectrum stops changing appreciably. Use this when you don't know how many orientations are needed.
+<p>
+If <code>Par.Orients</code> is not given, the simulation starts with half of <code>Par.nOrients</code> orientations, and each round adds new orientations. If <code>Par.Orients</code> is given, each round repeats these orientations with new random trajectories. This has no effect for <code>'MD-direct'</code>, whose trajectories don't change. In both cases, the final number of orientations can exceed <code>Par.nOrients</code>.
 </div>
 
 <div class="optionfield"><code>Opt.FFTWindow</code></div>
