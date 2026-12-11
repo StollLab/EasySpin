@@ -17,7 +17,7 @@ Sys.lwpp = 0.8;
 
 % Experimental parameter
 Exp.mwFreq = 10;
-Exp.Range = [290 390];
+Exp.Field = [290 390];
 
 % Two simulations with two methods (tic and toc measure the time)
 Opt.Method = 'matrix';

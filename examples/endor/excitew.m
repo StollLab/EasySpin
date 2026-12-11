@@ -12,7 +12,7 @@ Sys.lwEndor = 0.1;
 % X band experimental conditions
 Exp.mwFreq = 9.5;
 Exp.Field = 315;
-Exp.Range = [8 19];
+Exp.rfFreq = [8 19];
 
 % Set high orientational resolution for the simulation
 Opt.GridSize = 91;

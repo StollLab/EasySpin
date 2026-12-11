@@ -1,4 +1,4 @@
-function ok = test()
+function ok = test() %#ok<FNDEF>
 
 % Test that triplet simulation with photoselection gives the same result
 % for equivalent transition dipole moment orientations defined differently
@@ -11,7 +11,7 @@ Triplet.lwpp = 1; % mT
 Triplet.initState = {[0.2 0.2 0.6],'zerofield'};  % non-equilibrium populations
 
 Exp.mwFreq = 9.7;  % GHz
-Exp.Range = [280 400];  % mT
+Exp.Field = [280 400];  % mT
 Exp.Harmonic = 0;  % for transient EPR, turn off field modulation
 
 Exp.lightScatter = 0;  % no isotropic contribution

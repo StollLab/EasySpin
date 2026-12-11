@@ -1,11 +1,11 @@
-function ok = test()
+function ok = test() %#ok<FNDEF>
 
 % Negative magnetic field is rejected
 
 Sys.Nucs = '1H';
 Sys.A = 5;
 Exp.Field = -340;
-Exp.Range = [10 20];
+Exp.rfFreq = [10 20];
 
 try
   salt(Sys,Exp);

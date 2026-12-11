@@ -1,10 +1,10 @@
-function ok = test(opt)
+function ok = test(opt) %#ok<FNDEF>
 
 % OriPreSelect option, axial g and 1H
 
 Sy = struct('S',1/2,'g',[2 2 2.2],'Nucs','1H','A',4+[-1 -1 2]*1.5);
 Sy.lwEndor = 0.02;
-Ex = struct('Range',[8 18],'mwFreq',9.5,'ExciteWidth',100);
+Ex = struct('rfFreq',[8 18],'mwFreq',9.5,'ExciteWidth',100);
 g = linspace(min(Sy.g),max(Sy.g),10);
 Fields = Ex.mwFreq*1e9*planck/bmagn./g*1e3;
 Op = struct('Verbosity',opt.Verbosity,'GridSize',61);

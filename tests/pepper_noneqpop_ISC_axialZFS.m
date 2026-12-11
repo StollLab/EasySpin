@@ -1,11 +1,11 @@
-function [ok,data] = test(opt,olddata)
+function [ok,data] = test(opt,olddata) %#ok<FNDEF>
 
 % Regression test: ISC triplet state with axial ZFS
 %===================================================
 
 % Spin system and experimental parameters
 Sys = struct('S',1,'g',2,'lw',0.3,'D',500);
-Exp = struct('mwFreq',9.5,'Range',[310 370],'Harmonic',0);
+Exp = struct('mwFreq',9.5,'Field',[310 370],'Harmonic',0);
 
 % User-specified population vector
 pop = [0.3 0.6 0.1]; % populations of zero-field levels
@@ -41,7 +41,7 @@ Opt = struct;
 
 % Frequency sweep
 Sys.lw = unitconvert(Sys.lw,'mT->MHz');
-Expf = struct('Field',340,'mwRange',[8.5 10.5]);
+Expf = struct('Field',340,'mwFreq',[8.5 10.5]);
 
 [f,spcf] = pepper(Sys,Expf,Opt);
 

@@ -1,4 +1,4 @@
-function ok = test(opt)
+function ok = test(opt) %#ok<FNDEF>
 
 Sys1.Nucs = '1H';
 Sys1.A = [2 2 5];
@@ -11,7 +11,7 @@ Sys1.weight = 0.567;
 Sys2.weight = 0.734;
 
 Exp.Field = 330;
-Exp.Range = [0 30];
+Exp.rfFreq = [0 30];
 
 Opt = struct;
 

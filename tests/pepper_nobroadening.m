@@ -1,4 +1,4 @@
-function ok = test(opt)
+function ok = test(opt) %#ok<FNDEF>
 
 % Make sure pepper calculates stick absorption spectrum when no
 % line broadening is specified.
@@ -7,7 +7,7 @@ Sys.Nucs = '14N';
 Sys.A = [20 20 100];
 
 Exp.mwFreq = 0.250;
-Exp.Range = [1 15];
+Exp.Field = [1 15];
 
 [x,y1] = pepper(Sys,Exp);
 Exp.Harmonic = 0;

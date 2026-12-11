@@ -1,4 +1,4 @@
-function ok = test(opt)
+function ok = test(opt) %#ok<FNDEF>
 
 % Simulations using Ci vs C2h
 
@@ -14,7 +14,7 @@ if ~strcmp(SysPg,'C2h')
   error('Incorrect symmetry %s of test system, should be C2h.',SysPg);
 end
 
-Exp.Range = [285 370];
+Exp.Field = [285 370];
 Exp.mwFreq = 9.5;
 Exp.Harmonic = 0;
 

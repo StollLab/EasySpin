@@ -1,10 +1,10 @@
-function ok = test(opt)
+function ok = test(opt) %#ok<FNDEF>
 
 % Si,Si natural abundance mixture, full A tensor specification
 Sys.Nucs = 'Si,Si';
 Sys.lwpp = 0.1;
 Exp.mwFreq = 9.7;
-Exp.CenterSweep = [346 10];
+Exp.Field = [341 351];
 
 A1 = [5 5 5];
 A2 = [10 10 10];

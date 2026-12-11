@@ -1,4 +1,4 @@
-function ok = test(opt)
+function ok = test(opt) %#ok<FNDEF>
 
 %=======================================================================
 % "Partially ordered" system with isotropic orientational distribution
@@ -6,7 +6,7 @@ function ok = test(opt)
 Sys.g = [2, 2.05, 2.2];
 Sys.lw = 1;
 Exp.mwFreq = 9.5;
-Exp.Range = [300 350];
+Exp.Field = [300 350];
 Exp.Harmonic = 0;
 
 Opt.GridSymmetry = 'Ci';

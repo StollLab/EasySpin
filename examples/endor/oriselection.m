@@ -12,7 +12,7 @@ Sys.lwEndor = 0.2;    % MHz
 % ENDOR experiment settings
 Exp.mwFreq = 9.5;
 Exp.ExciteWidth = 100;
-Exp.Range = [8 20];
+Exp.rfFreq = [8 20];
 
 Fields = 295:5:340;
 

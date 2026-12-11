@@ -5,7 +5,7 @@
 clear, clf
 
 Exp.mwFreq = 9.5;       % GHz
-Exp.Range = [337 342];  % mT
+Exp.Field = [337 342];  % mT
 Exp.nPoints = 8192;
 
 Naph.g = 2;

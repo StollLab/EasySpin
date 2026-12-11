@@ -19,7 +19,7 @@ A_cation = unitconvert([0.5083 0.3554 0.0975 0.0757],'mT->MHz');
 % Spectrometer settings
 %--------------------------------------------------------------------------
 Exp.mwFreq = 9.5;  % GHz
-Exp.CenterSweep = [339.4, 4];  % mT
+Exp.Field = [337.4 341.4];  % mT
 Exp.nPoints = 1e4;
 
 % Simulations

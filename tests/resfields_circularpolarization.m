@@ -1,9 +1,9 @@
-function ok = test()
+function ok = test() %#ok<FNDEF>
 
 % Test whether linear and circular polarization (both directions) works
 % for isotropic g and standard excitation geometry
 
-Exp.Range = [330 350];
+Exp.Field = [330 350];
 Exp.mwFreq = 9.5;
 Exp.SampleFrame = rand(1,3)*2*pi;
 

@@ -1,4 +1,4 @@
-function ok = test()
+function ok = test() %#ok<FNDEF>
 
 % Spectrum at negative fields is the mirror image of the spectrum at
 % positive fields, for perturbation theory and the eigenfield method
@@ -11,9 +11,9 @@ Exp.Harmonic = 0;
 ok = true;
 for method = {'perturb','eig'}
   Opt.Method = method{1};
-  Exp.Range = [290 350];
+  Exp.Field = [290 350];
   [~,yp] = pepper(Sys,Exp,Opt);
-  Exp.Range = [-350 -290];
+  Exp.Field = [-350 -290];
   [~,yn] = pepper(Sys,Exp,Opt);
   yr = fliplr(yp);
   % the mirrored spectrum is offset by at most one point

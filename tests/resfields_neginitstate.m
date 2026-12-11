@@ -1,4 +1,4 @@
-function ok = test()
+function ok = test() %#ok<FNDEF>
 
 % Non-equilibrium density matrix at negative fields. Reference: a rotation
 % of the sample by pi around xL maps the field onto -zL, leaves the
@@ -13,10 +13,10 @@ Sys.initState = {rho,'uncoupled'};
 Exp.mwFreq = 9.5;
 Exp.SampleFrame = [0.2 0.7 0.1];
 
-Exp.Range = [-500 -200];
+Exp.Field = [-500 -200];
 [Pneg,Ineg] = resfields(Sys,Exp);
 
-Exp.Range = [200 500];
+Exp.Field = [200 500];
 Exp.SampleRotation = {[1;0;0],pi};
 [Pref,Iref] = resfields(Sys,Exp);
 

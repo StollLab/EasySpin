@@ -1,4 +1,4 @@
-function ok = test()
+function ok = test() %#ok<FNDEF>
 
 % Compare integrated intensity of a powder spectrum and crystal
 % spectrum for an isotropic-g spin system
@@ -7,7 +7,7 @@ Sys.g = [2];
 Sys.lwpp = 0.5;
 
 Exp.mwFreq = 9.6;
-Exp.Range = [341 345];
+Exp.Field = [341 345];
 Exp.Harmonic = 0;
 
 Exp.SampleFrame = [];

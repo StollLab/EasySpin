@@ -28,15 +28,15 @@ Sys.lwpp = 0.7; % mT
 Sys.initState = 'singlet';
 
 % W-band
-Exp(1).Range = [3380 3393.5]; % mT
+Exp(1).Field = [3380 3393.5]; % mT
 Exp(1).mwFreq = 95; % GHz
 
 % K-band
-Exp(2).Range = [856 870]; % mT
+Exp(2).Field = [856 870]; % mT
 Exp(2).mwFreq = 24.269; % GHz
 
 % X-band
-Exp(3).Range = [336.5 350]; % mT
+Exp(3).Field = [336.5 350]; % mT
 Exp(3).mwFreq = 9.706; % GHz
 
 % Simulate spectra at different microwave frequencies
@@ -51,6 +51,6 @@ for i = 1:numel(Exp)
   subplot(3,1,i)
   plot(B{i},spc{i})
   title(['\nu_{mw} = ',num2str(Exp(i).mwFreq,'%1.2f'),'GHz'])
-  xlim(Exp(i).Range)
+  xlim(Exp(i).Field)
   xlabel('{\itB} (mT)')
 end

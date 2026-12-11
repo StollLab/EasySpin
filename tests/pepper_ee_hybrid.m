@@ -1,4 +1,4 @@
-function ok = test()
+function ok = test() %#ok<FNDEF>
 
 % Check interaction between ee/J and hybrid
 
@@ -10,7 +10,7 @@ Sys.A = [3.5,0;0,18];
 Sys.lwpp = [0 0.05];
 
 Exp.mwFreq = 9.452387;
-Exp.Range = [335 337];
+Exp.Field = [335 337];
 Exp.nPoints = 4096;
 Exp.SampleFrame = [0 0 0];
 

@@ -15,7 +15,7 @@ Sys.A = unitconvert(A_cm,'cm^-1->MHz'); % conversion cm^-1 -> MHz
 
 % Experimental parameters
 Exp.mwFreq = 1.4;     % GHz
-Exp.Range = [10 90];  % mT
+Exp.Field = [10 90];  % mT
 Exp.Harmonic = 0;
 
 % Crystal

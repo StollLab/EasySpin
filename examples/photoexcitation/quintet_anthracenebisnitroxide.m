@@ -15,7 +15,7 @@ Sys.initState = {[0 0.35 0.3 0.35 0],'uncoupled'};
 Sys.lwpp = 0.7;  % mT
 
 Exp.mwFreq = 9.5;  % GHz
-Exp.Range = [280 400];  % mT
+Exp.Field = [280 400];  % mT
 Exp.Harmonic = 0;
 
 pepper(Sys,Exp);

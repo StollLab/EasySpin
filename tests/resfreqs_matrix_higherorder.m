@@ -1,4 +1,4 @@
-function ok = test()
+function ok = test() %#ok<FNDEF>
 
 % Assert that resfreqs_matrix works with a higher-order Zeeman term and gives
 % the same result as without, when the term is negligible
@@ -11,7 +11,7 @@ SysHo = Sys;
 SysHo.Ham312 = [0 0 1e-12 0 0];
 
 Exp.Field = 340;
-Exp.mwRange = [9 10];
+Exp.mwFreq = [9 10];
 Exp.MolFrame = [0.3 0.7 0.2];
 Exp.CrystalSymmetry = 1;
 

@@ -1,4 +1,4 @@
-function ok = test()
+function ok = test() %#ok<FNDEF>
 
 % Compare line intensity (matrix diag) of a single-orientation spectrum of an
 % spin system with anisotrpic g with an explicit analytical expression.
@@ -8,7 +8,7 @@ g = diag(Sys.g);
 Sys.lwpp = 1;
 
 Exp.mwFreq = 9.6;
-Exp.Range = [320 350];
+Exp.Field = [320 350];
 Exp.Harmonic = 0;
 Exp.nPoints = 10000;
 

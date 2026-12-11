@@ -1,4 +1,4 @@
-function ok = test(opt)
+function ok = test(opt) %#ok<FNDEF>
 
 %=======================================================================
 % Different D tensor inputs: ful vs. D only
@@ -12,7 +12,7 @@ Sys1.D = diag([-1 -1 2]*d/3);
 Sys2.D = d;
 
 Exp.mwFreq = 9.5;
-Exp.Range = [200 400];
+Exp.Field = [200 400];
 
 [x,y1] = pepper(Sys1,Exp);
 [x,y2] = pepper(Sys2,Exp);

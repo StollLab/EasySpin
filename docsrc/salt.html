@@ -111,32 +111,24 @@ Magnetic field (in mT) at which the experiment is performed.
 </p>
 </div>
 
-<div class="optionfield"><code>Range</code></div>
+<div class="optionfield"><code>rfFreq</code></div>
 <div class="optiondescr">
 <p>
-<em>2-element vector</em> <code>[sweepmin sweepmax]</code><br>
-Lower and upper limit of the rf sweep range, in MHz, e.g. <code>Exp.Range = [1 30]</code>.
+<em>2-element vector</em> <code>[min max]</code> or <em>vector</em><br>
+Lower and upper limit of the rf sweep range, in MHz, e.g. <code>Exp.rfFreq = [1 30]</code>. The lower limit must be smaller than the upper limit. To give the range as a center frequency and a sweep width, write e.g. <code>Exp.rfFreq = 51 + [-1 1]*10/2</code>.
 </p>
 <p>
-Give the sweep range either in <code>CenterSweep</code> or in <code>Range</code>. If both are given, <code>CenterSweep</code> has precedence. The lower limit must be smaller than the upper limit. If both are omitted, EasySpin tries to determine the rf range automatically.
-</p>
-</div>
-
-<div class="optionfield"><code>CenterSweep</code></div>
-<div class="optiondescr">
-<p>
-<em>2-element vector</em> <code>[center sweep]</code><br>
-Center and width of the rf sweep range, in MHz, e.g. <code>Exp.CenterSweep = [51 10]</code>.
+Instead of the range, you can give the rf frequency axis itself, as a vector of three or more increasing or decreasing values in MHz, e.g. the axis of an experimental spectrum. The values need not be evenly spaced. The simulated spectrum then has one point for each value, and <code>nPoints</code> is not needed.
 </p>
 <p>
-Give the sweep range either in <code>CenterSweep</code> or in <code>Range</code>. If both are given, <code>CenterSweep</code> has precedence. The lower limit must be smaller than the upper limit. If both are omitted, EasySpin tries to determine the rf range automatically.
+If <code>rfFreq</code> is omitted, EasySpin tries to determine the rf range automatically.
 </p>
 </div>
 
 <div class="optionfield"><code>nPoints</code></div>
 <div class="optiondescr">
 <p>
-Number of points on the rf frequency axis. If not given, EasySpin sets this to 1024.
+Number of points on the rf frequency axis. If not given, EasySpin sets this to 1024. If <code>rfFreq</code> is given as a vector of values, the spectrum has one point per value, and you can omit <code>nPoints</code>.
 </p>
 </div>
 
@@ -467,7 +459,7 @@ Sys.g = 2;
 Sys.Nucs = '1H';
 Sys.A = [-2 1 4];
 Sys.lwEndor = 0.1;
-Exp.Range = [8 18];
+Exp.rfFreq = [8 18];
 Exp.Field = 308.46;
 salt(Sys,Exp);
 </pre>

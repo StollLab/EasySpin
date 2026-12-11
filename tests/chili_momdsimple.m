@@ -1,4 +1,4 @@
-function [ok,data] = test(opt,olddata)
+function [ok,data] = test(opt,olddata) %#ok<FNDEF>
 
 % simple MOMD simulation
 
@@ -10,7 +10,7 @@ Nitroxide.tcorr = 1e-8;
 Nitroxide.Potential = [2 0 0 1];
 
 Experiment.mwFreq = 9.5;
-Experiment.CenterSweep = [338 20];
+Experiment.Field = [328 348];
 
 Options.Verbosity = opt.Verbosity;
 Options.GridSize = 5;

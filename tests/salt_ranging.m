@@ -1,4 +1,4 @@
-function ok = test()
+function ok = test() %#ok<FNDEF>
 
 % Manual and automatic rf ranging for ENDOR perturbation theory
 
@@ -10,8 +10,8 @@ Sys.lwEndor = 0.055; % in MHz
 
 Exp.Field = 450;
 Exp1 = Exp;
-Exp2 = Exp; Exp2.Range = [10 50];
-Exp3 = Exp; Exp3.CenterSweep = [30 50];
+Exp2 = Exp; Exp2.rfFreq = [10 50];
+Exp3 = Exp; Exp3.rfFreq = [5 55];
 
 Opt.GridSize = [12 0];
 

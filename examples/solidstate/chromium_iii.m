@@ -4,7 +4,7 @@ clear, clf, clc
 
 % Experimental parameters
 Exp.mwFreq = 34;
-Exp.Range = [900 1550];
+Exp.Field = [900 1550];
 Exp.nPoints = 4096;
 
 % Simulation options

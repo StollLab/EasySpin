@@ -12,7 +12,7 @@ Sys.Nucs = '1H';
 Sys.A = [120 50 78];  % MHz
 Sys.lwpp = 1;  % mT
 Exp.mwFreq = 10;  % GHz
-Exp.Range = [300 380];  % mT
+Exp.Field = [300 380];  % mT
 [B,spc] = pepper(Sys,Exp);
 spc = addnoise(spc,150,'n');
 

@@ -1,4 +1,4 @@
-function ok = test(opt)
+function ok = test(opt) %#ok<FNDEF>
 
 % Check that a dispersion signal with anisotropic widths can be computed with
 % a Gaussian convolution width alone. The spectrum at mwPhase=pi/4 must be
@@ -8,7 +8,7 @@ Sys.g = [2 2.05 2.1];
 Sys.lwAnisoG = [50 100 150];
 Sys.lw = [1 0];
 Exp.mwFreq = 9.5;
-Exp.Range = [315 345];
+Exp.Field = [315 345];
 Exp.Harmonic = 0;
 
 Exp.mwPhase = 0;

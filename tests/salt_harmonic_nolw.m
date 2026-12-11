@@ -1,4 +1,4 @@
-function ok = test()
+function ok = test() %#ok<FNDEF>
 
 % Check that a nonzero harmonic without line width raises an error
 % instead of silently returning the absorption spectrum
@@ -6,7 +6,7 @@ function ok = test()
 Sys.Nucs = '1H';
 Sys.A = [2 3 4];
 Exp.Field = 350;
-Exp.Range = [10 20];
+Exp.rfFreq = [10 20];
 Exp.Harmonic = 1;
 
 try

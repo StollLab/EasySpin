@@ -1,4 +1,4 @@
-function ok = test()
+function ok = test() %#ok<FNDEF>
 
 % Spectrum at negative fields is the mirror image of the spectrum at
 % positive fields
@@ -7,13 +7,13 @@ Sys.g = [2 2.1 2.2];
 Sys.lw = 1;
 Exp.mwFreq = 9.5;
 
-Exp.Range = [290 350];
+Exp.Field = [290 350];
 Exp.Harmonic = 0;
 [~,y0p] = pepper(Sys,Exp);
 Exp.Harmonic = 1;
 [~,y1p] = pepper(Sys,Exp);
 
-Exp.Range = [-350 -290];
+Exp.Field = [-350 -290];
 Exp.Harmonic = 0;
 [~,y0n] = pepper(Sys,Exp);
 Exp.Harmonic = 1;

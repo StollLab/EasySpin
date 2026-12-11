@@ -1,4 +1,4 @@
-function ok = test()
+function ok = test() %#ok<FNDEF>
 
 %=======================================================
 % garlic should give the same integral intensity as pepper,
@@ -11,7 +11,7 @@ Sys.A = 100;
 % Field sweep
 Sys.lwpp = 1;  % mT
 Exp.mwFreq = 9.5;
-Exp.Range = [300 360];
+Exp.Field = [300 360];
 Exp.Harmonic = 0;
 
 [x,y1] = pepper(Sys,Exp);
@@ -24,7 +24,7 @@ ok(1) = areequal(sum(y1)*dx,sum(y2)*dx,0.001,'abs');
 Sys.lwpp = 5;  % MHz
 clear Exp
 Exp.Field = 340;
-Exp.mwRange = [9.8 10.2];
+Exp.mwFreq = [9.8 10.2];
 Exp.Harmonic = 0;
 
 [x,y1] = pepper(Sys,Exp);

@@ -16,7 +16,7 @@ Triplet.initState = {[0.1 0 0.9],'xyz'};  % non-equilibrium populations
 
 % Define experimental parameters
 Exp.mwFreq = 9.5;  % GHz
-Exp.Range = [280 400];  % mT
+Exp.Field = [280 400];  % mT
 Exp.Harmonic = 0;  % for transient EPR, turn off field modulation
 
 % Light excitation direction and polarization angle (alpha)

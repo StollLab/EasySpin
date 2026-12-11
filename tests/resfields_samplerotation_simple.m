@@ -1,9 +1,9 @@
-function ok = test()
+function ok = test() %#ok<FNDEF>
 
 Sys.S = 1/2;
 Sys.g = [2.0 2.1 2.2];
 Exp.mwFreq = 22;
-Exp.Range = [0 2000];
+Exp.Field = [0 2000];
 
 Sys.gFrame = [10 -30 70]*pi/180;
 Exp.SampleFrame = [40 80 -40];

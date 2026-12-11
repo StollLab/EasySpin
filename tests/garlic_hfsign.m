@@ -1,4 +1,4 @@
-function ok = test(opt)
+function ok = test(opt) %#ok<FNDEF>
 
 % Test whether simulated spectrum is invariant with respect to sign
 % of hyperfine coupling.
@@ -12,14 +12,14 @@ Opt.Method = 'exact';
 
 % Frequency sweep simulation
 Exp1.Field = 350;
-Exp1.mwRange = [9.7 9.9];
+Exp1.mwFreq = [9.7 9.9];
 Exp1.nPoints = N;
 Sys.lwpp = 2;
 Sys.A = -A; [nu,spcnu1] = garlic(Sys,Exp1,Opt);
 Sys.A = +A; [nu,spcnu2] = garlic(Sys,Exp1,Opt);
 
 % Field sweep simulation
-Exp2.Range = [346 354];
+Exp2.Field = [346 354];
 Exp2.mwFreq = 9.81;
 Exp2.nPoints = N;
 Sys.lwpp = 0.1;

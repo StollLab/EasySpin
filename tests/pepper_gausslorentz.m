@@ -1,4 +1,4 @@
-function ok = test()
+function ok = test() %#ok<FNDEF>
 
 % Test whether Gaussian, Lorentzian, and Gaussian+Lorentzian convolutional
 % broadenings work.
@@ -6,7 +6,7 @@ function ok = test()
 Sys.S = 1/2;
 Sys.g = 2;
 Exp.mwFreq = 9.5;
-Exp.Range = [335 344];
+Exp.Field = [335 344];
 
 lwG = 1;
 lwL = 1;

@@ -1,4 +1,4 @@
-function ok = test()
+function ok = test() %#ok<FNDEF>
 
 % Assure that running esfit and pepper using Monte Carlo algorithm is 
 % successful and yields a good fit using bounds determined by seeded rng 
@@ -11,7 +11,7 @@ Sys.g = [2 2.1];
 Sys.lw = 10;
 
 Exp.Field = 350;
-Exp.mwRange = [9.5 10.5];
+Exp.mwFreq = [9.5 10.5];
 
 spc = pepper(Sys,Exp);
 rng(100)

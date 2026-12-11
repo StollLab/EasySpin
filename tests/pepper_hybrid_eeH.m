@@ -1,4 +1,4 @@
-function ok = test(opt)
+function ok = test(opt) %#ok<FNDEF>
 
 % g strain
 
@@ -11,7 +11,7 @@ Sys.ee = 2*1.5*30e3;
 Sys.lwpp = 2;
 
 Exp.mwFreq = 9.5;
-Exp.Range = [180 500];
+Exp.Field = [180 500];
 Exp.nPoints = 10000;
 Exp.SampleFrame = [0 0 0];
 Exp.Temperature = 8;

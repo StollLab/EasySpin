@@ -1,4 +1,4 @@
-function [ok,data] = test(opt,olddata)
+function [ok,data] = test(opt,olddata) %#ok<FNDEF>
 
 % Tests if asymmetric A tensor works
 
@@ -6,7 +6,7 @@ Sys.Nucs = '1H';
 Sys.g = [2.2 2.1 2];
 Sys.A = 2*[-1.2,-0.8,2];
 Sys.lwEndor = [0 0.01];
-Exp.Range = [10 18];
+Exp.rfFreq = [10 18];
 Exp.Field = 326.5;
 Exp.nPoints = 4000;
 Exp.mwFreq = 9.7;

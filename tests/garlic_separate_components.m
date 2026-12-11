@@ -1,4 +1,4 @@
-function ok = test()
+function ok = test() %#ok<FNDEF>
 
 % Test whether garlic returns the correct number of subspectra
 % when Opt.separate='components'.
@@ -16,7 +16,7 @@ Sys2.n = 3;
 Sys2.lwpp = 0.03;
 
 Exp.mwFreq = 9.5;  % GHz
-Exp.Range = [336 343];  % mT
+Exp.Field = [336 343];  % mT
 
 Opt.separate = 'components';
 

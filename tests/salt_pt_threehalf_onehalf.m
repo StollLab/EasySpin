@@ -1,4 +1,4 @@
-function ok = test(opt)
+function ok = test(opt) %#ok<FNDEF>
 
 %-------------------------------------------------------------
 % ENDOR spectrum of a S=3/2, I=1/2 system
@@ -12,7 +12,7 @@ Sys.lwEndor = 0.2;
 
 Exp.Field = 350;
 Exp.mwFreq = 9.5;
-Exp.Range = [0 30];
+Exp.rfFreq = [0 30];
 
 Opt.Method = 'matrix';
 [nu,spc_matrix] = salt(Sys,Exp,Opt);

@@ -46,76 +46,58 @@ pepper(Nitroxide,Exp,Opt);
 </pre>
 
 <p>
-The following table lists the fields in the experiment structure <code>Exp</code>. Of these fields, only very few are mandatory: You need to specify <code>mwFreq</code> for a field sweep, or <code>Field</code> for a frequency sweep.
+The following table lists the fields in the experiment structure <code>Exp</code>. Of these fields, only very few are mandatory: the microwave frequency <code>mwFreq</code> and the magnetic field <code>Field</code>. One of them is fixed and given as a single value. The other one is swept and given as a range <code>[min max]</code>, which also says whether the spectrum is a field sweep or a frequency sweep:
+</p>
+
+<pre class="matlab">
+Exp.mwFreq = 9.5;  Exp.Field = [300 400];  % field sweep from 300 to 400 mT at 9.5 GHz
+Exp.Field = 350;   Exp.mwFreq = [9 10];    % frequency sweep from 9 to 10 GHz at 350 mT
+</pre>
+
+<p>
+If you omit the swept quantity, EasySpin tries to determine a sweep range large enough to accommodate the full spectrum. This works for field sweeps in all four functions (only for a single electron spin S=1/2), and for frequency sweeps in <a class="esf" href="pepper.html">pepper</a> and <a class="esf" href="garlic.html">garlic</a>.
 </p>
 
 <div class="optionfield"><code>mwFreq</code></div>
 <div class="optiondescr">
 <p>
-(For field sweeps only). Spectrometer frequency, in GHz. E.g. <code>Exp.mwFreq = 9.5;</code> for X band.
-For frequency sweeps, omit this field and use <code>Exp.Field</code> to specify the fixed static field.
-</p>
-</div>
-
-<div class="optionfield"><code>CenterSweep</code></div>
-<div class="optiondescr">
-<p>
-(For field sweeps only). <em>2-element vector</em> <code>[center sweep]</code><br>
-Center and width of the field sweep range, in mT, e.g. <code>Exp.CenterSweep = [340 80]</code>.
+Microwave frequency, in GHz.
 </p>
 <p>
-Give the sweep range either in <code>CenterSweep</code> or in <code>Range</code>. If both are given, <code>CenterSweep</code> has precedence. The lower limit must be smaller than the upper limit.
-</p>
-</div>
-
-<div class="optionfield"><code>Range</code></div>
-<div class="optiondescr">
-<p>
-(For field sweeps only). <em>2-element vector</em> <code>[sweepmin sweepmax]</code><br>
-Lower and upper limit of the field sweep range, in mT, e.g. <code>Exp.Range = [300 380]</code>.
+For field sweeps, give the spectrometer frequency as a single value, e.g. <code>Exp.mwFreq = 9.5</code> for X band.
 </p>
 <p>
-Give the sweep range either in <code>CenterSweep</code> or in <code>Range</code>. If both are given, <code>CenterSweep</code> has precedence. The lower limit must be smaller than the upper limit.
-</p>
-<p>
-<a class="esf" href="pepper.html">pepper</a> and <a class="esf" href="garlic.html">garlic</a> support negative fields and field ranges across zero, given in <code>Range</code> or in <code>CenterSweep</code>, e.g. <code>Exp.Range = [-400 400]</code>. A negative field points along the negative z axis of the lab frame.
+For frequency sweeps, give the lower and upper limit of the frequency sweep range, e.g. <code>Exp.mwFreq = [9 10]</code>. The lower limit must be smaller than the upper limit. You can also give the frequency axis itself, as a vector of values in GHz (see <code>Field</code>).
 </p>
 </div>
 
 <div class="optionfield"><code>Field</code></div>
 <div class="optiondescr">
 <p>
-(For frequency sweeps only). Static magnetic field, in mT. E.g. <code>Exp.Field = 1000;</code> for a 1 T field.
-For field sweeps, omit this field and use <code>Exp.mwFreq</code>.
-</p>
-</div>
-
-<div class="optionfield"><code>mwCenterSweep</code></div>
-<div class="optiondescr">
-<p>
-(For frequency sweeps only). <em>2-element vector</em> <code>[center sweep]</code><br>
-Center and width of the frequency sweep range, in GHz, e.g. <code>Exp.mwCenterSweep = [9.5 1]</code>.
+Magnetic field, in mT.
 </p>
 <p>
-Give the sweep range either in <code>mwCenterSweep</code> or in <code>mwRange</code>. If both are given, <code>mwCenterSweep</code> has precedence. The lower limit must be smaller than the upper limit.
-</p>
-</div>
-
-<div class="optionfield"><code>mwRange</code></div>
-<div class="optiondescr">
-<p>
-(For frequency sweeps only). <em>2-element vector</em> <code>[sweepmin sweepmax]</code><br>
-Lower and upper limit of the frequency sweep range, in GHz, e.g. <code>Exp.mwRange = [9 10]</code>.
+For field sweeps, give the lower and upper limit of the field sweep range, e.g. <code>Exp.Field = [300 380]</code>. The lower limit must be smaller than the upper limit. To give the range as a center field and a sweep width, write e.g. <code>Exp.Field = 340 + [-1 1]*80/2</code>.
 </p>
 <p>
-Give the sweep range either in <code>mwCenterSweep</code> or in <code>mwRange</code>. If both are given, <code>mwCenterSweep</code> has precedence. The lower limit must be smaller than the upper limit.
+Instead of the range, you can give the field axis itself, as a vector of three or more values, e.g. the field axis of an experimental spectrum. The values must be increasing or decreasing, but need not be evenly spaced: some spectrometers record the measured field at each point. The simulated spectrum then has one point for each value, and <code>nPoints</code> is not needed. Internally, EasySpin simulates on an evenly spaced grid and interpolates, so the values should be spaced closely enough to resolve the lines. Make sure the values are in mT: <a class="esf" href="eprload.html">eprload</a> returns the axis in the units of the data file, which for most Bruker field sweeps is gauss. In that case, divide it by 10.
+</p>
+<pre class="matlab">
+[B,spc] = eprload('myspectrum.DTA');
+Exp.Field = B/10;   % G -> mT
+</pre>
+<p>
+<a class="esf" href="pepper.html">pepper</a> and <a class="esf" href="garlic.html">garlic</a> support negative fields and field ranges across zero, e.g. <code>Exp.Field = [-400 400]</code>. A negative field points along the negative z axis of the lab frame.
+</p>
+<p>
+For frequency sweeps, give the static field as a single value, e.g. <code>Exp.Field = 1000</code> for a 1 T field.
 </p>
 </div>
 
 <div class="optionfield"><code>nPoints</code></div>
 <div class="optiondescr">
 <p>
-Number of points along the horizontal axis (magnetic field for field sweeps, microwave frequency for frequency sweeps). If not given, the default is 1024.
+Number of points along the horizontal axis (magnetic field for field sweeps, microwave frequency for frequency sweeps). If not given, the default is 1024. If the swept quantity is given as a vector of values, the spectrum has one point per value, and you can omit <code>nPoints</code>.
 </p>
 </div>
 

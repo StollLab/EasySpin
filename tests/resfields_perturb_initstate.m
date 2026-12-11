@@ -1,4 +1,4 @@
-function ok = test()
+function ok = test() %#ok<FNDEF>
 
 % Sys.initState is not supported and must give an error
 
@@ -7,7 +7,7 @@ Sys.D = 300;  % MHz
 Sys.initState = {[1 0 0],'zerofield'};
 
 Exp.mwFreq = 9.5;  % GHz
-Exp.Range = [250 420];  % mT
+Exp.Field = [250 420];  % mT
 Exp.SampleFrame = [0 0 0];
 
 try

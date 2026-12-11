@@ -1,10 +1,10 @@
-function [ok,data] = test(opt,olddata)
+function [ok,data] = test(opt,olddata) %#ok<FNDEF>
 
 %=======================================================================
 % Powder, orthorhombic system, isotropic lw
 %=======================================================================
 Sys = struct('S',1/2,'g',[2 2.1 2.2],'lw',1);
-Exp = struct('mwFreq',9.5,'Range',[300 350]);
+Exp = struct('mwFreq',9.5,'Field',[300 350]);
 Opt = struct();
 [x,y1] = pepper(Sys,Exp,Opt);
 

@@ -5,7 +5,7 @@ clear, clf, clc
 % Experimental parameters and simulation options
 %------------------------------------------------------------------
 Exp.mwFreq = 9.7;  % GHz
-Exp.Range = [0 500];  % mT
+Exp.Field = [0 500];  % mT
 Exp.Harmonic = 0;
 
 % Orientation of the spin center in the crystal frame
@@ -62,13 +62,13 @@ ptc = {ptc_x,ptc_y,ptc_z};
 title_text = {'x','y','z'};
 for k = 1:3
   subplot(2,3,k);
-  levelsplot(Sys,ptc{k},Exp.Range,Exp.mwFreq);
+  levelsplot(Sys,ptc{k},Exp.Field,Exp.mwFreq);
   title(title_text{k});
   subplot(2,3,k+3);
   h = plot(B,spc_powder/max(spc_powder)*max(spc_crystal{k}),B,spc_crystal{k});
   h(2).Color = h(1).Color;
   h(1).Color = [1 1 1]*0.7;
-  xlim(Exp.Range)
+  xlim(Exp.Field)
   ylim([-1 1]*1.5*max(spc_crystal{k}))
   xlabel('magnetic field (mT)')
 end

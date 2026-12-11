@@ -55,7 +55,7 @@ clear
 Sys.g = [2.0 2.1 2.2];
 Sys.lw = 1;             % mT
 Exp.mwFreq = 9.5;       % GHz
-Exp.Range = [300 350];  % mT
+Exp.Field = [300 350];  % mT
 pepper(Sys,Exp);
 </pre>
 
@@ -92,7 +92,7 @@ Sys.gFrame = [0 0 0]*pi/180;  % g tensor aligned with molecular frame
 Sys.lwpp = 0.5;               % mT
 
 Exp.mwFreq = 9.5;             % GHz
-Exp.Range = [300 350];        % mT
+Exp.Field = [300 350];        % mT
 </pre>
 
 <p>
@@ -152,7 +152,7 @@ Sys.g = [2.0 2.1 2.2];
 Sys.lw = 0.2;                         % mT 
 
 Exp.mwFreq = 9.5;                     % GHz
-Exp.Range = [300 350];                % mT
+Exp.Field = [300 350];                % mT
 
 Exp.CrystalSymmetry = 130;            % space group number (#130 has 8 sites)
 Exp.MolFrame = [10 60 -34]*pi/180;    % molecular frame tilted within crystal

@@ -1,4 +1,4 @@
-function [ok,data] = test(opt,olddata)
+function [ok,data] = test(opt,olddata) %#ok<FNDEF>
 
 % Regression test: correlated D strain
 
@@ -9,7 +9,7 @@ Sys.StrainFWHM = [100 33];
 Sys.lwpp = 1;
 
 Exp.mwFreq = 9.5;
-Exp.CenterSweep = [340 100];
+Exp.Field = [290 390];
 
 Opt.GridSize = 15;
 

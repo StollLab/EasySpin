@@ -229,6 +229,74 @@ if EasySpinFunction && cellInputs
   end
 end
 
+% Experimental parameters (for EasySpin functions)
+% (before the parameters are set up, since this converts Exp)
+%-------------------------------------------------------------------------------
+if EasySpinFunction
+
+  if numel(data)>1
+    error('Cannot use EasySpin functions for global fitting directly. Write a custom model function.');
+  end
+
+  if ~iscell(p0) || numel(p0)<2
+    error('The third input must contain the initial parameters, e.g. {Sys0,Exp} or {Sys0,Exp,Opt}.');
+  end
+
+  % For field and frequency sweeps, require manual field range (to prevent
+  % users from comparing sim and exp spectra with different ranges), and
+  % get x-axis for plotting in GUI. Exp is replaced by the parsed one, so
+  % that obsolete sweep range fields are converted (and warned about) only
+  % once. A vector of axis values (e.g. from eprload) is kept, since the
+  % simulation function interpolates the spectrum onto it.
+  if strcmp(esfitdata.fcnName,'salt')
+    sweepAxes = {'rfFreq'};
+  else
+    sweepAxes = {'Field','mwFreq'};
+  end
+  [sweepAxis,range,Exp_,xValues] = p_sweepaxis(p0{2},sweepAxes,true);
+  if isempty(range)
+    error('Please specify the sweep range in Exp.%s = [min max].',sweepAxis);
+  end
+  if isempty(xValues)
+    p0{2} = Exp_;
+  end
+
+  % Obsolete sweep range fields are removed from Exp above, so they cannot
+  % be varied
+  if varyProvided, varyArgs = {pvary}; else, varyArgs = {lb,ub}; end
+  for v = 1:numel(varyArgs)
+    if iscell(varyArgs{v}) && numel(varyArgs{v})>=2 && isstruct(varyArgs{v}{2})
+      oldField = intersect({'Range','CenterSweep','mwRange','mwCenterSweep'},...
+        fieldnames(varyArgs{v}{2}));
+      if ~isempty(oldField)
+        error('Exp.%s is obsolete and cannot be varied. Vary the range in Exp.%s = [min max] instead.',...
+          oldField{1},sweepAxis);
+      end
+    end
+  end
+
+  % Check the number of points, or set Exp.nPoints
+  nData = numel(data{1});
+  if ~isempty(xValues)
+    if numel(xValues)~=nData
+      error('Exp.%s has %d values, but the data vector has %d elements.',...
+        sweepAxis,numel(xValues),nData);
+    end
+    Opt.x = xValues;
+  else
+    if isfield(p0{2},'nPoints')
+      if p0{2}.nPoints~=nData
+        error('Exp.nPoints is %d, but the data vector has %d elements.',...
+          p0{2}.nPoints,nData);
+      end
+    else
+      p0{2}.nPoints = nData;
+    end
+    Opt.x = linspace(range(1),range(2),p0{2}.nPoints);
+  end
+
+end
+
 % Determine parameter intervals, either from p0 and pvary, or from lower/upper bounds
 if cellInputs
   argspar.validargs(p0);
@@ -320,41 +388,6 @@ esfitdata.nParameters = nParameters;
 
 % Initialize parameter fixing mask used in GUI table
 esfitdata.fixedParams = false(1,numel(pvec_0));
-
-% Experimental parameters (for EasySpin functions)
-%-------------------------------------------------------------------------------
-if EasySpinFunction
-
-  if numel(data)>1
-    error('Cannot use EasySpin functions for global fitting directly. Write a custom model function.');
-  end
-
-  if ~iscell(p0) || numel(p0)<2
-    error('The third input must contain the initial parameters, e.g. {Sys0,Exp} or {Sys0,Exp,Opt}.');
-  end
-
-  % Check or set Exp.nPoints
-  if isfield(p0{2},'nPoints')
-    if p0{2}.nPoints~=numel(data{1})
-      error('Exp.nPoints is %d, but the data vector has %d elements.',...
-        p0{2}.nPoints,numel(data{1}));
-    end
-  else
-    p0{2}.nPoints = numel(data{1});
-  end
-  
-  % For field and frequency sweeps, require manual field range (to prevent
-  % users from comparing sim and exp spectra with different ranges), and
-  % get x-axis for plotting in GUI
-  mwSweep = isfield(p0{2},'mwRange') || isfield(p0{2},'mwCenterSweep');
-  allowNegative = ~mwSweep && any(strcmp(esfitdata.fcnName,{'pepper','garlic'}));
-  range = p_sweeprange(p0{2},mwSweep,allowNegative);
-  if isempty(range)
-    error('Please specify field or frequency range, in Exp.Range/Exp.mwRange or in Exp.CenterSweep/Exp.mwCenterSweep.');
-  end
-  Opt.x = linspace(range(1),range(2),p0{2}.nPoints);
-
-end
 
 if cellInputs
   esfitdata.p2args = @(pars) argspar.setparamvalues(p0,pinfo,pars);

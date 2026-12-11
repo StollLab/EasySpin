@@ -1,4 +1,4 @@
-function ok = test(opt)
+function ok = test(opt) %#ok<FNDEF>
 
 % Spin-correlated radical pair: different types of input
 %==========================================================
@@ -9,7 +9,7 @@ Sys.J = -3; % exchange coupling in MHz
 Sys.dip = [1 1 -2]*5; % electron-electron coupling in MHz
 
 % Experimental parameters
-Exp = struct('mwFreq',9.5,'Range',[337 343],'Harmonic',0);
+Exp = struct('mwFreq',9.5,'Field',[337 343],'Harmonic',0);
 
 % Simulation options
 Opt = struct;

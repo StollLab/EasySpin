@@ -13,8 +13,7 @@
 %    Sys: spin system structure
 %    Exp: experimental parameters
 %      mwFreq              microwave frequency, in GHz
-%      Range               sweep range, [sweepmin sweepmax], in mT
-%      CenterSweep         sweep range, [center sweep], in mT
+%      Field               field range, [min max], in mT
 %                            negative fields are possible (field along -z(Lab))
 %      Temperature         temperature, in K; if omitted: high-temperature limit
 %      SampleFrame         Nx3 array of Euler angles (in radians) for sample/crystal orientations
@@ -81,8 +80,6 @@ higherOrder = any(strncmp(fieldnames(Sys),'Ham',3));
 % Process experimental parameters
 %---------------------------------------------------------------------
 DefaultExp.mwFreq = NaN;
-DefaultExp.Range = NaN;
-DefaultExp.CenterSweep = NaN;
 DefaultExp.Temperature = NaN;
 DefaultExp.mwMode = 'perpendicular';
 
@@ -93,28 +90,22 @@ DefaultExp.SampleRotation = [];
 
 Exp = adddefaults(Exp,DefaultExp);
 
-% Check for obsolete fields
-if isfield(Exp,'CrystalOrientation')
-  error('Exp.CrystalOrientation is no longer supported, use Exp.SampleFrame/Exp.MolFrame instead.');
+if ~isnumeric(Exp.mwFreq) || ~isscalar(Exp.mwFreq) || ~isreal(Exp.mwFreq) || ~(Exp.mwFreq>0) || ~isfinite(Exp.mwFreq)
+  error('Exp.mwFreq is missing or not a single positive value. Give the microwave frequency in GHz.');
 end
-if isfield(Exp,'Mode')
-  error('Exp.Mode is no longer supported. Use Exp.mwMode instead.');
-end
-
-if isnan(Exp.mwFreq), error('Exp.mwFreq is missing!'); end
 mwFreq = Exp.mwFreq*1e3; % GHz -> MHz
 
-% Sweep range from CenterSweep or Range (CenterSweep has precedence)
-Exp.Range = p_sweeprange(Exp,false,true);
-if isempty(Exp.Range), error('Exp.Range/Exp.CenterSweep is missing!'); end
+% Field range (also checks for obsolete fields)
+[~,fieldRange,Exp] = p_sweepaxis(Exp,{'Field'});
+if isempty(fieldRange), error('Exp.Field = [min max] (mT) is missing.'); end
 
 % Negative fields: resonances at -B are obtained from those at +B via time
 % reversal symmetry. The resonance search is done over |B| only.
-mirror = any(Exp.Range<0);
-if mirror && Exp.Range(2)>0
-  searchRange = [0 max(abs(Exp.Range))];
+mirror = any(fieldRange<0);
+if mirror && fieldRange(2)>0
+  searchRange = [0 max(abs(fieldRange))];
 else
-  searchRange = sort(abs(Exp.Range));
+  searchRange = sort(abs(fieldRange));
 end
 
 % Determine excitation mode
@@ -1028,7 +1019,7 @@ if mirror
   end
 
   % Remove resonances without any position in range
-  keep = any(Pdat>=Exp.Range(1) & Pdat<=Exp.Range(2),2);
+  keep = any(Pdat>=fieldRange(1) & Pdat<=fieldRange(2),2);
   Pdat = Pdat(keep,:);
   if computeIntensities, Idat = Idat(keep,:); end
   if computeStrains, Wdat = Wdat(keep,:); end
@@ -1114,7 +1105,7 @@ logmsg(1,'  %d significant transitions with resonances in range',nTransitions);
 if nTransitions==0
   fprintf(['WARNING: No resonance fields at %g GHz between %g and %g mT.\n'...
       '         Check field range and spectrometer frequency.\n'],...
-    Exp.mwFreq,Exp.Range(1),Exp.Range(2));
+    Exp.mwFreq,fieldRange(1),fieldRange(2));
   Output = {[],[],[],[],[]};
   varargout = Output(1:max(nargout,1));
   return

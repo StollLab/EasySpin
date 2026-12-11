@@ -14,7 +14,7 @@ Sys.A = [50 100 150];
 Sys.lwpp = 1;
 
 Exp.mwFreq = 9.5;
-Exp.CenterSweep = [330 150];
+Exp.Field = [255 405];
 [x,y] = pepper(Sys,Exp);
 y = addnoise(y,60,'n');
 

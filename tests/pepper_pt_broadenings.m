@@ -1,11 +1,11 @@
-function ok = test(opt)
+function ok = test(opt) %#ok<FNDEF>
 
 % Test whether H strain works equally
 % with matrix diagonalization and perturbation theory
 %-------------------------------------------------------------
 
 Exp.mwFreq = 9.5;
-Exp.Range = [200 400];
+Exp.Field = [200 400];
 Sys.Nucs = '1H';
 Sys.g = [2 2.3 2.7];
 Sys.A = [350 400];

@@ -56,12 +56,13 @@
 %                    use either lw or lwpp
 %
 %   Exp: experimental parameter settings
-%     mwFreq         microwave frequency, in GHz (for field sweeps)
-%     Range          sweep range, [sweepmin sweepmax], in mT (for field sweeps)
-%     CenterSweep    sweep range, [center sweep], in mT (for field sweeps)
-%     Field          static field, in mT (for frequency sweeps)
-%     mwRange        sweep range, [sweepmin sweepmax], in GHz (for frequency sweeps)
-%     mwCenterSweep  sweep range, [center sweep], in GHz (for frequency sweeps)
+%     mwFreq         microwave frequency, in GHz
+%                      field sweep: mwFreq (single value)
+%                      frequency sweep: [min max] or vector of values
+%     Field          magnetic field, in mT
+%                      field sweep: [min max] or vector of values, omit
+%                        for automatic range
+%                      frequency sweep: Field (single value)
 %     nPoints        number of points
 %     Harmonic       detection harmonic: 0, 1, 2 (default: 1 for field sweeps,
 %                    0 for frequency sweeps)
@@ -236,34 +237,36 @@ DefaultExp.SampleRotation = [];
 DefaultExp.MolFrame = [];
 DefaultExp.CrystalSymmetry = '';
 
+% Field or frequency sweep, sweep range (automatic range for field sweeps
+% only), number of points
+% (before adding defaults, since a vector of axis values sets Exp.nPoints)
+[SweepAxis,SweepRange,Exp,xValues] = p_sweepaxis(Exp,{'Field','mwFreq'},true);
 Exp = adddefaults(Exp,DefaultExp);
-
-% Field or frequency sweep, mw frequency, field, number of points
-allowZeroField = false;
-FieldSweep = p_sweeptype(Exp,allowZeroField);
+FieldSweep = strcmp(SweepAxis,'Field');
 Exp.FrequencySweep = ~FieldSweep;
-
-% Sweep range from CenterSweep or Range (CenterSweep has precedence),
-% stored in Exp.Range or Exp.mwRange (automatic range for field sweeps only)
 if FieldSweep
-  Exp.Range = p_sweeprange(Exp,false,false);
-  Exp.CenterSweep = [];
-  if isempty(Exp.Range)
+  if any(SweepRange<0)
+    error('Negative fields in Exp.Field are not supported.');
+  end
+  if isempty(SweepRange)
     logmsg(1,'  automatic estimation of sweep range');
     [minB,maxB] = p_resfieldspan(Sys,Exp.mwFreq);
     Stretch = 1.25;
-    Exp.Range = (maxB+minB)/2 + [-1 1]/2*Stretch*max(maxB-minB,5);
+    SweepRange = (maxB+minB)/2 + [-1 1]/2*Stretch*max(maxB-minB,5);
   end
-  CenterField = mean(Exp.Range);
-  logmsg(1,'  field range (mT): min %g, max %g',Exp.Range(1),Exp.Range(2));
+  Exp.Field = SweepRange;
+  CenterField = mean(Exp.Field);
+  logmsg(1,'  field range (mT): min %g, max %g',Exp.Field(1),Exp.Field(2));
 else
-  Exp.mwRange = p_sweeprange(Exp,true,false);
-  Exp.mwCenterSweep = [];
-  if isempty(Exp.mwRange)
-    error('Either Exp.mwRange or Exp.mwCenterSweep need to be given.');
+  if isempty(SweepRange)
+    error('Give the frequency range in Exp.mwFreq = [min max] (GHz).');
   end
+  if Exp.Field==0
+    error('Exp.Field cannot be zero.');
+  end
+  Exp.mwFreq = SweepRange;
   CenterField = Exp.Field;
-  logmsg(1,'  frequency range (GHz): min %g, max %g',Exp.mwRange(1),Exp.mwRange(2));
+  logmsg(1,'  frequency range (GHz): min %g, max %g',Exp.mwFreq(1),Exp.mwFreq(2));
 end
 
 % Microwave phase
@@ -299,7 +302,7 @@ end
 if FieldSweep
   omega0 = 2*pi*Exp.mwFreq*1e9;  % GHz -> rad s^-1
 else
-  omega0 = 2*pi*mean(Exp.mwRange)*1e9;  % GHz -> rad s^-1
+  omega0 = 2*pi*mean(Exp.mwFreq)*1e9;  % GHz -> rad s^-1
 end
 
 % Check local dynamics models
@@ -959,10 +962,10 @@ spcAvg = spcAvg*Par.dtSpin*M/(2*pi)*abs(fftAxis(2)-fftAxis(1));
 
 % set up horizontal sweep axis
 if FieldSweep
-  xAxis = linspace(Exp.Range(1),Exp.Range(2),Exp.nPoints);  % field axis, mT
+  xAxis = linspace(Exp.Field(1),Exp.Field(2),Exp.nPoints);  % field axis, mT
   unitstr = 'mT';
 else
-  xAxis = linspace(Exp.mwRange(1),Exp.mwRange(2),Exp.nPoints);  % frequency axis, GHz
+  xAxis = linspace(Exp.mwFreq(1),Exp.mwFreq(2),Exp.nPoints);  % frequency axis, GHz
   unitstr = 'GHz';
 end
 
@@ -976,6 +979,12 @@ end
 
 % Phase, harmonic and field modulation
 outspc = p_lineshape(xAxis,outspc,[0 0],derivsLeft,Exp.mwPhase,Exp,unitstr,0,true);
+
+% Interpolate onto the axis values given as a vector
+if ~isempty(xValues)
+  outspc = interp1(xAxis,outspc,xValues,'spline');
+  xAxis = xValues;
+end
 
 % average over trajectories for time-domain signal output
 TDSignal = mean(TDSignal, 2);

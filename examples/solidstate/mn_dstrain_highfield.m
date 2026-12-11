@@ -24,7 +24,7 @@ Sys.lwpp = 0.5;  % mT
 
 % Experimental parameters
 Exp.mwFreq = 95;  % GHz
-Exp.Range = [3250 3540];  % mT
+Exp.Field = [3250 3540];  % mT
 
 % Simulations with two methods (tic and toc measure the time)
 Opt.Method = 'matrix';

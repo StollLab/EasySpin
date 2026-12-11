@@ -1,4 +1,4 @@
-function [ok,data] = test(opt,olddata)
+function [ok,data] = test(opt,olddata) %#ok<FNDEF>
 
 % Regression test: Non-equilibrium populations
 %                  (zero-field)
@@ -6,7 +6,7 @@ function [ok,data] = test(opt,olddata)
 
 % Spin system and experimental parameters
 Sys = struct('S',1,'g',2,'lw',0.3,'D',[300 10]);
-Exp = struct('mwFreq',9.5,'Range',[325 355],'Harmonic',0);
+Exp = struct('mwFreq',9.5,'Field',[325 355],'Harmonic',0);
 
 % User-specified population vector
 Sys.initState = {[0.85 1 0.95],'zerofield'};

@@ -1,4 +1,4 @@
-function ok = test(opt)
+function ok = test(opt) %#ok<FNDEF>
 
 % Check equivalence of different inputs for a spin-correlated radical pair coupled
 % to a 14N nuclear spin formed from a thermalised triplet state
@@ -15,7 +15,7 @@ Sys.lwpp = 0.1; % mT
 
 % Experimental parameters
 Exp.mwFreq = 9.75; % GHz
-Exp.Range = [346 350]; % mT
+Exp.Field = [346 350]; % mT
 Exp.Harmonic = 0;
 
 % Thermalised triplet precursor

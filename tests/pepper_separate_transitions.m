@@ -1,4 +1,4 @@
-function ok = test()
+function ok = test() %#ok<FNDEF>
 
 % Test whether pepper returns the correct number of subspectra
 % when Opt.separate='transitions'. This only works for powders.
@@ -18,7 +18,7 @@ Sys3.g = 2.02;
 Sys3.lwpp = 0.4;
 
 Exp.mwFreq = 9.5;
-Exp.Range = [330 360];
+Exp.Field = [330 360];
 
 Opt.separate = 'transitions';
 Opt.Method = 'perturb2';

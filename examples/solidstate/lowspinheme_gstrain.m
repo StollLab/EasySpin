@@ -11,7 +11,7 @@ clear, clc
 Sys.g = [1.91 2.26 2.45];
 
 % X-band spectrum
-Exp.Range = [250 380];    % mT
+Exp.Field = [250 380];    % mT
 Exp.mwFreq = 9.5;         % GHz
 Exp.Harmonic = 0;
 

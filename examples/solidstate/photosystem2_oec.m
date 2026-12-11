@@ -24,7 +24,7 @@ Sys = nucspinadd(Sys,'55Mn',AMn2);
 Sys = nucspinadd(Sys,'55Mn',AMn3);
 Sys = nucspinadd(Sys,'55Mn',AMn4);
 
-Exp.CenterSweep = [340 250];  % mT
+Exp.Field = [215 465];  % mT
 Exp.mwFreq = 9.5;   % GHz
 
 SimOpt.GridSize = 25;

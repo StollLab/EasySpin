@@ -13,8 +13,7 @@
 %    Sys: spin system structure
 %    Exp: experimental parameters
 %      Field               static field, in mT
-%      Range               sweep range, [sweepmin sweepmax], in GHz
-%      CenterSweep         sweep range, [center sweep], in GHz
+%      mwFreq              frequency range, [min max], in GHz (optional)
 %      Temperature         temperature, in K; if omitted: high-temperature limit
 %      SampleFrame         Nx3 array of Euler angles (in radians) for sample/crystal orientations
 %      CrystalSymmetry     crystal symmetry (space group etc.)
@@ -95,9 +94,7 @@ end
 
 % Process Parameters.
 %---------------------------------------------------------------------
-DefaultExp.Range = NaN;
 DefaultExp.Field = NaN;
-DefaultExp.CenterSweep = NaN;
 DefaultExp.Temperature = NaN;
 DefaultExp.mwMode = 'perpendicular';
 
@@ -108,14 +105,9 @@ DefaultExp.SampleRotation = [];
 
 Exp = adddefaults(Exp,DefaultExp);
 
-% Check for obsolete fields
-if isfield(Exp,'CrystalOrientation')
-  error('Exp.CrystalOrientation is no longer supported, use Exp.SampleFrame/Exp.MolFrame instead.');
+if ~isnumeric(Exp.Field) || numel(Exp.Field)~=1
+  error('Exp.Field must be a single value, in mT. resfreqs_matrix computes resonance frequencies at a fixed field.');
 end
-if isfield(Exp,'Mode')
-  error('Exp.Mode is no longer supported. Use Exp.mwMode instead.');
-end
-
 if isnan(Exp.Field)
   Exp.Field = 0.0;
   logmsg(1,'Exp.Field is missing, assuming 0.0 mT');
@@ -124,10 +116,15 @@ if Exp.Field<0
   error('Exp.Field cannot be negative. Negative fields are only supported for field sweeps.');
 end
 
-% Sweep range from CenterSweep or Range (CenterSweep has precedence)
-Exp.Range = p_sweeprange(Exp,false,false);
-
-Exp.Range = Exp.Range*1e3; % GHz -> MHz, for comparison with Pdat
+% Frequency range ([] if not given; also checks for obsolete fields). A
+% single mw frequency is rejected: it would mean a field sweep.
+if isfield(Exp,'mwFreq') && isnumeric(Exp.mwFreq) && isscalar(Exp.mwFreq)
+  error(['Exp.mwFreq cannot be a single value. resfreqs_matrix computes resonance frequencies ',...
+    'at the fixed field Exp.Field. Give Exp.mwFreq as a range [min max] (GHz) to limit the ',...
+    'frequencies, or omit it.']);
+end
+[~,freqRange,Exp] = p_sweepaxis(Exp,{'mwFreq'});
+freqRange = freqRange*1e3; % GHz -> MHz, for comparison with Pdat
 
 % Determine excitation mode
 [xi1,xik,nB1_L,nk_L,nB0_L,mwmode] = p_excitationgeometry(Exp.mwMode);
@@ -722,8 +719,8 @@ end
 
 % Detect and label out-of-range resonances
 %----------------------------------------------
-if ~isempty(Exp.Range)
-  Pdat(Pdat<Exp.Range(1) | Pdat>Exp.Range(2)) = NaN;
+if ~isempty(freqRange)
+  Pdat(Pdat<freqRange(1) | Pdat>freqRange(2)) = NaN;
 end
 
 idxOutOfRangeResonances = find(all(isnan(Pdat),2));
@@ -755,10 +752,10 @@ logmsg(2,'  ## %2d resonances left',nTransitions);
 logmsg(1,'  %d significant transitions with resonances in range',nTransitions);
 
 if nTransitions==0
-  if ~isempty(Exp.Range)
+  if ~isempty(freqRange)
     fprintf(['WARNING: No resonance frequencies at %g mT between %g and %g GHz.\n'...
       '         Check field value and spectrometer frequency range.\n'],...
-      Exp.Field,Exp.Range(1)/1e3,Exp.Range(2)/1e3);
+      Exp.Field,freqRange(1)/1e3,freqRange(2)/1e3);
   else
     fprintf('WARNING: No resonances, no frequency range!');
   end

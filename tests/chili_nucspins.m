@@ -1,4 +1,4 @@
-function ok = test(opt)
+function ok = test(opt) %#ok<FNDEF>
 
 % Test whether double integral is independent of the number of hyperfine lines
 
@@ -9,7 +9,7 @@ Sys.tcorr = 1e-6;
 Sys.lw = 5;
 
 Exp.Field = 350;
-Exp.mwRange = [9.4 10.2];
+Exp.mwFreq = [9.4 10.2];
 Exp.nPoints = 3e3;
 
 Opt.LLMK = [30 0 0 0];

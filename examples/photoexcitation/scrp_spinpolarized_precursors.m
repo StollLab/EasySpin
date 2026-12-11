@@ -19,7 +19,7 @@ Sys.lwpp = 0.1; % mT
 
 % Experimental parameters
 Exp.mwFreq = 9.75; % GHz
-Exp.Range = [346 350]; % mT
+Exp.Field = [346 350]; % mT
 Exp.Harmonic = 0;
 
 Opt.separate = 'transitions';

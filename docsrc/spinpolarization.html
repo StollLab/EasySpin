@@ -108,7 +108,7 @@ Triplet.lwpp = 1;  % mT
 Triplet.initState = {[0.2 0.5 0.3],'xyz'};  % Tx, Ty, Tz
 
 Exp.mwFreq = 9.5;  % GHz
-Exp.Range = [310 370];  % mT
+Exp.Field = [310 370];  % mT
 Exp.Harmonic = 0;  % no field modulation
 
 pepper(Triplet,Exp);
@@ -189,7 +189,7 @@ Triplet.initState = {[0 1 0],'eigen'};
 %Triplet.initState = 'T0';  % shorthand
 
 Exp.mwFreq = 9.5;  % GHz
-Exp.Range = [310 370];  % mT
+Exp.Field = [310 370];  % mT
 Exp.Harmonic = 0;  % no field modulation
 
 pepper(Triplet,Exp);
@@ -235,7 +235,7 @@ Sys.lwpp = 0.05;  % mT
 Sys.initState = 'singlet';
 
 % Experimental parameters
-Exp.Range = [346.5 349.5];  % mT
+Exp.Field = [346.5 349.5];  % mT
 Exp.mwFreq = 9.75;  % GHz
 Exp.Harmonic = 0;  % no field modulation
 

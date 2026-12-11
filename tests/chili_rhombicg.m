@@ -1,4 +1,4 @@
-function ok = test()
+function ok = test() %#ok<FNDEF>
 
 % Compare S=1/2 code and general code for rhombic g system
 
@@ -6,7 +6,7 @@ Sys.g = [2.06 2.03 2.0];
 Sys.tcorr = 10e-9;
 
 Exp.Field = 333;
-Exp.mwRange = [9 10];
+Exp.mwFreq = [9 10];
 Exp.Harmonic = 0;
 
 Opt.LLMK = [6 0 4 4];

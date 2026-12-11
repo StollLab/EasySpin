@@ -1,4 +1,4 @@
-function ok = test(opt)
+function ok = test(opt) %#ok<FNDEF>
 
 % test ful gmatrix spec with perturbation theory
 Sys.g = [2 4 6];
@@ -6,7 +6,7 @@ Sys.lw = 5;
 %Sys.Nucs = '1H';
 %Sys.A = [500 400];
 Exp.mwFreq = 9.5;
-Exp.Range = [80 380];
+Exp.Field = [80 380];
 Exp.Harmonic = 1;
 
 Opt.Method = 'matrix';

@@ -1,4 +1,4 @@
-function ok = test(opt)
+function ok = test(opt) %#ok<FNDEF>
 
 %=======================================================================
 % Harmonic setting vs. derivate/integral afterwards
@@ -6,7 +6,7 @@ function ok = test(opt)
 % Isotropic convolutional line broadening
 
 Sys = struct('S',1/2,'g',[2 2 2.3]);
-Exp = struct('mwFreq',9.7979,'Range',[290 360],'nPoints',10000);
+Exp = struct('mwFreq',9.7979,'Field',[290 360],'nPoints',10000);
 Opt = struct('Verbosity',0,'GridSize',[30 1]);
 
 Sys.lw = 2; % Gaussian broadening

@@ -1,4 +1,4 @@
-function [ok,data] = test(opt,olddata)
+function [ok,data] = test(opt,olddata) %#ok<FNDEF>
 
 %===============================================================================
 % Make sure nuclear-nuclear splitting appears in ENDOR spectrum
@@ -10,7 +10,7 @@ Sys.nn = 0.2;
 Sys.lwEndor = 0.1; % MHz
 
 Exp.Field = 1200; % mT
-Exp.Range = [40 60]; % MHz
+Exp.rfFreq = [40 60]; % MHz
 Exp.nPoints = 2000;
 
 Opt.Method = 'matrix';

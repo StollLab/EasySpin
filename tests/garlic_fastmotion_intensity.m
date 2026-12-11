@@ -1,4 +1,4 @@
-function ok = test(opt)
+function ok = test(opt) %#ok<FNDEF>
 
 % Test intensity of garlic w tcorr against garlic with lw
 %-------------------------------------------------------------
@@ -13,7 +13,7 @@ Sys1.g = g;
 Sys1.lw = [0 lwL];
 
 Exp.mwFreq = 9.5;
-Exp.Range = [320 328];
+Exp.Field = [320 328];
 Exp.Harmonic = 0;
 
 [x,y1] = garlic(Sys1,Exp);

@@ -41,11 +41,13 @@ nTotalComponents = sum(nIsotopologues);
 if autoRange
   if nTotalComponents>1
     if isfield(Exp,'FrequencySweep') && Exp.FrequencySweep
-      str = 'Exp.mwRange or Exp.mwCenterSweep';
+      str = 'Exp.mwFreq = [min max] (GHz)';
+    elseif isfield(Exp,'rfFreq')
+      str = 'Exp.rfFreq = [min max] (MHz)';
     else
-      str = 'Exp.Range or Exp.CenterSweep';
+      str = 'Exp.Field = [min max] (mT)';
     end
-    error('For multiple components, EasySpin cannot automatically determine a sweep range.\n Please specify sweep range manually using %s.',str);
+    error('For multiple components, EasySpin cannot automatically determine a sweep range.\n Please specify the sweep range manually using %s.',str);
   end
 end
 
