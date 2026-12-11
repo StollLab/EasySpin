@@ -105,6 +105,9 @@ DefaultExp.SampleRotation = [];
 
 Exp = adddefaults(Exp,DefaultExp);
 
+if ~isnumeric(Exp.Field) || numel(Exp.Field)~=1
+  error('Exp.Field must be a single value, in mT. resfreqs_matrix computes resonance frequencies at a fixed field.');
+end
 if isnan(Exp.Field)
   Exp.Field = 0.0;
   logmsg(1,'Exp.Field is missing, assuming 0.0 mT');
@@ -113,7 +116,13 @@ if Exp.Field<0
   error('Exp.Field cannot be negative. Negative fields are only supported for field sweeps.');
 end
 
-% Frequency range ([] if not given; also checks for obsolete fields)
+% Frequency range ([] if not given; also checks for obsolete fields). A
+% single mw frequency is rejected: it would mean a field sweep.
+if isfield(Exp,'mwFreq') && isnumeric(Exp.mwFreq) && isscalar(Exp.mwFreq)
+  error(['Exp.mwFreq cannot be a single value. resfreqs_matrix computes resonance frequencies ',...
+    'at the fixed field Exp.Field. Give Exp.mwFreq as a range [min max] (GHz) to limit the ',...
+    'frequencies, or omit it.']);
+end
 [~,freqRange,Exp] = p_sweepaxis(Exp,{'mwFreq'});
 freqRange = freqRange*1e3; % GHz -> MHz, for comparison with Pdat
 

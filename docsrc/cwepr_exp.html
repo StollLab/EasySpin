@@ -67,7 +67,7 @@ Microwave frequency, in GHz.
 For field sweeps, give the spectrometer frequency as a single value, e.g. <code>Exp.mwFreq = 9.5</code> for X band.
 </p>
 <p>
-For frequency sweeps, give the lower and upper limit of the frequency sweep range, e.g. <code>Exp.mwFreq = [9 10]</code>. The lower limit must be smaller than the upper limit.
+For frequency sweeps, give the lower and upper limit of the frequency sweep range, e.g. <code>Exp.mwFreq = [9 10]</code>. The lower limit must be smaller than the upper limit. You can also give the frequency axis itself, as a vector of values in GHz (see <code>Field</code>).
 </p>
 </div>
 
@@ -80,6 +80,13 @@ Magnetic field, in mT.
 For field sweeps, give the lower and upper limit of the field sweep range, e.g. <code>Exp.Field = [300 380]</code>. The lower limit must be smaller than the upper limit. To give the range as a center field and a sweep width, write e.g. <code>Exp.Field = 340 + [-1 1]*80/2</code>.
 </p>
 <p>
+Instead of the range, you can give the field axis itself, as a vector of three or more values, e.g. the field axis of an experimental spectrum. The values must be increasing or decreasing, but need not be evenly spaced: some spectrometers record the measured field at each point. The simulated spectrum then has one point for each value, and <code>nPoints</code> is not needed. Internally, EasySpin simulates on an evenly spaced grid and interpolates, so the values should be spaced closely enough to resolve the lines. Make sure the values are in mT: <a class="esf" href="eprload.html">eprload</a> returns the axis in the units of the data file, which for most Bruker field sweeps is gauss. In that case, divide it by 10.
+</p>
+<pre class="matlab">
+[B,spc] = eprload('myspectrum.DTA');
+Exp.Field = B/10;   % G -> mT
+</pre>
+<p>
 <a class="esf" href="pepper.html">pepper</a> and <a class="esf" href="garlic.html">garlic</a> support negative fields and field ranges across zero, e.g. <code>Exp.Field = [-400 400]</code>. A negative field points along the negative z axis of the lab frame.
 </p>
 <p>
@@ -90,7 +97,7 @@ For frequency sweeps, give the static field as a single value, e.g. <code>Exp.Fi
 <div class="optionfield"><code>nPoints</code></div>
 <div class="optiondescr">
 <p>
-Number of points along the horizontal axis (magnetic field for field sweeps, microwave frequency for frequency sweeps). If not given, the default is 1024.
+Number of points along the horizontal axis (magnetic field for field sweeps, microwave frequency for frequency sweeps). If not given, the default is 1024. If the swept quantity is given as a vector of values, the spectrum has one point per value, and you can omit <code>nPoints</code>.
 </p>
 </div>
 

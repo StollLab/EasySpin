@@ -114,8 +114,11 @@ Magnetic field (in mT) at which the experiment is performed.
 <div class="optionfield"><code>rfFreq</code></div>
 <div class="optiondescr">
 <p>
-<em>2-element vector</em> <code>[min max]</code><br>
+<em>2-element vector</em> <code>[min max]</code> or <em>vector</em><br>
 Lower and upper limit of the rf sweep range, in MHz, e.g. <code>Exp.rfFreq = [1 30]</code>. The lower limit must be smaller than the upper limit. To give the range as a center frequency and a sweep width, write e.g. <code>Exp.rfFreq = 51 + [-1 1]*10/2</code>.
+</p>
+<p>
+Instead of the range, you can give the rf frequency axis itself, as a vector of three or more increasing or decreasing values in MHz, e.g. the axis of an experimental spectrum. The values need not be evenly spaced. The simulated spectrum then has one point for each value, and <code>nPoints</code> is not needed.
 </p>
 <p>
 If <code>rfFreq</code> is omitted, EasySpin tries to determine the rf range automatically.
@@ -125,7 +128,7 @@ If <code>rfFreq</code> is omitted, EasySpin tries to determine the rf range auto
 <div class="optionfield"><code>nPoints</code></div>
 <div class="optiondescr">
 <p>
-Number of points on the rf frequency axis. If not given, EasySpin sets this to 1024.
+Number of points on the rf frequency axis. If not given, EasySpin sets this to 1024. If <code>rfFreq</code> is given as a vector of values, the spectrum has one point per value, and you can omit <code>nPoints</code>.
 </p>
 </div>
 

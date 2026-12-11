@@ -33,9 +33,10 @@
 %    Exp: experimental parameter settings
 %      mwFreq         microwave frequency, in GHz
 %                       field sweep: mwFreq (single value)
-%                       frequency sweep: [min max]
+%                       frequency sweep: [min max] or vector of values
 %      Field          magnetic field, in mT
-%                       field sweep: [min max], omit for automatic range
+%                       field sweep: [min max] or vector of values, omit
+%                         for automatic range
 %                       frequency sweep: Field (single value)
 %      nPoints        number of points
 %      Harmonic       detection harmonic: 0, 1, 2
@@ -105,13 +106,13 @@ DefaultExp.SampleRotation = [];
 DefaultExp.MolFrame = [];
 DefaultExp.CrystalSymmetry = '';
 
+% Field or frequency sweep, sweep range ([] for automatic range, which is
+% available for field sweeps only), number of points
+% (before adding defaults, since a vector of axis values sets Exp.nPoints)
+[SweepAxis,SweepRange,Exp,xValues] = p_sweepaxis(Exp,{'Field','mwFreq'},true);
 Exp = adddefaults(Exp,DefaultExp);
 
 logmsg(1,'Experiment:');
-
-% Field or frequency sweep, sweep range ([] for automatic range, which is
-% available for field sweeps only), number of points
-[SweepAxis,SweepRange,Exp] = p_sweepaxis(Exp,{'Field','mwFreq'});
 FieldSweep = strcmp(SweepAxis,'Field');
 if FieldSweep
   if any(SweepRange<0)
@@ -355,6 +356,12 @@ end
 %===============================================================================
 thirdOutput = nargout>=3;
 [xAxis,spec,info] = compisoloop(@chili_single,Sys,Exp,Opt,SweepAutoRange,thirdOutput,separateComponentSpectra);
+
+% Interpolate onto the axis values given as a vector
+if ~isempty(xValues)
+  spec = interp1(xAxis,spec.',xValues(:),'spline').';
+  xAxis = xValues;
+end
 
 % Output and plotting
 switch nargout

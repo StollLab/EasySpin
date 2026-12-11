@@ -23,6 +23,7 @@ Exps = {
   struct('nPoints',100.5,'mwFreq',9.5), cw, 'Problem with Exp.nPoints'
   struct('nPoints',NaN,'mwFreq',9.5), cw, 'Problem with Exp.nPoints'
   struct('nPoints',n,'mwFreq',9.5,'Mode','parallel'), cw, 'Exp.Mode is no longer supported'
+  struct('nPoints',n,'mwFreq',9.5,'Range',{{300,400}}), cw, 'Exp.Range must be a two-element array'
   };
 
 for k = size(Exps,1):-1:1

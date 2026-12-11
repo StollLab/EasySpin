@@ -58,9 +58,10 @@
 %   Exp: experimental parameter settings
 %     mwFreq         microwave frequency, in GHz
 %                      field sweep: mwFreq (single value)
-%                      frequency sweep: [min max]
+%                      frequency sweep: [min max] or vector of values
 %     Field          magnetic field, in mT
-%                      field sweep: [min max], omit for automatic range
+%                      field sweep: [min max] or vector of values, omit
+%                        for automatic range
 %                      frequency sweep: Field (single value)
 %     nPoints        number of points
 %     Harmonic       detection harmonic: 0, 1, 2 (default: 1 for field sweeps,
@@ -236,11 +237,11 @@ DefaultExp.SampleRotation = [];
 DefaultExp.MolFrame = [];
 DefaultExp.CrystalSymmetry = '';
 
-Exp = adddefaults(Exp,DefaultExp);
-
 % Field or frequency sweep, sweep range (automatic range for field sweeps
 % only), number of points
-[SweepAxis,SweepRange,Exp] = p_sweepaxis(Exp,{'Field','mwFreq'});
+% (before adding defaults, since a vector of axis values sets Exp.nPoints)
+[SweepAxis,SweepRange,Exp,xValues] = p_sweepaxis(Exp,{'Field','mwFreq'},true);
+Exp = adddefaults(Exp,DefaultExp);
 FieldSweep = strcmp(SweepAxis,'Field');
 Exp.FrequencySweep = ~FieldSweep;
 if FieldSweep
@@ -978,6 +979,12 @@ end
 
 % Phase, harmonic and field modulation
 outspc = p_lineshape(xAxis,outspc,[0 0],derivsLeft,Exp.mwPhase,Exp,unitstr,0,true);
+
+% Interpolate onto the axis values given as a vector
+if ~isempty(xValues)
+  outspc = interp1(xAxis,outspc,xValues,'spline');
+  xAxis = xValues;
+end
 
 % average over trajectories for time-domain signal output
 TDSignal = mean(TDSignal, 2);

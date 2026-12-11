@@ -19,10 +19,11 @@
 %    Exp: experimental parameters
 %      mwFreq              microwave frequency, in GHz
 %                            field sweep: mwFreq (single value)
-%                            frequency sweep: [min max]
+%                            frequency sweep: [min max] or vector of values
 %      Field               magnetic field, in mT
-%                            field sweep: [min max], negative fields are
-%                              possible (field along -z(Lab))
+%                            field sweep: [min max] or vector of values,
+%                              negative fields are possible (field
+%                              along -z(Lab))
 %                            frequency sweep: Field (single value)
 %                          Omit the swept one for an automatic range.
 %      nPoints             number of points
@@ -115,10 +116,10 @@ DefaultExp.SampleRotation = [];
 DefaultExp.MolFrame = [];
 DefaultExp.CrystalSymmetry = '';
 
-Exp = adddefaults(Exp,DefaultExp);
-
 % Field or frequency sweep, sweep range ([] for automatic range), number of points
-[SweepAxis,SweepRange,Exp] = p_sweepaxis(Exp,{'Field','mwFreq'});
+% (before adding defaults, since a vector of axis values sets Exp.nPoints)
+[SweepAxis,SweepRange,Exp,xValues] = p_sweepaxis(Exp,{'Field','mwFreq'},true);
+Exp = adddefaults(Exp,DefaultExp);
 FieldSweep = strcmp(SweepAxis,'Field');
 Exp.FrequencySweep = ~FieldSweep;
 Exp.(SweepAxis) = SweepRange;
@@ -275,6 +276,12 @@ Opt.Intensity = anisotropicIntensities;
 %==================================================================
 thirdOutput = nargout>=3;
 [xAxis,spec,info] = compisoloop(@pepper_single,Sys,Exp,Opt,SweepAutoRange,thirdOutput,separateSpectra);
+
+% Interpolate onto the axis values given as a vector
+if ~isempty(xValues)
+  spec = interp1(xAxis,spec.',xValues(:),'spline').';
+  xAxis = xValues;
+end
 
 % Output and plotting
 switch nargout

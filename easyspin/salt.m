@@ -13,7 +13,8 @@
 %   - Exp: experiment specification
 %       mwFreq        spectrometer frequency, in GHz
 %       Field         magnetic field, in mT
-%       rfFreq        rf sweep range, [min max], in MHz (omit for automatic range)
+%       rfFreq        rf sweep range, [min max] or vector of values, in MHz
+%                     (omit for automatic range)
 %       nPoints       number of points
 %       Temperature   temperature of the sample, by default off (NaN)
 %       ExciteWidth   ENDOR excitation width, FWHM, in MHz, combined with Sys.lwAnisoG
@@ -96,12 +97,14 @@ DefaultExp.MolFrame = [];
 
 DefaultExp.Harmonic = 0;
 
+% RF sweep range ([] for automatic range), number of points; also checks
+% for obsolete fields (before adding defaults, since a vector of axis
+% values sets Exp.nPoints)
+[~,rfRange,Exp,xValues] = p_sweepaxis(Exp,{'rfFreq'},true);
+
 % Make user-given fields case-insensitive.
 Exp = adddefaults(Exp,DefaultExp);
 
-% RF sweep range ([] for automatic range), number of points; also checks
-% for obsolete fields
-[~,rfRange,Exp] = p_sweepaxis(Exp,{'rfFreq'});
 Exp.rfFreq = rfRange;
 SweepAutoRange = isempty(Exp.rfFreq);
 
@@ -281,6 +284,12 @@ end
 %==================================================================
 thirdOutput = nargout>=3;
 [xAxis,spec,info] = compisoloop(@salt_single,Sys,Exp,Opt,SweepAutoRange,thirdOutput,separateComponentSpectra);
+
+% Interpolate onto the axis values given as a vector
+if ~isempty(xValues)
+  spec = interp1(xAxis,spec.',xValues(:),'spline').';
+  xAxis = xValues;
+end
 
 % Output and plotting
 switch nargout
