@@ -207,48 +207,49 @@ end
 %===============================================================================
 % Helper functions
 %-------------------------------------------------------------------------------
-function vTraj = viterbitrajectory(dihedrals,transmat,eqdistr,mu,Sigma)
-% dihedrals: (nDihedrals,nSteps,nTraj)
-nStates = size(transmat,1);
-[~,nSteps,nTraj] = size(dihedrals);
+function vTraj = viterbitrajectory(dihedrals,TransProb,eqDistr,mu,Sigma)
+% Most probable state trajectories, using the Viterbi algorithm in the log
+% domain: Rabiner, Proc. IEEE 77, 257 (1989), https://doi.org/10.1109/5.18626,
+% Eqs. (32)-(35) and (104)-(105)
+%   dihedrals: (nDims,nSteps,nTraj)
+%   vTraj:     (nSteps,nTraj)
+
+[nDims,nSteps,nTraj] = size(dihedrals);
+nStates = size(TransProb,1);
+
+% Gaussian log-densities of all observations for all states, without the
+% constant term
+X = reshape(dihedrals,nDims,[]);
+logB = zeros(nStates,size(X,2));
+for k = 1:nStates
+  R = chol(Sigma(:,:,k));  % Sigma = R'*R
+  z = R.'\wrap(X-mu(:,k));
+  logB(k,:) = -sum(z.^2,1)/2 - sum(log(diag(R)));
+end
+
+logTransProb = log(TransProb);
+psi = zeros(nStates,nSteps);  % most probable predecessor of each state
 vTraj = zeros(nSteps,nTraj);
 for iTraj = 1:nTraj
-  obs = dihedrals(:,:,iTraj);
-  obslikelihood = zeros(nStates,nSteps);
-  for iState = 1:nStates
-    obslikelihood(iState,:) = gaussian_prob_circular(obs,mu(:,iState),Sigma(:,:,iState));
+  n0 = (iTraj-1)*nSteps;  % offset of trajectory in observation list
+  % delta(j): log-probability of the most probable path ending in state j
+  delta = log(eqDistr(:)) + logB(:,n0+1);
+  for t = 2:nSteps
+    [delta,psi(:,t)] = max(delta+logTransProb,[],1);
+    delta = delta.' + logB(:,n0+t);
   end
-  vTraj(:,iTraj) = viterbi_path(eqdistr,transmat,obslikelihood).';
+  [~,vTraj(nSteps,iTraj)] = max(delta);
+  for t = nSteps-1:-1:1
+    vTraj(t,iTraj) = psi(vTraj(t+1,iTraj),t+1);
+  end
 end
 
 end
 
 %===============================================================================
-function c = cov_pbc(x, mu)
-% Calculate covariance matrix, with samples x and mean mu
-
-nPoints = size(x,1);
-xc = dist_pbc(x,mu);
-c = (xc' * xc) ./ nPoints;
-
-end
-
-%===============================================================================
-function dist = dist_pbc(x1,x2)
-% Distance between two angles, x1 and x2, in radians
-% Takes the circular nature of angles into account
-
-% One-line solution: (slower)
-% dist = pi - abs(pi - abs(x1-x2));
-
-dist = x1-x2;
-
-idx1 = dist > pi;
-idx2 = dist < -pi;
-
-dist(idx1) = dist(idx1) - 2*pi;
-dist(idx2) = dist(idx2) + 2*pi;
-
+function d = wrap(d)
+% Wrap angle differences to [-pi,pi]
+d = d - 2*pi*round(d/(2*pi));
 end
 
 %===============================================================================
@@ -268,7 +269,8 @@ mu0 = centroids.';
 Sigma0 = zeros(nDihedrals,nDihedrals,nStates);
 for iState = 1:nStates
   idxState = stateTraj==iState;
-  Sigma0(:,:,iState) = cov_pbc(dihedrals(idxState,:), mu0(:,iState).');
+  dX = wrap(dihedrals(idxState,:)-mu0(:,iState).');
+  Sigma0(:,:,iState) = (dX.'*dX)/size(dX,1);
 end
 
 % Un-concatenate multiple trajectories
@@ -311,110 +313,5 @@ N = full(N);
 % Calculate transition probability matrix and initial distribution
 %-------------------------------------------------------------------------------
 [tpmat,distr] = mdhmm_transitionmatrix(N);
-
-end
-
-%===============================================================================
-function p = gaussian_prob_circular(x, m, C)
-% gaussian_prob_circular Evaluate a multivariate Gaussian density for angles
-%
-%   p = gaussian_prob_circular(x, m, C)
-%
-% Input:
-%   x   data array, d x N
-%         one d-dimensional datavector per column; N samples
-%   m   mean, vector d x 1
-%   C   covariance matrix, d x d
-% Output:
-%   p   probabilities, N x 1
-%       p(i) = Normal(x(:,i), m, C)
-%
-% This takes the circular nature of angles into account.
-
-if length(m)==1 % scalar
-  x = x(:).'; % make row vector
-end
-[d,N] = size(x);
-m = m(:);
-M = m*ones(1,N); % replicate the mean across columns
-denom = (2*pi)^(d/2)*sqrt(abs(det(C)));
-dx = dist_pbc(x,M).';
-mahal = sum((dx/C).*dx,2);
-if any(mahal<0)
-  warning('mahal < 0 => C is not positive semidefinite.')
-end
-p = exp(-0.5*mahal) / (denom+eps);
-
-end
-
-%===============================================================================
-function path = viterbi_path(prior, transmat, obslik)
-% VITERBI Find the most-probable (Viterbi) path through the HMM state trellis.
-% path = viterbi(prior, transmat, obslik)
-%
-% Inputs:
-% prior(i) = Pr(Q(1) = i)
-% transmat(i,j) = Pr(Q(t+1)=j | Q(t)=i)
-% obslik(i,t) = Pr(y(t) | Q(t)=i)
-%
-% Outputs:
-% path(t) = q(t), where q1 ... qT is the argmax of the above expression.
-
-
-% delta(j,t) = prob. of the best sequence of length t-1 and then going to state j, and O(1:t)
-% psi(j,t) = the best predecessor state, given that we ended up in state j at t
-
-scaled = 1;
-
-T = size(obslik, 2);
-prior = prior(:);
-Q = length(prior);
-
-delta = zeros(Q,T);
-psi = zeros(Q,T);
-path = zeros(1,T);
-scale = ones(1,T);
-
-
-t=1;
-delta(:,t) = prior .* obslik(:,t);
-if scaled
-  n = sum(delta(:,t));
-  if n~=0
-    delta(:,t) = delta(:,t)/n;
-  end
-  scale(t) = 1/n;
-end
-psi(:,t) = 0; % arbitrary value, since there is no predecessor to t=1
-for t=2:T
-  for j=1:Q
-    [delta(j,t), psi(j,t)] = max(delta(:,t-1) .* transmat(:,j));
-    delta(j,t) = delta(j,t) * obslik(j,t);
-  end
-  if scaled
-    n = sum(delta(:,t));
-    if n~=0
-      delta(:,t) = delta(:,t)/n;
-    end
-    scale(t) = 1/n;
-  end
-end
-[~, path(T)] = max(delta(:,T));
-for t=T-1:-1:1
-  path(t) = psi(path(t+1),t+1);
-end
-
-% If scaled==0, p = prob_path(best_path)
-% If scaled==1, p = Pr(replace sum with max and proceed as in the scaled forwards algo)
-% Both are different from p(data) as computed using the sum-product (forwards) algorithm
-
-%{
-if scaled
-  loglik = -sum(log(scale));
-  %loglik = prob_path(prior, transmat, obslik, path);
-else
-  loglik = log(p);
-end
-%}
 
 end

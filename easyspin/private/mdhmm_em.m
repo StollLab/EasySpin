@@ -1,334 +1,173 @@
-% mdhmm_em  Calculate the maximum-likelihood parameters for a multivariate
-%           Gaussian HMM using the Baum-Welch algorithm
+% mdhmm_em  Fit a hidden Markov model with Gaussian states to dihedral angle
+%           trajectories, using the Baum-Welch (expectation maximization)
+%           algorithm
 %
-%   function [eqDistr, TransProb, mu, Sigma] = ...
-%     mdhmm_em(data, initDistr, TransProb, mu, Sigma, verbosity)
+%   [logLik,eqDistr,TransProb,mu,Sigma] = ...
+%     mdhmm_em(data,initDistr,TransProb,mu,Sigma,verbosity)
 %
+%   Input:
+%     data        dihedral angle trajectories (nDims,nSteps,nTraj), in radians,
+%                 in the interval [-pi,pi]
+%     initDistr   initial guess for the state distribution at the first time
+%                 step (nStates,1)
+%     TransProb   initial guess for the transition probability matrix
+%                 (nStates,nStates); TransProb(i,j) is the probability of
+%                 going from state i to state j in one time step
+%     mu          initial guess for the state centers (nDims,nStates)
+%     Sigma       initial guess for the state covariance matrices
+%                 (nDims,nDims,nStates)
+%     verbosity   if 1, print the log-likelihood after each iteration
 %
-%     data           numeric matrix, size = (nDims,nSteps,nTraj)
-%                    input data
-%
-%     initdistr      numeric vector, size = (1,nStates)
-%                    initial starting state probability distribution
-%
-%     TransProb      numeric, size = (nStates,nStates)
-%                    initial transition probability matrix describing 
-%                    inter-state dynamics for a given time step
-%
-%     mu             numeric matrix, size = (nDims,nStates)
-%                    initial centers of Gaussians assigned to states
-%
-%     Sigma          numeric matrix, size = (nDims,nDims,nStates)
-%                    initial covariance matrices of Gaussians assigned to
-%                    states
-%
-%     verbosity      0 or 1
-%                    if set to 1, display information regarding the
-%                    progress
-%    
 %   Output:
+%     logLik      log-likelihood of the data, one element per iteration,
+%                 calculated with the parameters before the iteration's
+%                 update (logLik(end) is not for the returned parameters)
+%     eqDistr     equilibrium state distribution (nStates,1)
+%     TransProb   transition probability matrix (nStates,nStates)
+%     mu          state centers (nDims,nStates)
+%     Sigma       state covariance matrices (nDims,nDims,nStates)
 %
-%     TransProb      numeric, size = (nStates,nStates)
-%                    transition probability matrix describing inter-state 
-%                    dynamics for a given time step
+%   The state distributions are Gaussians in the angle differences, wrapped
+%   to [-pi,pi]. The transition probability matrix is constrained to
+%   detailed balance, see mdhmm_transitionmatrix.
 %
-%     mu             numeric matrix, size = (nDims,nStates)
-%                    centers of Gaussians assigned to states
-%
-%     Sigma          numeric matrix, size = (nDims,nDims,nStates)
-%                    covariance matrices of Gaussians assigned to states
-%
-%     eqdistr        numeric vector, size = (1,nStates)
-%                    equilibrium state probability distribution
+%   Rabiner, Proc. IEEE 77, 257 (1989), https://doi.org/10.1109/5.18626
 
-% Code adapted from Kevin Murphy's HMM toolbox
+function [logLik,eqDistr,TransProb,mu,Sigma] = ...
+  mdhmm_em(data,initDistr,TransProb,mu,Sigma,verbosity)
 
-function [logLikIter, eqDistr, TransProb, mu, Sigma] = ...
-     mdhmm_em(data, initDistr, TransProb, mu, Sigma, verbosity)
+maxIter = 200;
+relTol = 1e-4;  % convergence threshold for the relative change of logLik
+minVar = 0.01;  % added to the variances so that no state collapses, rad^2
+minTransProb = 1e-12;  % lower limit of the transition probabilities
 
-iterMax = 200;
-thresh = 1e-4;
-  
-previous_loglik = -Inf;
-converged = false;
-iter = 1;
-logLikIter = [];
+[nDims,nSteps,nTraj] = size(data);
+nStates = numel(initDistr);
 
-if ~iscell(data)
-  data = num2cell(data, [1 2]); % each elt of the 3rd dim gets its own cell
-end
+wrap = @(x) x - 2*pi*round(x/(2*pi));  % angle differences to [-pi,pi]
 
-nTraj = length(data);
-nStates = length(initDistr);
+% Make the initial covariances positive definite, also for states with very
+% few data points
+Sigma = Sigma + minVar*eye(nDims);
 
-while (iter <= iterMax) && ~converged
-  % E step
-  transCounts = zeros(nStates,nStates);
-  expNumVisits1 = zeros(nStates,1);
-  weightsSummed = zeros(nStates,1);
+B = zeros(nStates,nSteps);
+R = zeros(nDims,nDims,nStates);
+logNorm = zeros(nStates,1);
+logLik = zeros(1,maxIter);
+for iter = 1:maxIter
 
-  logLik = 0;
+  % E step, one trajectory at a time, so that the arrays over all steps are
+  % needed for only one trajectory. Collected over all trajectories are the
+  % expected number of transitions Xi, of initial states p1, and of
+  % observations W in each state, and the first and second moments M1 and M2
+  % of the angle differences to the state centers, weighted with the state
+  % probabilities.
+  %-----------------------------------------------------------------------------
+  for k = 1:nStates
+    R(:,:,k) = chol(Sigma(:,:,k));  % Sigma = R'*R
+    logNorm(k) = -sum(log(diag(R(:,:,k)))) - nDims/2*log(2*pi);
+  end
+  % With the lower limit of the transition probabilities, no observation is
+  % impossible, and the forward-backward scaling factors stay finite.
+  TransProb = (1-nStates*minTransProb)*TransProb + minTransProb;
+  Xi = zeros(nStates);
+  p1 = zeros(nStates,1);
+  W = zeros(nStates,1);
+  M1 = zeros(nDims,nStates);
+  M2 = zeros(nDims,nDims,nStates);
   for iTraj = 1:nTraj
-    obs = data{iTraj};
-    [nDims,nSteps] = size(obs);
-    
-    muUpdater = zeros(nDims,nStates);
-    
-    B = zeros(nStates,nSteps);
-    for iState=1:nStates
-      B(iState,:) = gaussian_prob_pbc(obs, mu(:,iState), Sigma(:,:,iState), 2*pi);
+    X = data(:,:,iTraj);
+    % Gaussian log-densities of all observations for all states
+    for k = 1:nStates
+      z = R(:,:,k).'\wrap(X-mu(:,k));
+      B(k,:) = -sum(z.^2,1)/2 + logNorm(k);
     end
-    fwd_only = false;
-    [~, ~, gamma, current_loglik, xi_summed] = fwdback(initDistr, TransProb, B, fwd_only);
-    logLik = logLik +  current_loglik;
-
-    transCounts = transCounts + xi_summed; % sum(xi,3);
-    expNumVisits1 = expNumVisits1 + gamma(:,1);
-
-    weightsSummed = weightsSummed + sum(gamma,2);
-    for iState=1:nStates
-      weights = gamma(iState,:);
-      distances = dist_pbc(obs - mu(:,iState), 2*pi);
-      muUpdater(:,iState) = muUpdater(:,iState) + sum(weights .* distances, 2);
+    % Densities, scaled per observation to avoid underflow. The scaling cancels
+    % in gamma and Xi and is added back to the log-likelihood.
+    logBmax = max(B,[],1);
+    B = exp(B-logBmax);
+    [gamma,XiTraj,logLikTraj] = forwardbackward(initDistr,TransProb,B);
+    logLik(iter) = logLik(iter) + logLikTraj + sum(logBmax);
+    Xi = Xi + XiTraj;
+    p1 = p1 + gamma(:,1);
+    W = W + sum(gamma,2);
+    for k = 1:nStates
+      dX = wrap(X-mu(:,k));
+      M1(:,k) = M1(:,k) + dX*gamma(k,:).';
+      M2(:,:,k) = M2(:,:,k) + (dX.*gamma(k,:))*dX.';
     end
   end
-  
-  
-  % M step
-  [TransProb, eqDistr] = mdhmm_transitionmatrix(transCounts);
-  initDistr = normalise(expNumVisits1);
-%   transmat = mk_stochastic(exp_num_trans);
-  cov_prior = repmat(0.01*eye(nDims,nDims), [1 1 nStates]);
 
-  % Set any zero weights to one before dividing
-  % This is valid because w(i)=0 => Y(:,i)=0, etc
-  weightsSummed = weightsSummed + (weightsSummed==0);
-
-  % Update means
-  for iState=1:nStates
-    mu(:,iState) = mu(:,iState) + muUpdater(:,iState) / weightsSummed(iState);
-  end
-  mu(mu>pi) = mu(mu>pi) - 2*pi;
-  mu(mu<-pi) = mu(mu<-pi) + 2*pi;
-
-  % Update covariance matrices using updated means
-  Sigma = zeros(nDims,nDims,nStates);
-  for iState=1:nStates
-    weights = gamma(iState,:);
-    distances = dist_pbc(obs - mu(:,iState), 2*pi);
-    SigmaUpdater = weights .* distances * distances';
-    Sigma(:,:,iState) = SigmaUpdater/weightsSummed(iState);
+  % M step (Rabiner Eqs. (40a), (53), (54), and (109) for several
+  % trajectories). TransProb is the reversible estimate from the expected
+  % transition counts, instead of Eq. (40b). The mean and the covariance are
+  % calculated from the moments about the old center.
+  %-----------------------------------------------------------------------------
+  [TransProb,eqDistr] = mdhmm_transitionmatrix(Xi);
+  initDistr = p1/sum(p1);
+  W(W==0) = 1;  % states without population keep their center
+  for k = 1:nStates
+    m = M1(:,k)/W(k);
+    mu(:,k) = wrap(mu(:,k)+m);
+    Sigma(:,:,k) = M2(:,:,k)/W(k) - m*m.' + minVar*eye(nDims);
   end
 
-  % Ensure that no covariance matrix is too small
-  Sigma = Sigma + cov_prior;
-  
-  % Check convergence
-  if verbosity, fprintf(1, '    iteration %d, loglik = %f\n', iter, logLik); end
-  iter =  iter + 1;
-  converged = em_converged(logLik, previous_loglik, thresh, verbosity);
-  previous_loglik = logLik;
-  logLikIter = [logLikIter logLik];
+  if verbosity, fprintf('    iteration %d, loglik = %f\n',iter,logLik(iter)); end
+
+  % Check convergence, allowing for a slight decrease of the log-likelihood
+  if iter>1
+    dL = logLik(iter) - logLik(iter-1);
+    meanL = (abs(logLik(iter))+abs(logLik(iter-1)))/2;
+    if dL>-1e-3 && abs(dL)<relTol*meanL, break; end
+  end
+
 end
+logLik = logLik(1:iter);
 
 end
 
 
-% Helper functions
-% -------------------------------------------------------------------------
+%===============================================================================
+function [gamma,Xi,logLik] = forwardbackward(initDistr,TransProb,B)
+% Scaled forward-backward algorithm for one trajectory, Rabiner Eqs. (19)-(20),
+% (24)-(25), (27) and (37), with scaling as in Eqs. (91)-(92) and (103)
+%
+% Input:
+%   B(k,t)      density of the observation at step t in state k
+% Output:
+%   gamma(k,t)  probability of state k at step t, given all observations
+%   Xi(i,j)     expected number of transitions from state i to state j
+%   logLik      log-likelihood
 
-function [alpha, beta, gamma, loglik, xi_summed] = fwdback(prior, ...
-   transmat, obslik, fwd_only)
-% FWDBACK Compute the posterior probs. in an HMM using the forwards backwards algo.
-%
-% [alpha, beta, gamma, loglik, xi, gamma2] = fwdback(init_state_distrib, transmat, obslik, ...)
-%
-% Notation:
-% Y(t) = observation, Q(t) = hidden state, M(t) = mixture variable (for MOG outputs)
-% A(t) = discrete input (action) (for POMDP models)
-%
-% INPUT:
-% init_state_distrib(i) = Pr(Q(1) = i)
-% transmat(i,j) = Pr(Q(t) = j | Q(t-1)=i)
-%  or transmat{a}(i,j) = Pr(Q(t) = j | Q(t-1)=i, A(t-1)=a) if there are discrete inputs
-% obslik(i,t) = Pr(Y(t)| Q(t)=i)
-%
-%
-% Optional arguments:
-% 'fwd_only' - if 1, only do a forwards pass and set beta=[], gamma2=[]  [0]
-%
-% OUTPUTS:
-% alpha(i,t) = p(Q(t)=i | y(1:t)) (or p(Q(t)=i, y(1:t)) if scaled=0)
-% beta(i,t) = p(y(t+1:T) | Q(t)=i)*p(y(t+1:T)|y(1:t)) (or p(y(t+1:T) | Q(t)=i) if scaled=0)
-% gamma(i,t) = p(Q(t)=i | y(1:T))
-% loglik = log p(y(1:T))
-% xi_summed(i,j) = sum_{t=}^{T-1} xi(i,j,t)  - changed made by Herbert Jaeger
-%
-% If fwd_only = 1, these become
-% alpha(i,t) = p(Q(t)=i | y(1:t))
-% beta = []
-% gamma(i,t) = p(Q(t)=i | y(1:t))
-% xi(i,j,t-1)  = p(Q(t-1)=i, Q(t)=j | y(1:t))
+[nStates,nSteps] = size(B);
+TransProbT = TransProb.';
 
-[nStates, nSteps] = size(obslik);
-
-scale = ones(1,nSteps);
-
-% scale(t) = Pr(O(t) | O(1:t-1)) = 1/c(t) as defined by Rabiner (1989).
-% Hence prod_t scale(t) = Pr(O(1)) Pr(O(2)|O(1)) Pr(O(3) | O(1:2)) ... = Pr(O(1), ... ,O(T))
-% or log P = sum_t log scale(t).
-% Rabiner suggests multiplying beta(t) by scale(t), but we can instead
-% normalise beta(t) - the constants will cancel when we compute gamma.
-
-loglik = 0;
-
+% Forward pass: alpha(:,t) is the probability of the states at step t given
+% the observations up to t, and c(t) is the probability of observation t
+% given the observations before t (the inverse of Rabiner's scaling factor)
 alpha = zeros(nStates,nSteps);
-gamma = zeros(nStates,nSteps);
-xi_summed = zeros(nStates,nStates);
-
-%%%%%%%%% Forwards %%%%%%%%%%
-
-[alpha(:,1), scale(1)] = normalise(prior(:) .* obslik(:,1));
-
-for iStep=2:nSteps
- [alpha(:,iStep), scale(iStep)] = normalise(transmat' * alpha(:,iStep-1) .* obslik(:,iStep));
- if fwd_only  % useful for online EM
-   xi_summed = xi_summed + normalise((alpha(:,iStep-1) * obslik(:,iStep)') .* transmat);
- end
+c = zeros(1,nSteps);
+a = initDistr(:).*B(:,1);
+for t = 1:nSteps
+  if t>1, a = (TransProbT*a).*B(:,t); end
+  c(t) = sum(a);
+  a = a/c(t);
+  alpha(:,t) = a;
 end
+logLik = sum(log(c));
 
-if any(scale==0)
- loglik = -Inf;
-else
- loglik = sum(log(scale));
+% Backward pass: beta is scaled by c, and alpha is overwritten with
+% gamma = alpha.*beta. Xi is the sum of xi over all steps, with TransProb
+% factored out.
+Xi = zeros(nStates);
+beta = ones(nStates,1);
+for t = nSteps-1:-1:1
+  b = B(:,t+1).*beta/c(t+1);
+  Xi = Xi + alpha(:,t)*b.';
+  beta = TransProb*b;
+  alpha(:,t) = alpha(:,t).*beta;
 end
-
-if fwd_only
- gamma = alpha;
- beta = [];
- return;
-end
-
-%%%%%%%%% Backwards %%%%%%%%%%
-
-beta = zeros(nStates,nSteps);
-
-beta(:,end) = ones(nStates,1);
-gamma(:,end) = normalise(alpha(:,end) .* beta(:,end));
-
-for iStep=nSteps-1:-1:1
- b = beta(:,iStep+1) .* obslik(:,iStep+1);
- beta(:,iStep) = normalise(transmat * b);
- gamma(:,iStep) = normalise(alpha(:,iStep) .* beta(:,iStep));
- xi_summed = xi_summed + normalise((transmat .* (alpha(:,iStep) * b')));
-end
-
-end
-
-function p = gaussian_prob_pbc(x, m, C, W)
-% GAUSSIAN_PROB Evaluate a multivariate Gaussian density.
-% p = gaussian_prob(X, m, C)
-% p(i) = N(X(:,i), m, C) where C = covariance matrix and each COLUMN of x is a datavector
-
-% p = gaussian_prob(X, m, C, 1) returns log N(X(:,i), m, C) (to prevents underflow).
-%
-% If X has size dxN, then p has size Nx1, where N = number of examples
-
-if length(m)==1 % scalar
-  x = x(:)';
-end
-[d, N] = size(x);
-%assert(length(m)==d); % slow
-m = m(:);
-M = m*ones(1,N); % replicate the mean across columns
-denom = (2*pi)^(d/2)*sqrt(abs(det(C)));
-dist = dist_pbc(x - M, W);
-mahal = sum((dist'*inv(C)).*dist',2);   % Chris Bregler's trick
-% mahal = sum(((x-M)'*inv(C)).*(x-M)',2);   % Chris Bregler's trick
-if any(mahal<0)
-  warning('mahal < 0 => C is not psd')
-end
-p = exp(-0.5*mahal) / (denom+eps);
-
-end
-
-function dist = dist_pbc(dist,W)
-
-w = W/2;
-
-% dist = w - abs(pi - abs(dist));
-
-idx1 = dist > w;
-idx2 = dist < -w;
-
-dist(idx1) = dist(idx1) - W;
-dist(idx2) = dist(idx2) + W;
-
-end
-
-function [converged, decrease] = em_converged(loglik, previous_loglik, threshold, verbosity)
-% EM_CONVERGED Has EM converged?
-% [converged, decrease] = em_converged(loglik, previous_loglik, threshold)
-%
-% We have converged if the slope of the log-likelihood function falls below 'threshold', 
-% i.e., |f(t) - f(t-1)| / avg < threshold,
-% where avg = (|f(t)| + |f(t-1)|)/2 and f(t) is log lik at iteration t.
-% 'threshold' defaults to 1e-4.
-%
-% This stopping criterion is from Numerical Recipes in C p423
-%
-% If we are doing MAP estimation (using priors), the likelihood can decrase,
-% even though the mode of the posterior is increasing.
-
-converged = false;
-decrease = false;
-
-if loglik - previous_loglik < -1e-3 % allow for a little imprecision
-  if verbosity
-    fprintf(1, '      likelihood decreased from %6.4f to %6.4f!\n', previous_loglik, loglik);
-  end
-  decrease = true;
-  converged = false;
-  return
-end
-
-delta_loglik = abs(loglik - previous_loglik);
-avg_loglik = (abs(loglik) + abs(previous_loglik) + eps)/2;
-if (delta_loglik / avg_loglik) < threshold, converged = true; end
-
-end
-
-function [M, z] = normalise(A, dim)
-% NORMALISE Make the entries of a (multidimensional) array sum to 1
-% [M, c] = normalise(A)
-% c is the normalizing constant
-%
-% [M, c] = normalise(A, dim)
-% If dim is specified, we normalise the specified dimension only,
-% otherwise we normalise the whole array.
-
-if nargin < 2
-  z = sum(A(:));
-  % Set any zeros to one before dividing
-  % This is valid, since c=0 => all i. A(i)=0 => the answer should be 0/1=0
-  s = z + (z==0);
-  M = A / s;
-elseif dim==1 % normalize each column
-  z = sum(A);
-  s = z + (z==0);
-  %M = A ./ (d'*ones(1,size(A,1)))';
-  M = A ./ repmatC(s, size(A,1), 1);
-else
-  % Keith Battocchi - v. slow because of repmat
-  z=sum(A,dim);
-  s = z + (z==0);
-  L=size(A,dim);
-  d=length(size(A));
-  v=ones(d,1);
-  v(dim)=L;
-  %c=repmat(s,v);
-  c=repmat(s,v');
-  M=A./c;
-end
+Xi = TransProb.*Xi;
+gamma = alpha;
 
 end
