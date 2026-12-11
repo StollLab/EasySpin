@@ -263,8 +263,10 @@ for iTrajFile = 1:nTrajFiles
   [Traj_,psf] = processMDfiles(TrajFile{iTrajFile}, TopFile, SegName, ResName, ...
     LabelName, AtomNames, ExtCombo);
   
+  % Time steps are compared with a tolerance, since trajectory files often
+  % store times in single precision
   if ~isempty(MD.dt)
-    if MD.dt~=Traj_.dt
+    if abs(MD.dt-Traj_.dt)>1e-4*MD.dt
       error('Time steps of trajectory files %s and %s are not equal.',TrajFile{iTrajFile},TrajFile{iTrajFile-1})
     end
   end
