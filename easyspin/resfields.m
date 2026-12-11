@@ -683,313 +683,279 @@ for iOri = 1:nOrientations
   else
     getHamData = @(B) gethamdata(B,kH0,kmuzL,Trans,nLevels);
   end
-  [Bknots,splineModelCoeffs,stateStability,dB,nSegments,vectors,nDiagonalizations,nMaxSegmentsReached] = ...
+  [Bknots,splineModelCoeffs,stateStability,dB,vectors,nDiagonalizations,nMaxSegmentsReached] = ...
     p_buildlevelmodel(searchRange,getHamData,u,v,nCore,mwFreq,levelAccuracy,maxSlope,...
                       LoopFields,Opt.maxSegments,nDiagonalizations,nMaxSegmentsReached);
   
+  % Find resonances of all transitions in all segments of the spline model:
+  % zeros of E(v)-E(u)-mwFreq, ordered by transition, segment and position
+  [cubicZeros,rootTrans,rootSegment] = cubicsolve(splineModelCoeffs,u,v,mwFreq,LoopFields);
+
   iiTrans = 1;
-  for iTrans = 1:nTransitions  % run over all level pairs
+  for iReson = 1:numel(cubicZeros)
+
+    iTrans = rootTrans(iReson);
+    s = rootSegment(iReson);
+    z = cubicZeros(iReson);
+    resonanceField = Bknots(s) + dB(s)*z;
 
     % Find first position of transition iTrans in idxTr
     while idxTr(iiTrans)<iTrans, iiTrans=iiTrans+1; end
 
-    % Loop over all field segments and compute resonance fields
-    %---------------------------------------------------------------------------
-    for s = 1:nSegments
-
-      % Construct cubic polynomial coeffs of resonance function Ev-Eu-freq
-      coeffs = splineModelCoeffs{s};
-      Evpoly = coeffs(:,v(iTrans));
-      Eupoly = coeffs(:,u(iTrans));
-      dEpoly = Evpoly - Eupoly;
-      dEpoly(4) = dEpoly(4) - mwFreq;
-
-      % Find zeros, first and second derivatives of E(v)-E(u)-mwFreq
-      %[Zeros,Diff1,Diff2] = cubicsolve(C,LoopFields);
-
-      % Problem here: cubicsolve should only be called if a resonance
-      % is possible. This can be determined as above using maxSlope etc.
-      % cubicsolve takes too long to find this out (esp. for LoopFields==true).
-      cubicZeros = cubicsolve(dEpoly,LoopFields);
-      if isempty(cubicZeros), continue; end
-      resonanceFields = Bknots(s) + dB(s)*cubicZeros;
-
-      % loop over all resonances for transition iTrans in the current segment
-      for iReson = 1:numel(resonanceFields)
-
-        % Insert new row into data arrays if the current one is not for transition iTrans!!
-        %-----------------------------------------------------------------------------------
-        if idxTr(iiTrans)>iTrans
-          Pdat = p_insertrow(Pdat,iiTrans);
-          if computeIntensities
-            Idat = p_insertrow(Idat,iiTrans);
-          end
-          if computeMirrorIntensities
-            IdatMirror = p_insertrow(IdatMirror,iiTrans);
-          end
-          if computeStrains
-            Wdat = p_insertrow(Wdat,iiTrans);
-          end
-          if computeGradient
-            Gdat = p_insertrow(Gdat,iiTrans);
-          end
-          idxTr = [idxTr(1:iiTrans-1); iTrans; idxTr(iiTrans:end)];
-          if nPerturbNuclei>0
-            for iiNuc = nPerturbNuclei:-1:1
-              p_ = pPdatN{iiNuc};
-              z_ = zeros(1,nOrientations,size(p_,3));
-              pPdatN{iiNuc} = [p_(1:iiTrans-1,:,:); z_; p_(iiTrans:end,:,:)];
-              p_ = pIdatN{iiNuc};
-              pIdatN{iiNuc} = [p_(1:iiTrans-1,:,:); z_; p_(iiTrans:end,:,:)];
-            end
-          end
+    % Insert new row into data arrays if the current one is not for transition iTrans!!
+    %-----------------------------------------------------------------------------------
+    if idxTr(iiTrans)>iTrans
+      Pdat = p_insertrow(Pdat,iiTrans);
+      if computeIntensities
+        Idat = p_insertrow(Idat,iiTrans);
+      end
+      if computeMirrorIntensities
+        IdatMirror = p_insertrow(IdatMirror,iiTrans);
+      end
+      if computeStrains
+        Wdat = p_insertrow(Wdat,iiTrans);
+      end
+      if computeGradient
+        Gdat = p_insertrow(Gdat,iiTrans);
+      end
+      idxTr = [idxTr(1:iiTrans-1); iTrans; idxTr(iiTrans:end)];
+      if nPerturbNuclei>0
+        for iiNuc = nPerturbNuclei:-1:1
+          p_ = pPdatN{iiNuc};
+          z_ = zeros(1,nOrientations,size(p_,3));
+          pPdatN{iiNuc} = [p_(1:iiTrans-1,:,:); z_; p_(iiTrans:end,:,:)];
+          p_ = pIdatN{iiNuc};
+          pIdatN{iiNuc} = [p_(1:iiTrans-1,:,:); z_; p_(iiTrans:end,:,:)];
         end
+      end
+    end
 
-        % Update position data
-        %------------------------------------------------
-        Pdat(iiTrans,iOri) = resonanceFields(iReson);
+    % Update position data
+    %------------------------------------------------
+    Pdat(iiTrans,iOri) = resonanceField;
 
-        % Compute eigenvectors, eigenvalues and 1/g factor = 1/(dE/dB) if needed
-        %--------------------------------------------------
-        if computeEigenPairs || nPerturbNuclei>0
-          % Compute resonant state vectors
-          % u: lower level, v: higher level
-          uv = Transitions(idxTr(iiTrans),:);
+    % Compute eigenvectors, eigenvalues and 1/g factor = 1/(dE/dB) if needed
+    %--------------------------------------------------
+    if computeEigenPairs || nPerturbNuclei>0
+      % Compute resonant state vectors
+      % u: lower level, v: higher level
+      uv = [u(iTrans) v(iTrans)];
 
-          % If eigenvectors change too much between knots, we have to
-          % rediagonalize the Hamiltonian at the resonance field.
-          if any(stateStability(uv,s)<Opt.RediagLimit)
-            nRediags = nRediags + 1;
-            if higherOrder
-              % returns sorted energies (row vector) and eigenvectors
-              [Vectors_,Energies] = gethamdata_hO(resonanceFields(iReson),zLab_M,CoreSys,Opt.Sparse,Trans,nLevels);
-            else
-              if issparse(kH0)
-                [Vectors_,Energies] = eigs(kH0-resonanceFields(iReson)*kmuzL,nLevels);
-                % A sort of workaround for diagonalization using eigs, the
-                % energies are not ordered which results in a miscalculation
-                % of mu
-                [Energies,ind] = sort(diag(Energies));
-                Energies = diag(Energies);
-                Vectors_ = Vectors_(:,ind);
-                
-                %[Vectors_,Energies] = eig(full(kF+ResonanceFields(iReson)*kGzL));
-              else
-                [Vectors_,Energies] = eig(kH0-resonanceFields(iReson)*kmuzL);
-              end
-              Energies = diag(Energies);
-            end
-            U = Vectors_(:,uv(1));
-            V = Vectors_(:,uv(2));
-            %Energies = diag(Energies);
-            %V'*kGxL*U
-            logmsg(3,sprintf('   %d-%d: stabilities %f and %f ===> rediagonalization',uv,stateStability(uv,s)));
+      % If eigenvectors change too much between knots, we have to
+      % rediagonalize the Hamiltonian at the resonance field.
+      if any(stateStability(uv,s)<Opt.RediagLimit)
+        nRediags = nRediags + 1;
+        if higherOrder
+          % returns sorted energies (row vector) and eigenvectors
+          [Vectors_,Energies] = gethamdata_hO(resonanceField,zLab_M,CoreSys,Opt.Sparse,Trans,nLevels);
+        else
+          if issparse(kH0)
+            [Vectors_,Energies] = eigs(kH0-resonanceField*kmuzL,nLevels);
+            % A sort of workaround for diagonalization using eigs, the
+            % energies are not ordered which results in a miscalculation
+            % of mu
+            [Energies,ind] = sort(diag(Energies));
+            Energies = diag(Energies);
+            Vectors_ = Vectors_(:,ind);
           else
-
-            z = cubicZeros(iReson);
-
-            Ua = vectors{s}(:,uv(1));
-            Ub = vectors{s+1}(:,uv(1));
-            [~,idx] = max(abs(Ua));
-            phase = Ua(idx)/Ub(idx);
-            U = Ua*(1-z) + z*phase/abs(phase)*Ub;
-            U = U/norm(U);
-
-            Va = vectors{s}(:,uv(2));
-            Vb = vectors{s+1}(:,uv(2));
-            [~,idx] = max(abs(Va));
-            phase = Va(idx)/Vb(idx);
-            V = Va*(1-z) + z*phase/abs(phase)*Vb;
-            V = V/norm(V);
-
-            if computeBoltzmannPopulations
-              t = cubicZeros(iReson);
-              Energies = [t^3 t^2 t 1]*splineModelCoeffs{s};
-            end
+            [Vectors_,Energies] = eig(kH0-resonanceField*kmuzL);
           end
-
-          % Compute dB/dE
-          % dBdE is the general form of the famous 1/g factor
-          % dBdE = (d(Ev-Eu)/dB)^(-1) = 1/(<v|dH/dB|v>-<u|dH/dB|u>)
-          if computeFreq2Field
-            dBdE = 1/abs(real((V-U)'*(-kmuzL)*(V+U)));
-            % It might be quicker to take it from the first derivative
-            % of the transition energy!
-            %dBdE = dB(s)/abs(Diff1(iReson));
-            %dBdE2 = dB(s)^2/abs(Diff2(iReson)); % second derivative
-            %dBdE/dBdEold-1
-            % Guard against d(Ev-Eu)/dB==0
-            if dBdE>1e5
-              error('1/g factor diverges because d(Ev-Eu)/dB is almost zero for transition between levels u=%d and v=%d.',uv(1),uv(2));
-            end
-          else
-            dBdE = 1;
-          end
+          Energies = diag(Energies);
         end
+        U = Vectors_(:,uv(1));
+        V = Vectors_(:,uv(2));
+        logmsg(3,sprintf('   %d-%d: stabilities %f and %f ===> rediagonalization',uv,stateStability(uv,s)));
+      else
+        Ua = vectors{s}(:,uv(1));
+        Ub = vectors{s+1}(:,uv(1));
+        [~,idx] = max(abs(Ua));
+        phase = Ua(idx)/Ub(idx);
+        U = Ua*(1-z) + z*phase/abs(phase)*Ub;
+        U = U/norm(U);
 
-        % Calculate intensity if requested
-        %--------------------------------------------------
-        if computeIntensities
+        Va = vectors{s}(:,uv(2));
+        Vb = vectors{s+1}(:,uv(2));
+        [~,idx] = max(abs(Va));
+        phase = Va(idx)/Vb(idx);
+        V = Va*(1-z) + z*phase/abs(phase)*Vb;
+        V = V/norm(V);
+
+        if computeBoltzmannPopulations
+          Energies = [z^3 z^2 z 1]*splineModelCoeffs(:,:,s);
+        end
+      end
+
+      % Compute dB/dE
+      % dBdE is the general form of the famous 1/g factor
+      % dBdE = (d(Ev-Eu)/dB)^(-1) = 1/(<v|dH/dB|v>-<u|dH/dB|u>)
+      if computeFreq2Field
+        dBdE = 1/abs(real((V-U)'*(-kmuzL)*(V+U)));
+        % Guard against d(Ev-Eu)/dB==0
+        if dBdE>1e5
+          error('1/g factor diverges because d(Ev-Eu)/dB is almost zero for transition between levels u=%d and v=%d.',uv(1),uv(2));
+        end
+      else
+        dBdE = 1;
+      end
+    end
+
+    % Calculate intensity if requested
+    %--------------------------------------------------
+    if computeIntensities
           
-          % Compute quantum-mechanical transition rate
-          mu_L = [V'*kmuxL*U; V'*kmuyL*U; V'*kmuzL*U]; % magnetic transition dipole moment, in lab frame
-          if averageOverChi
-            if mwmode.linearpolarizedMode
-              TransitionRate = ((1-xi1^2)*norm(mu_L)^2+(3*xi1^2-1)*abs(nB0_L.'*mu_L)^2)/2;
-            elseif mwmode.unpolarizedMode
-              TransitionRate = ((1+xik^2)*norm(mu_L)^2+(1-3*xik^2)*abs(nB0_L.'*mu_L)^2)/4;
-            elseif mwmode.circpolarizedMode
-              TransitionRate = ((1+xik^2)*norm(mu_L)^2+(1-3*xik^2)*abs(nB0_L.'*mu_L)^2)/2;
-              circularTerm = mwmode.circSense*xik*(nB0_L.'*cross(1i*mu_L,conj(mu_L)));
-            end
-          else
-            if mwmode.linearpolarizedMode
-              TransitionRate = abs(nB1_L.'*mu_L)^2;
-            elseif mwmode.unpolarizedMode
-              TransitionRate = (norm(mu_L)^2-abs(nk_L.'*mu_L)^2)/2;
-            elseif mwmode.circpolarizedMode
-              TransitionRate = norm(mu_L)^2-abs(nk_L.'*mu_L)^2;
-              circularTerm = mwmode.circSense*(nk_L.'*cross(1i*mu_L,conj(mu_L)));
-            end
-          end
-          if mwmode.circpolarizedMode
-            % circular term changes sign for mirrored resonance at -B
-            TransitionRateMirror = TransitionRate + circularTerm;
-            TransitionRate = TransitionRate - circularTerm;
-            if abs(TransitionRateMirror)<1e-10
-              TransitionRateMirror = 0;
-            end
-          else
-            TransitionRateMirror = TransitionRate;
-          end
-          if abs(TransitionRate)<1e-10
-            TransitionRate = 0;
-          end
-          
-          % Compute polarizations if temperature or zero-field populations are given.
-          if computeBoltzmannPopulations
-            Populations = exp(-BoltzmannPreFactor*(Energies-Energies(1)));
-            Populations(isnan(Populations)) = 1; % T = 0: Inf*0 for ground state
-            Populations = Populations/sum(Populations);
-            Polarization = Populations(u(iTrans)) - Populations(v(iTrans));
-            if Polarization<0
-              error('Negative thermal polarization for transition %d<->%d: %f',u(iTrans),v(iTrans),Polarization);
-            end
-            if nPerturbNuclei>0
-              Polarization = Polarization/prod(2*Sys.I+1);            
-            end
-          elseif computeNonEquiPops
-            switch initStateBasis
-              case 'eigen'
-                PopulationU = initState(uv(1),uv(1)); % lower level
-                PopulationV = initState(uv(2),uv(2)); % upper level
-              otherwise
-                PopulationU = U'*initState*U; % lower level
-                PopulationV = V'*initState*V; % upper level
-            end
-            Polarization = real(PopulationU - PopulationV);
-            if mirrorPopulations
-              % populations of time-reversed states for mirrored resonance at -B
-              PolarizationMirror = real(U'*initStateTR*U - V'*initStateTR*V);
-            end
-            if nPerturbNuclei>0
-              Polarization = Polarization/prod(2*Sys.I+1);            
-              if mirrorPopulations
-                PolarizationMirror = PolarizationMirror/prod(2*Sys.I+1);
-              end
-            end
-          else
-            % no temperature: high-temperature limit, with kT replaced by h*nuRef/2
-            nuRef = mwFreq;  % reference frequency, MHz
-            Etrans = mwFreq;  % transition energy; all transitions are at mwFreq, MHz
-            Polarization = Etrans/(nuRef/2)/prod(2*Sys.S+1)/prod(2*Sys.L+1)/prod(2*Sys.I+1);
-          end
-          
-          % Update intensity results array
-          Idat(iiTrans,iOri) = dBdE * TransitionRate * Polarization * photoWeight;
-          % dBdE proportionality not valid near looping field coalescences!
-          if computeMirrorIntensities
-            if ~mirrorPopulations, PolarizationMirror = Polarization; end
-            IdatMirror(iiTrans,iOri) = dBdE * TransitionRateMirror * PolarizationMirror * photoWeight;
-          end
+      % Compute quantum-mechanical transition rate
+      mu_L = [V'*kmuxL*U; V'*kmuyL*U; V'*kmuzL*U]; % magnetic transition dipole moment, in lab frame
+      if averageOverChi
+        if mwmode.linearpolarizedMode
+          TransitionRate = ((1-xi1^2)*norm(mu_L)^2+(3*xi1^2-1)*abs(nB0_L.'*mu_L)^2)/2;
+        elseif mwmode.unpolarizedMode
+          TransitionRate = ((1+xik^2)*norm(mu_L)^2+(1-3*xik^2)*abs(nB0_L.'*mu_L)^2)/4;
+        elseif mwmode.circpolarizedMode
+          TransitionRate = ((1+xik^2)*norm(mu_L)^2+(1-3*xik^2)*abs(nB0_L.'*mu_L)^2)/2;
+          circularTerm = mwmode.circSense*xik*(nB0_L.'*cross(1i*mu_L,conj(mu_L)));
         end
-        
-        % Calculate gradient of resonance frequency
-        %---------------------------------------------------
-        if computeGradient
-          Gradient2 = real((V'-U')*kmuxL*(V+U)).^2 + real((V'-U')*kmuyL*(V+U)).^2;
-          % dBdE proportionality not valid near looping field coalescences
-          Gdat(iiTrans,iOri) = dBdE * resonanceFields(iReson) * sqrt(Gradient2);
+      else
+        if mwmode.linearpolarizedMode
+          TransitionRate = abs(nB1_L.'*mu_L)^2;
+        elseif mwmode.unpolarizedMode
+          TransitionRate = (norm(mu_L)^2-abs(nk_L.'*mu_L)^2)/2;
+        elseif mwmode.circpolarizedMode
+          TransitionRate = norm(mu_L)^2-abs(nk_L.'*mu_L)^2;
+          circularTerm = mwmode.circSense*(nk_L.'*cross(1i*mu_L,conj(mu_L)));
         end
-        
-        % Calculate width if requested
-        %--------------------------------------------------
-        if computeStrains
-          %m = @(Op) real(V'*Op*V) - real(U'*Op*U);
-          m = @(Op) real((V'-U')*Op*(V+U)); % equivalent to prev. line
-
-          % Strains: derivatives of transition energy along strain modes
-          dE = zeros(1,nModes);
-          for k = 1:nModes
-            dE(k) = m(G0{k}) - resonanceFields(iReson)*m(GzL{k});
-          end
-          LineWidth2 = LineWidthSquared + sum(dE.^2);
+      end
+      if mwmode.circpolarizedMode
+        % circular term changes sign for mirrored resonance at -B
+        TransitionRateMirror = TransitionRate + circularTerm;
+        TransitionRate = TransitionRate - circularTerm;
+        if abs(TransitionRateMirror)<1e-10
+          TransitionRateMirror = 0;
+        end
+      else
+        TransitionRateMirror = TransitionRate;
+      end
+      if abs(TransitionRate)<1e-10
+        TransitionRate = 0;
+      end
           
-          % Convert to field value and save
-          % (dBdE proportionality not valid near looping field coalescences!)
-          Wdat(iiTrans,iOri) = dBdE * sqrt(LineWidth2);
+      % Compute polarizations if temperature or zero-field populations are given.
+      if computeBoltzmannPopulations
+        Populations = exp(-BoltzmannPreFactor*(Energies-Energies(1)));
+        Populations(isnan(Populations)) = 1; % T = 0: Inf*0 for ground state
+        Populations = Populations/sum(Populations);
+        Polarization = Populations(u(iTrans)) - Populations(v(iTrans));
+        if Polarization<0
+          error('Negative thermal polarization for transition %d<->%d: %f',u(iTrans),v(iTrans),Polarization);
         end
-        %--------------------------------------------------
-        
-        
-        % First-order approximation for nuclei
-        %-------------------------------------------------------
         if nPerturbNuclei>0
-          % Compute S vector expectation values for all electron spins
-          for iEl = Sys.nElectrons:-1:1
-            Su(:,iEl) = [U'*S(iEl).x*U; U'*S(iEl).y*U; U'*S(iEl).z*U];
-            Sv(:,iEl) = [V'*S(iEl).x*V; V'*S(iEl).y*V; V'*S(iEl).z*V];
-          end
-          % Build and diagonalize nuclear sub-Hamiltonians
-          for iiNuc = 1:nPerturbNuclei
-            Hu = 0;
-            Hv = 0;
-            % Hyperfine (dependent on S)
-            for iEl = 1:Sys.nElectrons
-              Hu = Hu + Su(1,iEl)*Hhfi(iEl,iiNuc).x + Su(2,iEl)*Hhfi(iEl,iiNuc).y + Su(3,iEl)*Hhfi(iEl,iiNuc).z;
-              Hv = Hv + Sv(1,iEl)*Hhfi(iEl,iiNuc).x + Sv(2,iEl)*Hhfi(iEl,iiNuc).y + Sv(3,iEl)*Hhfi(iEl,iiNuc).z;
-            end
-            % Nuclear Zeeman and quadrupole (independent of S)
-            if ~Opt.HybridOnlyHFI
-              Hc = Hquad{iiNuc} + resonanceFields(iReson)*...
-                (zLab_M(1)*Hzeem(iiNuc).x + zLab_M(2)*Hzeem(iiNuc).y + zLab_M(3)*Hzeem(iiNuc).z);
-              Hu = Hu + Hc;
-              Hv = Hv + Hc;
-            end
-            % hermitianize (important, otherwise eig returns unsorted values)
-            Hu = (Hu+Hu')/2; 
-            Hv = (Hv+Hv')/2;
-            [Vu,dEu] = eig(Hu); dEu = diag(dEu);
-            [Vv,dEv] = eig(Hv); dEv = diag(dEv);
-            NucTransitionRates = abs(Vu'*Vv).^2; % the famous Mims matrix M
-            % Compute and store all resonance field shifts and amplitude factors.
-            % Intensity thresholds are applied later.
-            [vidx,uidx] = find(ones(size(NucTransitionRates)));
-            pPdatN{iiNuc}(iiTrans,iOri,:) = -dBdE*(dEv(vidx(:)) - dEu(uidx(:)));
-            pIdatN{iiNuc}(iiTrans,iOri,:) = NucTransitionRates(:);
+          Polarization = Polarization/prod(2*Sys.I+1);            
+        end
+      elseif computeNonEquiPops
+        switch initStateBasis
+          case 'eigen'
+            PopulationU = initState(uv(1),uv(1)); % lower level
+            PopulationV = initState(uv(2),uv(2)); % upper level
+          otherwise
+            PopulationU = U'*initState*U; % lower level
+            PopulationV = V'*initState*V; % upper level
+        end
+        Polarization = real(PopulationU - PopulationV);
+        if mirrorPopulations
+          % populations of time-reversed states for mirrored resonance at -B
+          PolarizationMirror = real(U'*initStateTR*U - V'*initStateTR*V);
+        end
+        if nPerturbNuclei>0
+          Polarization = Polarization/prod(2*Sys.I+1);            
+          if mirrorPopulations
+            PolarizationMirror = PolarizationMirror/prod(2*Sys.I+1);
           end
         end
-        %-------------------------------------------------------
-
-        iiTrans = iiTrans + 1;
+      else
+        % no temperature: high-temperature limit, with kT replaced by h*nuRef/2
+        nuRef = mwFreq;  % reference frequency, MHz
+        Etrans = mwFreq;  % transition energy; all transitions are at mwFreq, MHz
+        Polarization = Etrans/(nuRef/2)/prod(2*Sys.S+1)/prod(2*Sys.L+1)/prod(2*Sys.I+1);
+      end
+          
+      % Update intensity results array
+      Idat(iiTrans,iOri) = dBdE * TransitionRate * Polarization * photoWeight;
+      % dBdE proportionality not valid near looping field coalescences!
+      if computeMirrorIntensities
+        if ~mirrorPopulations, PolarizationMirror = Polarization; end
+        IdatMirror(iiTrans,iOri) = dBdE * TransitionRateMirror * PolarizationMirror * photoWeight;
+      end
+    end
         
-      end % for all resonance fields of a given transitions
-      
-      if ~LoopFields, break; end % only one resfield per transition ->
-        % quit segment loop if resfield processed!
-      
-    end  % for all segments
-  end % for all transitions
+    % Calculate gradient of resonance frequency
+    %---------------------------------------------------
+    if computeGradient
+      Gradient2 = real((V'-U')*kmuxL*(V+U)).^2 + real((V'-U')*kmuyL*(V+U)).^2;
+      % dBdE proportionality not valid near looping field coalescences
+      Gdat(iiTrans,iOri) = dBdE * resonanceField * sqrt(Gradient2);
+    end
+        
+    % Calculate width if requested
+    %--------------------------------------------------
+    if computeStrains
+      %m = @(Op) real(V'*Op*V) - real(U'*Op*U);
+      m = @(Op) real((V'-U')*Op*(V+U)); % equivalent to prev. line
+
+      % Strains: derivatives of transition energy along strain modes
+      dE = zeros(1,nModes);
+      for k = 1:nModes
+        dE(k) = m(G0{k}) - resonanceField*m(GzL{k});
+      end
+      LineWidth2 = LineWidthSquared + sum(dE.^2);
+          
+      % Convert to field value and save
+      % (dBdE proportionality not valid near looping field coalescences!)
+      Wdat(iiTrans,iOri) = dBdE * sqrt(LineWidth2);
+    end
+    %--------------------------------------------------
+        
+        
+    % First-order approximation for nuclei
+    %-------------------------------------------------------
+    if nPerturbNuclei>0
+      % Compute S vector expectation values for all electron spins
+      for iEl = Sys.nElectrons:-1:1
+        Su(:,iEl) = [U'*S(iEl).x*U; U'*S(iEl).y*U; U'*S(iEl).z*U];
+        Sv(:,iEl) = [V'*S(iEl).x*V; V'*S(iEl).y*V; V'*S(iEl).z*V];
+      end
+      % Build and diagonalize nuclear sub-Hamiltonians
+      for iiNuc = 1:nPerturbNuclei
+        Hu = 0;
+        Hv = 0;
+        % Hyperfine (dependent on S)
+        for iEl = 1:Sys.nElectrons
+          Hu = Hu + Su(1,iEl)*Hhfi(iEl,iiNuc).x + Su(2,iEl)*Hhfi(iEl,iiNuc).y + Su(3,iEl)*Hhfi(iEl,iiNuc).z;
+          Hv = Hv + Sv(1,iEl)*Hhfi(iEl,iiNuc).x + Sv(2,iEl)*Hhfi(iEl,iiNuc).y + Sv(3,iEl)*Hhfi(iEl,iiNuc).z;
+        end
+        % Nuclear Zeeman and quadrupole (independent of S)
+        if ~Opt.HybridOnlyHFI
+          Hc = Hquad{iiNuc} + resonanceField*...
+            (zLab_M(1)*Hzeem(iiNuc).x + zLab_M(2)*Hzeem(iiNuc).y + zLab_M(3)*Hzeem(iiNuc).z);
+          Hu = Hu + Hc;
+          Hv = Hv + Hc;
+        end
+        % hermitianize (important, otherwise eig returns unsorted values)
+        Hu = (Hu+Hu')/2; 
+        Hv = (Hv+Hv')/2;
+        [Vu,dEu] = eig(Hu); dEu = diag(dEu);
+        [Vv,dEv] = eig(Hv); dEv = diag(dEv);
+        NucTransitionRates = abs(Vu'*Vv).^2; % the famous Mims matrix M
+        % Compute and store all resonance field shifts and amplitude factors.
+        % Intensity thresholds are applied later.
+        [vidx,uidx] = find(ones(size(NucTransitionRates)));
+        pPdatN{iiNuc}(iiTrans,iOri,:) = -dBdE*(dEv(vidx(:)) - dEu(uidx(:)));
+        pIdatN{iiNuc}(iiTrans,iOri,:) = NucTransitionRates(:);
+      end
+    end
+    %-------------------------------------------------------
+
+    iiTrans = iiTrans + 1;
+
+  end % for all resonances
 end % for all orientations
 
 clear fH1 fVu fVv Hu Hv pVu pVv NucTransitionRates vidx uidx
@@ -1244,7 +1210,7 @@ end
 
 
 %===============================================================================
-function [Bknots,SplineModelCoeffs,StateStability,dB,nSegments,vectors,nDiagonalizations,nMaxSegmentsReached] = ...
+function [Bknots,SplineModelCoeffs,StateStability,dB,vectors,nDiagonalizations,nMaxSegmentsReached] = ...
   p_buildlevelmodel(fieldRange,getHamData,u,v,nCore,mwFreq,levelAccuracy,maxSlope,...
                     LoopFields,maxSegments,nDiagonalizations,nMaxSegmentsReached)
 % Build a cubic spline model of the energy level diagram via adaptive bisection.
@@ -1265,10 +1231,11 @@ function [Bknots,SplineModelCoeffs,StateStability,dB,nSegments,vectors,nDiagonal
 %
 % Outputs:
 %   Bknots             field values at spline knots
-%   SplineModelCoeffs  cell array of 4xnLevels cubic polynomial coefficients per segment
+%   SplineModelCoeffs  4 x nLevels x nSegments array of cubic polynomial
+%                        coefficients of the energy levels, per segment
 %   StateStability     nCore x nSegments overlap matrix between adjacent knot eigenvectors
 %   dB                 diff(Bknots), segment widths in mT
-%   nSegments          final number of segments
+%   vectors            cell array of eigenvectors at the knots
 %   nDiagonalizations  updated counter
 %   nMaxSegmentsReached updated counter
 
@@ -1350,9 +1317,9 @@ end
 
 % Cubic polynomial coefficients for each segment of the spline model
 dB = diff(Bknots);
-SplineModelCoeffs = cell(1,nSegments);
+SplineModelCoeffs = zeros(4,numel(E{1}),nSegments);
 for s = 1:nSegments
-  SplineModelCoeffs{s} = M*[E{s}; E{s+1}; dB(s)*dEdB{s}; dB(s)*dEdB{s+1}];
+  SplineModelCoeffs(:,:,s) = M*[E{s}; E{s+1}; dB(s)*dEdB{s}; dB(s)*dEdB{s+1}];
 end
 
 end
