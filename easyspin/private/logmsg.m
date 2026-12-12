@@ -29,22 +29,13 @@ if nargin==0
   return
 end
 
-% Set log level
+% Set log level (number or name, e.g. from Opt.Verbosity)
 if nargin==1
-  newLogLevel = varargin{1};
-  if isnumeric(newLogLevel) && isscalar(newLogLevel) && any(newLogLevel==0:4)
-    logLevel = newLogLevel;
-    return
-  else
-    error('The log level must be 0, 1, 2, 3 or 4.');
-  end
+  logLevel = loglevel(varargin{1});
+  return
 end
 
-msgLevel = varargin{1};
-
-if ~(isnumeric(msgLevel) && isscalar(msgLevel) && any(msgLevel==0:4))
-  error('The message log level must be 0, 1, 2, 3 or 4.');
-end
+msgLevel = loglevel(varargin{1});
 
 % Don't display if message level is above loglevel
 if msgLevel>logLevel

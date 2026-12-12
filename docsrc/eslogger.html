@@ -1,0 +1,75 @@
+<!DOCTYPE html>
+<html>
+<head>
+   <meta charset="utf-8">
+   <link rel="icon" href="img/eslogo196.png">
+   <link rel="stylesheet" type="text/css" href="style.css">
+   <link rel="stylesheet" href="highlight/matlab.css">
+   <script src="highlight/highlight.min.js"></script>
+   <script src="highlight/do_highlight.js"></script>
+   <title>eslogger</title>
+</head>
+
+<body>
+
+<header>
+<ul>
+<li><img src="img/eslogo42.png">
+<li class="header-title">EasySpin
+<li><a href="index.html">Documentation</a>
+<li><a href="references.html">Publications</a>
+<li><a href="http://easyspin.org" target="_blank">Website</a>
+<li><a href="http://easyspin.org/academy" target="_blank">Academy</a>
+<li><a href="http://easyspin.org/forum" target="_blank">Forum</a>
+</ul>
+</header>
+
+<section>
+
+<div class="functitle">eslogger</div>
+
+<p>
+Set or get the EasySpin log level.
+</p>
+
+<!-- =================================================================== -->
+<div class="subtitle">Syntax</div>
+
+<pre class="matlab">
+eslogger(level)
+level = eslogger
+</pre>
+
+<!-- =================================================================== -->
+<div class="subtitle">Description</div>
+
+<p>
+<code>eslogger(level)</code> sets the log level for subsequent EasySpin
+function calls. The setting persists between calls. The log level can be
+given as a number or as a name:
+</p>
+
+<table>
+<tr><td>0</td><td><code>'off'</code></td><td>no messages</td></tr>
+<tr><td>1</td><td><code>'info'</code></td><td>normal messages</td></tr>
+<tr><td>2</td><td><code>'detail'</code></td><td>detailed messages</td></tr>
+<tr><td>3</td><td><code>'debug'</code></td><td>debug messages</td></tr>
+<tr><td>4</td><td><code>'trace'</code></td><td>very detailed debug messages</td></tr>
+</table>
+
+<pre class="matlab">
+eslogger(2)       % set log level to 2
+eslogger detail   % same, using the level name
+eslogger('off')   % switch off log messages
+level = eslogger  % returns the current log level
+</pre>
+
+<p>
+Individual functions can still override the log level for a single call
+with <code>Opt.Verbosity</code>, which accepts the same numbers and names.
+</p>
+
+</section>
+
+</body>
+</html>

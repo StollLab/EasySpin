@@ -399,6 +399,7 @@ end
 if ~isfield(Opt,'Verbosity')
   Opt.Verbosity = 1;
 end
+Opt.Verbosity = loglevel(Opt.Verbosity);  % accept level names as well
 
 if isfield(Opt,'Scaling')
   error('Fitting option Opt.Scaling has been replaced by Opt.AutoScale.');
