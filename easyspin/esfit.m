@@ -807,10 +807,9 @@ if calculateUncertainties
       disp('  Estimating Jacobian...');
     end
   end
-  %maxRelStep = min((ub-pfit),(pfit-lb))./pfit;
   fitOpt.track = false;
   residualfun = @(x)residuals_(x,fitOpt,useGUI);
-  J = jacobianest(residualfun,pfit_active);
+  J = jacobian_(residualfun,pfit_active,lb_active,ub_active);
   if ~any(isnan(J(:))) && ~isempty(J)
     if Verbosity>=1
       msg = '  Calculating parameter covariance matrix...';
@@ -821,10 +820,17 @@ if calculateUncertainties
       end
     end
 
-    % Calculate covariance matrix and standard deviations
+    % Calculate covariance matrix and standard deviations, using the
+    % heteroscedasticity-consistent estimator HC1
+    %   H. White, Econometrica 48, 817-838 (1980)
+    %   https://doi.org/10.2307/1912934
+    %   J.G. MacKinnon, H. White, J. Econometrics 29, 305-325 (1985)
+    %   https://doi.org/10.1016/0304-4076(85)90158-7
     residuals = calculateResiduals(fit(:),data_(:),esfitdata.Opts.TargetID,esfitdata.idx);
     residuals = residuals.'; % col -> row
-    covmatrix = hccm(J,residuals,'HC1');
+    [N,M] = size(J);
+    pinvJTJ = pinv(J.'*J);
+    covmatrix = pinvJTJ*J.'.*(N/(N-M)*residuals.^2)*J*pinvJTJ;
     pstd = sqrt(diag(covmatrix));
 
     % Calculate confidence intervals
@@ -984,6 +990,93 @@ esfitdata.best.fit = fit;
 fieldnames = {'pstd','ci95','pfit'};
 for i = 1:numel(fieldnames)
   esfitdata.best.(fieldnames{i}) = result.(fieldnames{i});
+end
+
+end
+%===============================================================================
+
+%===============================================================================
+% Jacobian of the residual vector with respect to the parameters x, using
+% Ridders' method: central differences over successively smaller steps,
+% extrapolated to zero step size in a Richardson tableau. For each parameter,
+% the estimate with the smallest error is kept, and the step reduction stops
+% when the error starts to grow.
+%   C.J.F. Ridders, Adv. Eng. Software 4, 75-76 (1982)
+%   https://doi.org/10.1016/S0141-1195(82)80057-0
+% The initial step is half the parameter range, and at most half the parameter
+% value if the bounds do not allow a sign change. A large initial step matters:
+% on small scales, simulated spectra are often piecewise constant or piecewise
+% linear in the parameters (e.g. stick spectra binned onto the field axis), and
+% differences over such small steps do not represent the change of the
+% spectrum.
+% Returns J = [] if the user stops the calculation.
+function J = jacobian_(fun,x0,lb,ub)
+
+shrink = 2;     % step reduction factor
+nSteps = 15;    % maximum number of steps per parameter
+safe = 2;       % error growth factor that stops the step reduction
+gate = 0.1;     % relative error below which error growth stops the reduction
+relTol = 1e-6;  % relative error below which the estimate is converged
+
+h0 = (ub-lb)/2;
+keepSign = x0~=0 & (lb>=0 | ub<=0);
+h0(keepSign) = min(h0(keepSign),abs(x0(keepSign))/2);
+
+nPar = numel(x0);
+for k = 1:nPar
+  h = h0(k);
+  bestErr = inf;
+  nRows = 0;
+  for iStep = 1:nSteps
+    drawnow % allows the user to stop the calculation
+    xp = x0; xp(k) = x0(k) + h;
+    xm = x0; xm(k) = x0(k) - h;
+    rp = fun(xp);
+    [rm,~,userstop] = fun(xm);
+    if userstop, J = []; return; end
+    if iStep==1, Jk = zeros(numel(rp),1); end
+
+    % Unchanged residuals: before the first estimate, the step is so large
+    % that both points miss all spectral features; after it, the step is
+    % below the resolution of the simulation.
+    if all(rp(:)==rm(:))
+      if nRows==0
+        h = h/shrink;
+        continue
+      else
+        break
+      end
+    end
+
+    % Tableau row: central difference, then Richardson extrapolations
+    nRows = nRows + 1;
+    T = zeros(numel(rp),nRows);
+    T(:,1) = (rp(:)-rm(:))/(2*h);
+    if nRows==1, Jk = T(:,1); end
+    fac = 1;
+    for j = 2:nRows
+      fac = fac*shrink^2;
+      T(:,j) = (fac*T(:,j-1) - Tprev(:,j-1))/(fac-1);
+      err = max(norm(T(:,j)-T(:,j-1)),norm(T(:,j)-Tprev(:,j-1)));
+      if err<=bestErr
+        bestErr = err;
+        Jk = T(:,j);
+      end
+    end
+
+    % Stop when converged, or when the error grows. The latter only counts
+    % once the error is small, since the first estimates from a large initial
+    % step can be far off and their errors fluctuate.
+    if nRows>1
+      converged = bestErr<relTol*norm(Jk);
+      errorGrows = norm(T(:,nRows)-Tprev(:,nRows-1))>=safe*bestErr && bestErr<gate*norm(Jk);
+      if converged || errorGrows, break; end
+    end
+    Tprev = T;
+    h = h/shrink;
+  end
+  if k==1, J = zeros(numel(Jk),nPar); end
+  J(:,k) = Jk;
 end
 
 end
