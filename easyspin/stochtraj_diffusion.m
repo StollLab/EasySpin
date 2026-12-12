@@ -4,6 +4,7 @@
 %   [t,RTraj,qTraj] = stochtraj_diffusion(...)
 %   ... = stochtraj_diffusion(Sys,Par)
 %   ... = stochtraj_diffusion(Sys,Par,Opt)
+%   [t,qTraj] = stochtraj_diffusion(...)      (if Opt.quatOnly is true)
 %
 %   Sys: stucture with system's dynamical parameters
 %
@@ -79,6 +80,10 @@
 %                       Opt.convTolerance = 1e-6, then the threshold R is
 %                       1.000001.
 %
+%     quatOnly          if set to true, [t,qTraj] = stochtraj_diffusion(...)
+%                       returns quaternions instead of rotation matrices, which
+%                       saves time and memory
+%
 %     Verbosity         0: no display, 1: show info
 %
 %
@@ -122,7 +127,7 @@ end
 
 switch nargout
   case 0 % plotting
-  case 2 % t, RTraj
+  case 2 % t, RTraj; t, qTraj
   case 3 % t, RTraj, qTraj
   otherwise
     error('Incorrect number of output arguments.');
@@ -135,6 +140,10 @@ if ~isfield(Opt,'Verbosity')
   Opt.Verbosity = 0; % Log level
 end
 logmsg(Opt.Verbosity);
+
+if ~isfield(Opt,'quatOnly')
+  Opt.quatOnly = false;
+end
 
 
 % Check dynamics and orientational potential
@@ -319,16 +328,16 @@ if isempty(OriStart)
         M = Sys.Potential(iTerm,2);
         K = Sys.Potential(iTerm,3);
         lambda = Sys.Potential(iTerm,4);
+        D = wignerd([L,M,K],AlphaGrid,BetaGrid,GammaGrid);
         if M==0 && K==0
-          Yfun = real(wignerd([L,M,K],AlphaGrid,BetaGrid,GammaGrid));
+          U = U - lambda*real(D);
         else
-          Yfun =   2*real(wignerd([L,M,K],AlphaGrid,BetaGrid,GammaGrid));
+          % sum of the (L,M,K) and (L,-M,-K) terms
+          U = U - 2*real(lambda*D);
         end
-        
-        U = U + -lambda*Yfun;
       end
       
-      [aSamples, bSamples, gSamples] = cardamom_rejectionsample3d(exp(-U), alphaGrid, betaGrid, gammaGrid, Par.nTraj);
+      [aSamples, bSamples, gSamples] = cardamom_rejectionsample3d(exp(-U).*sin(betaGrid), alphaGrid, betaGrid, gammaGrid, Par.nTraj);
       OriStart = [aSamples; 
                   bSamples; 
                   gSamples];
@@ -432,8 +441,6 @@ totSteps = size(qTraj,3);
 qTraj = permute(qTraj,[1 3 2]); % -> (4,nSteps,nTraj)
 
 t = linspace(0, totSteps*Sim.dt, totSteps).';
-RTraj = quat2rotmat(qTraj);
-
 
 logmsg(2,'-- Propagation finished --------------------------------------');
 logmsg(2,'--------------------------------------------------------------');
@@ -444,11 +451,15 @@ logmsg(2,'--------------------------------------------------------------');
 
 switch nargout
   case 0 % Plot results
-    plotTrajectories(Sim,RTraj);
-  case 2  % Output rotation matrix trajectories
-    varargout = {t, RTraj};
+    plotTrajectories(Sim,quat2rotmat(qTraj));
+  case 2  % Output rotation matrix or quaternion trajectories
+    if Opt.quatOnly
+      varargout = {t, qTraj};
+    else
+      varargout = {t, quat2rotmat(qTraj)};
+    end
   case 3  % Output rotation matrix and quaternion trajectories
-    varargout = {t, RTraj, qTraj};
+    varargout = {t, quat2rotmat(qTraj), qTraj};
 end
 
 end

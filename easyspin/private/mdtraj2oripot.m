@@ -16,8 +16,10 @@
 %  Output:
 %     pot         3D histogram of orientational potential energy over
 %                 [phi,theta,psi]
-%     pdf         3D histogram of probability distribution function over
-%                 [phi,theta,psi]
+%     pdf         orientational probability density (unnormalized) over
+%                 [phi,theta,psi], without the volume element sin(theta)
+%
+%  The potential is pot = -log(pdf). It is flat for uniformly distributed frames.
 
 function [potential,pdf] = mdtraj2oripot(FrameTraj,nBins)
 
@@ -50,11 +52,17 @@ thetaEdges = linspace(0, pi, nBins(2)+1);
 psiEdges = linspace(0, 2*pi, nBins(3)+1);
 edges = {phiEdges,thetaEdges,psiEdges};
 
-pdf = histcountsn(EulerTraj,edges);
+counts = histcountsn(EulerTraj,edges);
 
-% Apply low-pass filter
+% Relative bin volumes, i.e. sin(theta)*dtheta integrated over each theta bin
+% (equal to 1 at the equator)
+binVolume = -diff(cos(thetaEdges))/(thetaEdges(2)-thetaEdges(1));
+binVolume = repmat(binVolume,nBins(1),1,nBins(3));
+
+% Probability density: counts per volume. Apply the same low-pass filter to both,
+% since the bin volumes vary strongly between neighboring bins near the poles.
 kernel = [3 3 3];
-pdf = smooth3(pdf,'gaussian',kernel);
+pdf = smooth3(counts,'gaussian',kernel)./smooth3(binVolume,'gaussian',kernel);
 
 % Put a finite floor on bin populations
 % This prevents Inf and large values after taking log

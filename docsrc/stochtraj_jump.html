@@ -41,6 +41,7 @@ stochtraj_jump(Sys,Par)
 stochtraj_jump(Sys,Par,Opt)
 [t,RTraj] = stochtraj_jump(...)
 [t,stateTraj] = stochtraj_jump(...)
+[t,qTraj] = stochtraj_jump(...)
 [t,RTraj,qTraj,stateTraj] = stochtraj_jump(...)
 </pre>
 
@@ -108,7 +109,7 @@ Transition probability matrix of size (nStates,nStates). The elements of <code>S
 
 <div class="optionfield"><code>Orientations</code></div>
 <div class="optiondescr">
-An array of Euler angles representing the orientation of each state, size (3,nStates) or (nStates,3).
+An array of Euler angles representing the orientation of each state, size (3,nStates) or (nStates,3). For three states, where the array is 3x3, each column is taken as one state.
 </div>
 
 
@@ -168,6 +169,12 @@ If only one starting state is given and <code>nTraj</code> is greater than one, 
 <div class="optiondescr">
 0 (default), 1<br>
 If equal to 1, only return the trajectories of Markov states, in which case <code>Sys.Orientations</code> need not be specified.
+</div>
+
+<div class="optionfield"><code>quatOnly</code></div>
+<div class="optiondescr">
+0 (default), 1<br>
+If equal to 1, <code>[t,qTraj] = stochtraj_jump(...)</code> returns the trajectories as quaternions instead of rotation matrices. This saves time and memory if you don't need the rotation matrices.
 </div>
 
 <!--

@@ -57,7 +57,7 @@ to simulate the orientational trajectories required to calculate a cw EPR spectr
 </p>
 
 <ul>
-<li><code>Sys</code>: static and dynamic properties of the spin system
+<li><code>Sys</code>: static and dynamic properties of the spin system (at most one nucleus; equivalent nuclei in <code>Sys.n</code> and nuclear quadrupole couplings in <code>Sys.Q</code> are not supported)
 <li><code>Exp</code>: EPR experimental parameters, see <a href="cwepr_exp.html">cw EPR experimental parameters</a> (<code>Exp.Temperature</code>, parallel mode, photoselection, partial ordering, and sample orientations are not supported)
 <li><code>Par</code>: simulation parameters for quantum propagation
 <li><code>Opt</code>: other simulation options
@@ -244,7 +244,7 @@ Transition probability matrix of size (nStates,nStates). The elements of <code>S
 
 <div class="optionfield"><code>Sys.Orientations</code></div>
 <div class="optiondescr">
-An array of Euler angles representing the orientation of each state, size (3,nStates) or (nStates,3).
+An array of Euler angles representing the orientation of each state, size (3,nStates) or (nStates,3). For three states, where the array is 3x3, each column is taken as one state.
 </div>
 
 <!-- ============================================================= -->
@@ -361,7 +361,7 @@ Determines how much information <code>cardamom</code> prints to the screen. If <
 <p>
 Determines the method with which the time-dependent spin Hamiltonian is constructed and the spin density matrix propagated. The two possible values are <code>'fast'</code> and <code>'ISTOs'</code>.
 <ul>
-<li>If set to <code>'fast'</code> (default for spin systems with S=1/2 and at most one nucleus), <code>cardamom</code> will construct a nuclear sub-Hamiltonian restricted to the electron spin S=-1/2 subspace and propagate it within this subspace, allowing for a very efficient analytical calculation of the propagator at each time step.
+<li>If set to <code>'fast'</code> (default for spin systems with S=1/2 and at most one nucleus), <code>cardamom</code> treats the hyperfine interaction as a magnetic field that rotates the nuclear spin, and calculates this rotation at each time step with a simple analytical expression. This is very efficient and works for any nuclear spin.
 <li>If set to <code>'ISTOs'</code>, <code>cardamom</code> will construct a spin Hamiltonian using irreducible spherical tensor operators and calculate the full propagator using a matrix exponential, which is very general but much less efficient than the specialized <code>'fast'</code> method.
 </ul>
 </div>

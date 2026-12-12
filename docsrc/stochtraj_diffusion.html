@@ -41,6 +41,7 @@ stochtraj_diffusion(Sys,Par)
 stochtraj_diffusion(Sys,Par,Opt)
 [t,RTraj] = stochtraj_diffusion(...)
 [t,RTraj,qTraj] = stochtraj_diffusion(...)
+[t,qTraj] = stochtraj_diffusion(...)
 </pre>
 
 <!-- =================================================================== -->
@@ -242,6 +243,12 @@ If only one starting orientation is given and <code>nTraj</code> is greater than
 <p>
 <code>Opt</code> is a structure with additional simulation options.
 </p>
+
+<div class="optionfield"><code>quatOnly</code></div>
+<div class="optiondescr">
+0 (default), 1<br>
+If equal to 1, <code>[t,qTraj] = stochtraj_diffusion(...)</code> returns the trajectories as quaternions instead of rotation matrices. This saves time and memory if you don't need the rotation matrices.
+</div>
 
 <div class="optionfield"><code>checkConvergence</code></div>
 <div class="optiondescr">

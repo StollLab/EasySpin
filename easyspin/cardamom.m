@@ -55,6 +55,9 @@
 %     lwpp           peak-to-peak linewidths (mT), same format as lw
 %                    use either lw or lwpp
 %
+%     At most one nucleus is supported. Equivalent nuclei (Sys.n) and nuclear
+%     quadrupole interaction (Sys.Q) are not supported.
+%
 %   Exp: experimental parameter settings
 %     mwFreq         microwave frequency, in GHz
 %                      field sweep: mwFreq (single value)
@@ -206,6 +209,16 @@ logmsg(Opt.Verbosity);
 
 % Check Sys
 % -------------------------------------------------------------------------
+
+% Equivalent nuclei and nuclear quadrupole interaction
+% (before validatespinsys, since it adds these fields)
+unsupportedFields = {'n','Q'};
+for k = 1:numel(unsupportedFields)
+  f = unsupportedFields{k};
+  if isfield(Sys,f) && ~isempty(Sys.(f))
+    error('Sys.%s is not supported by cardamom.',f);
+  end
+end
 
 [Sys,err] = validatespinsys(Sys);
 error(err);
@@ -436,15 +449,6 @@ if useMD
     Par.dtSpatial = MD.tLag;
   end
   
-  % Estimate rotational diffusion time constant (used in the density propagation)
-  FrameAcorr = squeeze(autocorrfft(squeeze(MD.FrameTraj.^2), 3, 1, 1, 1));
-  N = round(MD.nSteps/2);
-  time = linspace(0, N*MD.dt, N);
-  tauR = max(cumtrapz(time,FrameAcorr(:,1:N),2),[],2);
-  tauR = mean(tauR);
-  DiffLocal = 1/6/tauR;
-  MD.tauR = tauR;  
-  
 end
 
 
@@ -634,21 +638,24 @@ switch LocalDynamicsModel
       error('Par.nOrients must be specified for an MD-based model.')
     end
     
-    RTrajLocal = MD.RTraj;
-    qTrajLocal = rotmat2quat(RTrajLocal);
-    
-    switch LocalDynamicsModel
-      case 'MD-HBD'
-        
-        useLocalPotential = true;
-        LocalPotential = mdtraj2oripot(MD.FrameTraj);
-        
-      case 'MD-HMM'
-        
-        offset = 1;
-        RTrajLocal = RTrajLocal(:,:,offset:HMM.nLag:end,:);
-        qTrajLocal = rotmat2quat(RTrajLocal);
-        
+    if strcmp(LocalDynamicsModel,'MD-HBD')
+      % The MD frames only determine the orientational potential; the local
+      % trajectories are simulated for each orientation
+      useLocalPotential = true;
+      LocalPotential = mdtraj2oripot(MD.FrameTraj);
+    else
+      % The MD frames are used directly (MD-direct) or to calculate averages over
+      % the HMM states (MD-HMM)
+      RTrajLocal = MD.RTraj;
+      if strcmp(LocalDynamicsModel,'MD-HMM')
+        RTrajLocal = RTrajLocal(:,:,1:HMM.nLag:end,:);
+      end
+      if strcmp(Opt.Method,'ISTOs')
+        Par.qTraj = rotmat2quat(RTrajLocal);
+      else
+        Par.RTraj = RTrajLocal;
+      end
+      clear RTrajLocal
     end
     
     % Delete very large arrays that are no longer needed
@@ -713,6 +720,10 @@ logmsg(1,'Running simulation');
 
 clear cardamom_propagatedm % to clear persistent variables in function
 
+% Generate trajectories as quaternions. They are converted to rotation matrices
+% only where needed (fast method).
+Opt.quatOnly = true;
+
 iter = 1;
 spcArray = [];
 nOrientsTot = 0;
@@ -738,18 +749,25 @@ while ~converged
     % Generate trajectory of local dynamics
     switch LocalDynamicsModel
       
-      case 'diffusion'
+      case {'diffusion','MD-HBD'}
         
-        Sys.Diff = Dynamics.Diff;
-        Par.dt = dtSpatial;
-        Par.nSteps = nStepsSpatial;
+        Sys.Diff = DiffLocal;
         if useLocalPotential
           Sys.Potential = LocalPotential;
-          Par.nSteps = 2*nStepsSpatial;
         end
-        [~, RTrajLocal, qTrajLocal] = stochtraj_diffusion(Sys,Par,Opt);
-        if useLocalPotential
-          RTrajLocal = RTrajLocal(:,:,nStepsSpatial+1:end,:);
+        % With an orientational potential, equilibrate the trajectories first. For
+        % MD-HBD, this is only needed for user-given starting orientations, since
+        % the others are sampled from the equilibrium distribution.
+        equilibrate = useLocalPotential && ...
+          (strcmp(LocalDynamicsModel,'diffusion') || isfield(Par,'OriStart'));
+        Par.dt = dtSpatial;
+        if equilibrate
+          Par.nSteps = 2*nStepsSpatial;
+        else
+          Par.nSteps = nStepsSpatial;
+        end
+        [~, qTrajLocal] = stochtraj_diffusion(Sys,Par,Opt);
+        if equilibrate
           qTrajLocal = qTrajLocal(:,nStepsSpatial+1:end,:);
         end
 
@@ -757,50 +775,35 @@ while ~converged
         
         Par.dt = dtSpatial;
         Par.nSteps = nStepsSpatial;
-        [~, RTrajLocal, qTrajLocal] = stochtraj_jump(Sys,Par,Opt);
+        [~, qTrajLocal] = stochtraj_jump(Sys,Par,Opt);
         
       case 'MD-direct'
         
         % the MD trajectories are not changing with orientation,
-        % RTraj and qTraj were processed earlier outside of the
+        % Par.RTraj or Par.qTraj was set earlier outside of the
         % orientation loop
-        
-      case 'MD-HBD'
-        
-        Sys.Diff = DiffLocal;
-        Par.nSteps = nStepsSpatial;
-        if useLocalPotential
-          Sys.Potential = LocalPotential;
-          Par.nSteps = 2*nStepsSpatial;
-        end
-        Par.dt = dtSpatial;
-        [~, RTrajLocal, qTrajLocal] = stochtraj_diffusion(Sys,Par,Opt);
-        if useLocalPotential
-          RTrajLocal = RTrajLocal(:,:,nStepsSpatial+1:end,:);
-          qTrajLocal = qTrajLocal(:,nStepsSpatial+1:end,:);
-        end
         
       case 'MD-HMM'
         
         Sys.TransProb = HMM.TransProb;
         Par.dt = dtSpatial;
-        Par.nSteps = 2*nStepsSpatial;
+        Par.nSteps = nStepsSpatial;
+        % Sample the starting states from the equilibrium distribution
         CumulDist = cumsum(HMM.eqDistr)/sum(HMM.eqDistr);
         for k = 1:Par.nTraj
           Par.StatesStart(k) = find(CumulDist>rand(),1);
         end
         Opt.statesOnly = true;
-        [~, stateTraj] = stochtraj_jump(Sys,Par,Opt);
-        stateTraj = stateTraj(nStepsSpatial+1:end,:);
-
-        Par.stateTraj = stateTraj;
+        [~, Par.stateTraj] = stochtraj_jump(Sys,Par,Opt);
         
     end
     
-    if strcmp(Opt.Method,'ISTOs')
-      Par.qTraj = qTrajLocal;
-    else
-      Par.RTraj = RTrajLocal;
+    if any(strcmp(LocalDynamicsModel,{'diffusion','jump','MD-HBD'}))
+      if strcmp(Opt.Method,'ISTOs')
+        Par.qTraj = qTrajLocal;
+      else
+        Par.RTraj = quat2rotmat(qTrajLocal);
+      end
     end
     
     qLab = euler2quat(0, gridTheta(iOri), gridPhi(iOri), 'active');
@@ -814,7 +817,7 @@ while ~converged
       Sys_.Diff = Dynamics.DiffGlobal;
       Par.dt = dtSpin;
       Par.nSteps = nStepsSpin;
-      [~, ~, qTrajGlobal] = stochtraj_diffusion(Sys_,Par,Opt);
+      [~, qTrajGlobal] = stochtraj_diffusion(Sys_,Par,Opt);
       % Combine global trajectories with starting orientations
       qLab = quatmult(qLab,qTrajGlobal);
     end

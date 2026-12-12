@@ -6,7 +6,8 @@
 %   ... = stochtraj_jump(Sys,Par,Opt)
 %   [t,RTraj,qTraj] = stochtraj_jump(...)
 %   [t,RTraj,qTraj,stateTraj] = stochtraj_jump(...)
-%   [t,stateTraj] = stochtraj_jump(...)
+%   [t,stateTraj] = stochtraj_jump(...)       (if Opt.statesOnly is true)
+%   [t,qTraj] = stochtraj_jump(...)           (if Opt.quatOnly is true)
 %
 %   Sys: stucture with system's dynamical parameters
 %
@@ -52,6 +53,10 @@
 %     statesOnly        1 or 0
 %                       specify whether or not to use a discrete model purely
 %                       to generate states and not quaternion orientations
+%
+%     quatOnly          if set to true, [t,qTraj] = stochtraj_jump(...)
+%                       returns quaternions instead of rotation matrices, which
+%                       saves time and memory
 %
 % %     checkConvergence  if equal to 1, after the first nSteps of the 
 % %                       trajectories are calculated, both inter- and intra-
@@ -104,7 +109,7 @@ end
 
 switch nargout
   case 0 % plotting
-  case 2 % t,RTraj; t,stateTraj
+  case 2 % t,RTraj; t,qTraj; t,stateTraj
   case 3 % t,RTraj,qTraj
   case 4 % t,RTraj,qTraj,stateTraj
   otherwise
@@ -121,6 +126,9 @@ logmsg(Opt.Verbosity);
 
 if ~isfield(Opt,'statesOnly')
   Opt.statesOnly = false || nargout==0;
+end
+if ~isfield(Opt,'quatOnly')
+  Opt.quatOnly = false;
 end
 
 
@@ -279,15 +287,6 @@ else
   checkConvergence = false;
 end
 
-if ~Opt.statesOnly
-  qStates = euler2quat(Orientations);
-  % initialize quaternion trajectories and their starting orientations
-  qTraj = zeros(4,Par.nSteps,Par.nTraj);
-  for iTraj = 1:Par.nTraj
-    qTraj(:,1,iTraj) = qStates(:,StatesStart(iTraj));
-  end
-end
- 
 
 % Simulation
 % -------------------------------------------------------------------------
@@ -296,19 +295,23 @@ logmsg(2,'-- Calculating stochastic trajectories -----------------------');
 nTraj = Par.nTraj;
 nSteps = Par.nSteps;
 
-stateTraj = zeros(nSteps,nTraj);
-stateTraj(1,:) = StatesStart;
+% Propagate all trajectories together, one time step at a time. The new state is
+% the first one whose cumulative transition probability exceeds the random number.
+% To save memory, stateTraj initially holds the random numbers, and each row is
+% replaced by the states once its random numbers have been read.
+stateTraj = rand(nSteps,nTraj);
+state = StatesStart(:);
+for iStep = 1:nSteps
+  u = stateTraj(iStep,:).';
+  stateTraj(iStep,:) = state;
+  state = sum(cumulTPM(state,:)<=u,2) + 1;
+end
 
-statesOnly = Opt.statesOnly;
-for iTraj = 1:nTraj
-  u = rand(1,nSteps);
-  state = stateTraj(1,iTraj);
-  for iStep = 2:nSteps
-    state = find(cumulTPM(state,:)>u(iStep-1),1);
-    stateTraj(iStep,iTraj) = state;
-    if ~statesOnly
-      qTraj(:,iStep,iTraj) = qStates(:,state);
-    end
+if ~Opt.statesOnly
+  qStates = euler2quat(Orientations);
+  qTraj = zeros(4,nSteps,nTraj);
+  for iTraj = 1:nTraj
+    qTraj(:,:,iTraj) = qStates(:,stateTraj(:,iTraj));
   end
 end
 
@@ -371,9 +374,11 @@ switch nargout
       %ax.YLabel.Rotation = -90;
     end
 
-  case 2  % Output rotation matrix or state trajectories
+  case 2  % Output rotation matrix, quaternion or state trajectories
     if Opt.statesOnly
       varargout = {t, stateTraj};
+    elseif Opt.quatOnly
+      varargout = {t, qTraj};
     else
       RTraj = quat2rotmat(qTraj);
       varargout = {t, RTraj};
