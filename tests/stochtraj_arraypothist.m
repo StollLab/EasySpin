@@ -1,4 +1,4 @@
-function ok = test(opt)
+function ok = test(opt) %#ok<FNDEF>
 
 % Check that supplying a pseudopotential energy function to stochtraj_diffusion 
 % generates a proper distribution of orientations.
@@ -16,26 +16,7 @@ alphaGrid = linspace(0, 2*pi, na);
 betaGrid = linspace(0, pi, nb);
 gammaGrid = linspace(0, 2*pi, ng);
 
-delta = 80;
-
-fwhma = delta/180*pi;
-fwhmb = delta/180*pi;
-fwhmg = delta/180*pi;
-
-[pdfa, pdfb, pdfg] = ...
-  ndgrid(runprivate('wrappedgaussian', alphaGrid, pi/2, fwhma, [0,2*pi]), ...
-         runprivate('wrappedgaussian', betaGrid, 0, fwhmb, [0,pi]), ...
-         runprivate('wrappedgaussian', gammaGrid, 0, fwhmg, [0,2*pi]));
-
-pdf1 = pdfa.*pdfb.*pdfg;
-
-[pdfa, pdfb, pdfg] = ndgrid(runprivate('wrappedgaussian', alphaGrid, pi/4, fwhma, [0,2*pi]), ...
-                            runprivate('wrappedgaussian', betaGrid, pi/2, fwhmb, [0,pi]), ...
-                            runprivate('wrappedgaussian', gammaGrid, 3*pi/4, fwhmg, [0,2*pi]));
-
-pdf2 = pdfa.*pdfb.*pdfg;
-pdf = pdf1 + pdf2;
-                          
+pdf = orientationpdf(alphaGrid,betaGrid,gammaGrid);
 pdf = pdf/sum(pdf(:));
 PDF = pdf;
 PDF(PDF<1e-10) = 1e-10;
@@ -59,37 +40,41 @@ qTraj(reverse) = -qTraj(reverse);
 alphaBins = linspace(0, 2*pi, na);
 betaBins = linspace(0, pi, nb);
 gammaBins = linspace(0, 2*pi, ng);
+binCenters = @(edges) (edges(1:end-1)+edges(2:end))/2;
+alphaCenters = binCenters(alphaBins);
+betaCenters = binCenters(betaBins);
+gammaCenters = binCenters(gammaBins);
 
 % accumulate 3D histogram over all trajectories
-Hist3D = zeros(na,nb,ng);
+Hist3D = zeros(na-1,nb-1,ng-1);
 N = round(nSteps/2);
 for iTraj = 1:nTraj
   % discard first half of each trajectory
   [alpha, beta, gamma] = quat2euler(qTraj(:,N:end,iTraj),'active');
 
-  % calculate 3D histogram using function obtained from Mathworks File Exchange
+  % calculate 3D histogram
   Hist3D = Hist3D + histcnd([alpha;beta;gamma].',...
                             {alphaBins,betaBins,gammaBins});
 end
 
 Hist3D = Hist3D/sum(Hist3D(:));  % normalize
 
-pdf = exp(-U);
-
-pdf = pdf.*sin(betaBins)/sum(pdf(:));
+% expected distribution at the bin centers, including the sin(beta) volume element
+pdf = orientationpdf(alphaCenters,betaCenters,gammaCenters).*sin(betaCenters);
+pdf = pdf/sum(pdf(:));
 
 rmsd = calc_rmsd(pdf, Hist3D);
 
-ok = rmsd<0.3 && all(~isnan(Hist3D(:)));
+ok = rmsd<0.05 && all(~isnan(Hist3D(:)));
 % error if numerical result does not match analytical result
 
 if opt.Display
   subplot(1,2,1)
-  slice(alphaBins, ...
-        betaBins, ...
-        gammaBins, ...
+  slice(alphaCenters, ...
+        betaCenters, ...
+        gammaCenters, ...
         permute(Hist3D, [2 1 3]), ...
-        0, pi/2, 0)
+        alphaCenters(1), pi/2, gammaCenters(1))
   xlabel('alpha')
   ylabel('beta')
   zlabel('gamma')
@@ -97,11 +82,11 @@ if opt.Display
   colormap hsv
 
   subplot(1,2,2)
-  slice(alphaBins, ...
-        betaBins, ...
-        gammaBins, ...
+  slice(alphaCenters, ...
+        betaCenters, ...
+        gammaCenters, ...
         permute(pdf, [2 1 3]), ...
-        0, pi/2, 0)
+        alphaCenters(1), pi/2, gammaCenters(1))
   xlabel('alpha')
   ylabel('beta')
   zlabel('gamma')
@@ -119,5 +104,24 @@ residuals = Hist3D - PotFun;
 rmsd = sqrt(mean(residuals(:).^2))/max(PotFun(:));
 
 end
+
+end
+
+% Orientational distribution (unnormalized) on the grid defined by the Euler
+% angle vectors a, b, g: sum of two products of wrapped Gaussians
+% -------------------------------------------------------------------------
+
+function pdf = orientationpdf(a,b,g)
+
+fwhm = 80/180*pi;
+wg = @(x,x0,range) runprivate('wrappedgaussian',x,x0,fwhm,range);
+
+[pdfa,pdfb,pdfg] = ndgrid(wg(a,pi/2,[0,2*pi]),wg(b,0,[0,pi]),wg(g,0,[0,2*pi]));
+pdf1 = pdfa.*pdfb.*pdfg;
+
+[pdfa,pdfb,pdfg] = ndgrid(wg(a,pi/4,[0,2*pi]),wg(b,pi/2,[0,pi]),wg(g,3*pi/4,[0,2*pi]));
+pdf2 = pdfa.*pdfb.*pdfg;
+
+pdf = pdf1 + pdf2;
 
 end
