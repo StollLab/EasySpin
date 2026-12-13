@@ -91,7 +91,8 @@ else
     A(n,n-1) = 0;
   case 2 % periodic
     A(1,n) = -1;
-    A(n,[1 2 n-1 n]) = [2 1 1 2];
+    A(n,[1 2 n]) = [2 1 2];
+    A(n,n-1) = A(n,n-1) + 1;  % for n==3, this is the same element as A(n,2)
     b(n,:) = 3 * (dy(1,:) + dy(n-1,:));
   end
   
