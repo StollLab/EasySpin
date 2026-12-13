@@ -159,7 +159,8 @@ else
 end
 
 % Build Liouville space operators.
-A = eyekron(H0) - kroneye(conj(H0)) + mwFreq*eye(length(H0)^2);
+I = eye(length(H0));
+A = kron(I,H0) - kron(conj(H0),I) + mwFreq*eye(length(H0)^2);
 
 % Check if is positive-definite. If yes, a simple eigenvalue
 % problem has to be solved, not the general one.
@@ -190,7 +191,7 @@ for iOri = 1:nOrientations
   [xLab,yLab,zLab] = erot(Orientations(iOri,:),'rows');
   muzL = zLab(1)*mux + zLab(2)*muy + zLab(3)*muz;
 
-  B = - kroneye(conj(muzL)) + eyekron(muzL);
+  B = kron(I,muzL) - kron(conj(muzL),I);
   if SimpleEigenproblem, BB = A\B; end
 
   if computeIntensities

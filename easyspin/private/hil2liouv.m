@@ -2,7 +2,7 @@
 
 function [HL] = hil2liouv(H)
 
-kronkron = @(A) eyekron(length(A),A) - kroneye(A.',length(A));
+kronkron = @(A) kron(speye(length(A)),A) - kron(A.',speye(length(A)));
 
 if ~iscell(H)
   

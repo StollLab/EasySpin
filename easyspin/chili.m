@@ -900,7 +900,7 @@ if generalLiouvillian
   % Calculate diffusion superoperator in spatial basis
   Gamma = diffsuperop(Basis,Dynamics.R,XLMK,Potential);
   % Expand to full product basis
-  Gamma = kroneye(Gamma,Sys.nStates^2);
+  Gamma = kron(Gamma,speye(Sys.nStates^2));
   Gamma = Gamma(keep,keep); % prune
   
   maxerr = @(x) full(max(abs(x(:))));
