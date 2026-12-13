@@ -6,7 +6,7 @@
 %    yy = esspline1d(y,EndCon,xx);
 %
 %    The first two forms return a piecewise polynomial of the
-%    spline interpolant of the columns of y over x = 1:size(y,2).
+%    spline interpolant of the rows of y over x = 1:size(y,2).
 %    The last two forms return interpolated values. If
 %    nn (a scalar) is given, xx is set to linspace(1,...
 %    size(y,2),nn). If given explicitly, xx must be a vector.
@@ -81,7 +81,7 @@ else
   
   % Boundary-condition specific elements of A and b
   switch EndCon
-  case 0 % natural
+  case 0 % not-a-knot
     A(1,2) = 2;
     A(n,n-1) = 2;
     b(1,:) = .5 * (5*dy(1,:)+dy(2,:));
@@ -108,7 +108,7 @@ else
 end
 
 
-if (nargin<3) % return interpolated values
+if (nargin<3) % return piecewise polynomial
     % Collect piecewise polynomial stucture
   out = mkpp(x,c,nDims);
 else
@@ -153,37 +153,4 @@ else
   out = reshape(yy.',nDims,nn);
 end
 
-end
-
-%-------------------------------------------------------------
-% Test, comparing against spline and csape.
-
-function test1
-spparms('autommd',0);
-n = 20; nd = 20;
-x = 1:n;
-y = rand(nd,n);
-xx = 1:.02:n;
-subplot(3,1,1);
-plot(xx,spline(x,y,xx),'b.',xx,esspline1d(y,0,xx),'r');
-subplot(3,1,2);
-plot(xx,spline(x,[zeros(nd,1) y zeros(nd,1)],xx),'b.',xx,esspline1d(y,1,xx),'r');
-subplot(3,1,3);
-plot(xx,fnval(csape(x,y(:,[1:end-1,1]),'p'),xx),'b.',xx,esspline1d(y(:,[1:end-1,1]),2,xx),'r');
-end
-
-% Speed test against spline
-%---------------------------------------
-function test2
-  spparms('autommd',0);
-n = 20; nd = 5;
-x = (1:n).';
-kk = 100;
-xx = 1:.1:n;
-y = rand(nd,n);
-yz = [zeros(nd,1) y zeros(nd,1)];
-t1 = cputime; for k=1:kk, p1=esspline1d(y,1); end; t1 = cputime-t1;
-t2 = cputime; for k=1:kk, p2=spline(x,yz); end; t2 = cputime-t2; t1/t2
-t1 = cputime; for k=1:kk, c1=esspline1d(y,1,xx); end; t1 = cputime-t1;
-t2 = cputime; for k=1:kk, c2=spline(x,yz,xx); end; t2 = cputime-t2; t1/t2
 end
