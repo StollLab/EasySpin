@@ -163,7 +163,7 @@ A = eyekron(H0) - kroneye(conj(H0)) + mwFreq*eye(length(H0)^2);
 
 % Check if is positive-definite. If yes, a simple eigenvalue
 % problem has to be solved, not the general one.
-E = diag(eig(A));
+E = eig(A);
 SimpleEigenproblem = all(E>0);
 if SimpleEigenproblem
   msg = 'reduced to simple eigenproblem';
