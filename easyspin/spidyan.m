@@ -28,7 +28,8 @@ error(eschecker('internal'));
 % Check Matlab version
 warning(chkmlver);
 
-StartTime = clock;
+% Get time for performance report at the end
+startTime = tic;
 
 % Input argument scanning, get display level and prompt
 %-------------------------------------------------------------------------------
@@ -353,10 +354,7 @@ end
 
 % Report performance
 %-------------------------------------------------------------------------------
-hmsString = elapsedtime(StartTime,clock);
-logmsg(1,'spidyan took %s',hmsString);
-
-if logmsg>=1, logmsg(1,'=end=spidyan======%s=================\n',char(datetime)); end
+logmsg(1,'=end=spidyan======%s=================\n',elapsedtime(toc(startTime)));
 
 end
 

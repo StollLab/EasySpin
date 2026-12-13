@@ -80,6 +80,11 @@ for iComponent = 1:nComponents
 
   for iIsotopologue = 1:nIsotopologues(iComponent)
 
+    if nTotalComponents>1
+      logmsg(1,'-component %d/%d, isotopologue %d/%d-----------------------',...
+        iComponent,nComponents,iIsotopologue,nIsotopologues(iComponent));
+    end
+
     % Simulate single-isotopologue spectrum
     Sys_ = SysList{iComponent}(iIsotopologue);
     % Remove strain fields emptied by isotopologues (no strains left)

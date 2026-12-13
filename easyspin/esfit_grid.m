@@ -86,7 +86,6 @@ end
 minF = Inf;
 bestx = NaN(nParams,1);
 startTime = tic;
-elapsedTime = 0;
 stopCode = 0;
 nEvals = 0;
 iIteration = 0;
@@ -119,8 +118,7 @@ for idx = 1:nGridPoints
     UserStop = false;
   end
   
-  elapsedTime = toc(startTime)/60;
-  if elapsedTime>FitOpt.maxTime, stopCode = 1; end
+  if toc(startTime)/60>FitOpt.maxTime, stopCode = 1; end
   if UserStop, stopCode = 2; end
   if minF<FitOpt.TolFun, stopCode = 3; end
   
@@ -139,6 +137,5 @@ if FitOpt.Verbosity>0
 end
 
 info.stop = stopCode;
-info.elapsedTime = elapsedTime;
 
 end

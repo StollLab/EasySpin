@@ -36,7 +36,6 @@ nParams = numel(lb);
 Fmin = Inf;
 bestx = zeros(nParams,1);
 startTime = tic;
-elapsedTime = 0;
   
 stopCode = 0;
 for iTrial = 1:FitOpt.nTrials
@@ -66,8 +65,7 @@ for iTrial = 1:FitOpt.nTrials
   end
   if UserStop, stopCode = 2; end
   
-  elapsedTime = toc(startTime)/60;
-  if elapsedTime>FitOpt.maxTime, stopCode = 1; end
+  if toc(startTime)/60>FitOpt.maxTime, stopCode = 1; end
   if F<FitOpt.TolFun, stopCode = 3; end
   
   if stopCode, break; end
@@ -85,6 +83,5 @@ if FitOpt.Verbosity>0
 end
 
 info.nTrials = iTrial;
-info.elapsedTime = elapsedTime;
 
 end

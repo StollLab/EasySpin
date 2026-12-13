@@ -27,7 +27,7 @@ error(eschecker('internal'));
 warning(chkmlver);
 
 % Get time for performance report at the end
-startTime = datetime;
+startTime = tic;
 
 % Input argument scanning, get display level and prompt
 %===============================================================================
@@ -693,12 +693,7 @@ end
 %===============================================================
 % Report performance
 %===============================================================
-endTime = datetime;
-elapsedtime = endTime-startTime;
-elapsedtime.Format = 'hh:mm:ss.SSS';
-logmsg(1,'saffron took %s',elapsedtime);
-
-if logmsg>=1, logmsg(1,'=end=saffron======%s=================\n',datetime); end
+logmsg(1,'=end=saffron======%s=================\n',elapsedtime(toc(startTime)));
 
 end
 
@@ -2121,6 +2116,16 @@ else  % if fastSimulationMode
   logmsg(1,'  propagating %d orientations',nOrientations);
   Field = Exp.Field;
 
+  % Report progress. The workers signal each completed orientation to the client,
+  % since they finish them out of order.
+  showProgress = logmsg>=1 && nOrientations>1;
+  progressQueue = [];
+  if showProgress
+    reportprogress(nOrientations,true);  % reset counter
+    progressQueue = parallel.pool.DataQueue;
+    afterEach(progressQueue,@(~)reportprogress(nOrientations,false));
+  end
+
   parfor iOrientation = 1 : nOrientations
 
     Sys_L = rotatesystem(Sys,Orientations(iOrientation,:)); % mol->lab frame
@@ -2158,6 +2163,8 @@ else  % if fastSimulationMode
     end
 
     [timeAxis{iOrientation}, rawSignals{iOrientation}] = s_thyme(Sigma_, Ham, Det, Events, Relaxation_, Vary);
+
+    if showProgress, send(progressQueue,iOrientation); end
   end
 
   if min(minWeight)<0.9
@@ -2488,6 +2495,24 @@ function U = spinrotation(Spins,angles_M2L)
 U = 1;
 for S = Spins
   U = kron(U,wignerd(S,angles_M2L(1),angles_M2L(2),angles_M2L(3)));
+end
+
+end
+
+%===============================================================================
+% Counts and reports the completed orientations of the parallel loop
+function reportprogress(nOrientations,reset)
+
+persistent nCompleted
+
+if reset
+  nCompleted = 0;
+  return
+end
+
+nCompleted = nCompleted + 1;
+if mod(nCompleted,ceil(nOrientations/10))==0
+  logmsg(1,'  %d/%d orientations completed',nCompleted,nOrientations);
 end
 
 end

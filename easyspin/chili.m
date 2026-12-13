@@ -51,7 +51,7 @@
 %      pImax          maximum nuclear coherence order for basis
 %      GridSize       grid size for powder simulation
 %      PostConvNucs   nuclei to include perturbationally via post-convolution
-%      Verbosity      0: no display, 1: show info
+%      Verbosity      0: no display, 1: show info, 2: show more details
 %      GridSymmetry   grid symmetry to use for powder simulation
 %      separate       subspectra output, '' (default) or 'components'
 %
@@ -73,6 +73,9 @@ error(eschecker('internal'));
 % Check Matlab version
 warning(chkmlver);
 
+% Get time for performance report at the end
+startTime = tic;
+
 if nargin<2 || nargin>3, error('Wrong number of input arguments!'); end
 if nargout<0, error('Not enough output arguments.'); end
 if nargout>3, error('Too many output arguments.'); end
@@ -89,7 +92,7 @@ if ~isfield(Opt,'Verbosity')
 end
 logmsg(Opt.Verbosity);
 
-logmsg(1,'-- slow motion regime simulation ----------------------------------');
+if logmsg>=1, logmsg(1,'=begin=chili======%s=================',char(datetime)); end
 
 % Experimental settings
 %-------------------------------------------------------------------------------
@@ -374,6 +377,9 @@ switch nargout
   case 3
     varargout = {xAxis,spec,info};
 end
+
+% Report performance
+logmsg(1,'=end=chili========%s=================\n',elapsedtime(toc(startTime)));
 
 end
 
@@ -990,12 +996,12 @@ end
 spec = 0;
 for iOri = 1:nOrientations
   
-  logmsg(1,'Orientation %d/%d: phi = %gdeg, theta = %gdeg (weight %g)',...
+  logmsg(2,'Orientation %d/%d: phi = %gdeg, theta = %gdeg (weight %g)',...
     iOri,nOrientations,phi(iOri)*180/pi,theta(iOri)*180/pi,Weights(iOri));
 
   % Liouvillian matrix
   %-----------------------------------------------------------------------------
-  logmsg(1,'Computing Liouvillian matrix...');
+  logmsg(2,'Computing Liouvillian matrix...');
   if generalLiouvillian
     [Q0B,Q1B,Q2B,Q0G,Q1G,Q2G] = rbos(T,F,[phi(iOri),theta(iOri),0],isFieldDep);
     
@@ -1068,7 +1074,12 @@ for iOri = 1:nOrientations
   % Loop over all field values
   %-----------------------------------------------------------------------------
   for iB = 1:numel(B0)
-    logmsg(1,'Field value %d/%d: %g mT',iB,numel(B0),B0(iB));
+    % Report progress, over all orientations and field values
+    iPoint = (iOri-1)*numel(B0) + iB;
+    nPoints = nOrientations*numel(B0);
+    if nPoints>1 && mod(iPoint,ceil(nPoints/10))==0
+      logmsg(1,'  orientation %d/%d, field value %d/%d',iOri,nOrientations,iB,numel(B0));
+    end
     
     if generalLiouvillian
       

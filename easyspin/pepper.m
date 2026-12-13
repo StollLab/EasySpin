@@ -64,7 +64,7 @@ error(eschecker('internal'));
 warning(chkmlver);
 
 % Get time for performance report at the end.
-StartTime = clock;
+startTime = tic;
 
 % Input argument scanning, get display level and prompt
 %=======================================================================
@@ -296,10 +296,7 @@ switch nargout
 end
 
 % Report performance
-hmsString = elapsedtime(StartTime,clock);
-logmsg(1,'pepper took %s',hmsString);
-
-if logmsg>=1, logmsg(1,'=end=pepper=======%s=================\n',char(datetime)); end
+logmsg(1,'=end=pepper=======%s=================\n',elapsedtime(toc(startTime)));
 
 end
 

@@ -44,7 +44,7 @@ error(eschecker('internal'));
 warning(chkmlver);
 
 % Get time for performance prompt at the end.
-StartTime = clock;
+startTime = tic;
 
 % Input argument scanning, get display level and prompt
 %=======================================================================
@@ -304,10 +304,7 @@ switch nargout
 end
 
 % Report performance.
-hmsString = elapsedtime(StartTime,clock);
-logmsg(1,'salt took %s',hmsString);
-
-if logmsg>=1, logmsg(1,'=end=salt=========%s=================\n',char(datetime)); end
+logmsg(1,'=end=salt=========%s=================\n',elapsedtime(toc(startTime)));
 
 end
 

@@ -583,6 +583,7 @@ else
 end
 Opt.x = Opt.x(:);
 
+esfitdata.nEvals = 0;  % number of model function evaluations
 esfitdata.rmsdhistory = [];
 
 esfitdata.besthistory.rmsd = [];
@@ -662,6 +663,10 @@ data_ = esfitdata.data;
 fixedParams = esfitdata.fixedParams;
 activeParams = ~fixedParams;
 Verbosity = esfitdata.Opts.Verbosity;
+
+% Start timer and reset counter of model function evaluations
+startTime = tic;
+esfitdata.nEvals = 0;
 
 % Reset best fit history
 esfitdata.besthistory.rmsd = [];
@@ -938,6 +943,13 @@ else
   corrmatrix = [];
 end
 
+% Report performance (including the uncertainty calculation)
+if Verbosity>=1 && nActiveParams>0
+  msg = sprintf('Fitting took %s, with %d model function evaluations.',...
+    elapsedtime(toc(startTime)),esfitdata.nEvals);
+  infoprint(msg,useGUI);
+end
+
 % Assemble output structure
 %-------------------------------------------------------------------------------
 result.algorithm = esfitdata.AlgorithmAbbrev{esfitdata.Opts.AlgorithmID};
@@ -1111,6 +1123,7 @@ par(active) = x;
 
 % Evaluate model function
 %-------------------------------------------------------------------------------
+esfitdata.nEvals = esfitdata.nEvals + 1;
 out = cell(1,esfitdata.nOutArguments);
 try
   if esfitdata.cellInputs

@@ -59,6 +59,9 @@ error(eschecker('internal'));
 % Check Matlab version
 warning(chkmlver);
 
+% Get time for performance report at the end
+startTime = tic;
+
 if nargin<2, Exp = struct; end
 if nargin<3, Opt = struct; end
 if nargin>3
@@ -654,4 +657,5 @@ for n = numel(keywords):-1:1
   
 end
 
-if logmsg>=1, logmsg(1,'=end=curry========%s=================\n',char(datetime)); end
+% Report performance
+logmsg(1,'=end=curry========%s=================\n',elapsedtime(toc(startTime)));

@@ -451,8 +451,6 @@ end
 %-----------------------------------------------------------------------
 % Pre-allocations are done only when the arrays are needed.
 
-startTime = cputime;
-logstr = '';
 
 % Calculate transition rates over all orientations (fixed field!).
 Pdat = zeros(nTransitions,nOrientations);
@@ -470,23 +468,8 @@ else
 end
 
 for iOri = 1:nOrientations
-  if logmsg>=1
-    if iOri>1
-      remainingTime = (cputime-startTime)/(iOri-1)*(nOrientations-iOri+1);
-      backspace = repmat(sprintf('\b'),1,numel(logstr));
-      hours = fix(remainingTime/3600);
-      minutes = fix(remainingTime/60 - 60*hours);
-      seconds = remainingTime - 3600*hours - 60*minutes;
-      logstr = sprintf('  %d/%d orientations, remaining time %02d:%02d:%0.1f\n', ...
-        iOri, nOrientations, hours, minutes, seconds);
-      if logmsg==1, fprintf(backspace); end
-      fprintf(logstr);
-    else
-      if nOrientations>1
-        logstr = sprintf('  1/%d orientations, remaining time unknown\n',nOrientations);
-        fprintf(logstr);
-      end
-    end
+  if nOrientations>1 && mod(iOri,ceil(nOrientations/10))==0
+    logmsg(1,'  orientation %d/%d',iOri,nOrientations);
   end
   
   % Set up Hamiltonians for 3 lab principal directions

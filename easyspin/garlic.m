@@ -81,6 +81,9 @@ end
 error(eschecker('internal'));
 warning(chkmlver);
 
+% Get time for performance report at the end
+startTime = tic;
+
 if ~isstruct(Exp)
   error('The second input (Exp) must be a structure.');
 end
@@ -260,7 +263,8 @@ switch nargout
     varargout = {xAxis,spec,info};
 end
 
-if logmsg>=1, logmsg(1,'=end=garlic=======%s=================\n',char(datetime)); end
+% Report performance
+logmsg(1,'=end=garlic=======%s=================\n',elapsedtime(toc(startTime)));
 
 end
 

@@ -177,6 +177,9 @@ error(eschecker('internal'));
 % Check Matlab version
 warning(chkmlver);
 
+% Get time for performance report at the end
+startTime = tic;
+
 % Preprocessing
 % -------------------------------------------------------------------------
 if nargin<3
@@ -206,6 +209,8 @@ if ~isfield(Opt,'Verbosity')
   Opt.Verbosity = 0; % Log level
 end
 logmsg(Opt.Verbosity);
+
+if logmsg>=1, logmsg(1,'=begin=cardamom===%s=================',char(datetime)); end
 
 % Check Sys
 % -------------------------------------------------------------------------
@@ -733,7 +738,6 @@ t = linspace(0, nStepsSpin*Par.dtSpin, nStepsSpin).';
 converged = false;
 dspcLast = 0;
 while ~converged
-  tic
   
   % store signals from trajectories in cell array
   TDSignal = {};
@@ -743,8 +747,11 @@ while ~converged
   iTDSignal = cell(1,nOrientations);
   itCell = cell(1,nOrientations);
   
-  updateuser(0);
   for iOri = 1:nOrientations
+    
+    if nOrientations>1 && mod(iOri,ceil(nOrientations/10))==0
+      logmsg(1,'  orientation %d/%d',iOri,nOrientations);
+    end
     
     % Generate trajectory of local dynamics
     switch LocalDynamicsModel
@@ -835,10 +842,6 @@ while ~converged
     % and calculate the time-domain signal, i.e. the expectation value of S_{+}
     iTDSignal{1,iOri} = weight(iOri)*cardamom_propagatedm(Sys,Par,Opt,MD,omega0,CenterField);
     
-    if Opt.Verbosity
-      updateuser(iOri,nOrientations,true);
-    end
-    
     itCell{1,iOri} = t;
     
   end
@@ -910,10 +913,7 @@ while ~converged
   
   if ~converged
     % double the number of orientations in powder averaging
-    msg = sprintf('Convergence not achieved. Propagation is being extended.\n');
-    if Opt.Verbosity
-      fprintf(msg);
-    end
+    logmsg(1,'Convergence not achieved. Propagation is being extended.');
     rmsdLast = rmsdNew;
     dspcLast = dspcNew;  % store for comparison after next iteration completes
     nOrientsTot = nOrientsTot + nOrientations;
@@ -932,11 +932,6 @@ while ~converged
     iter = iter + 1;
   else
     spcAvg = spcNew;
-    minsTot = floor(toc/60);
-    if Opt.Verbosity
-      msg = sprintf('Done!\nTotal simulation time: %0d:%02.0f\n',minsTot,mod(toc,60));
-     fprintf(msg);
-    end
   end
 
 end
@@ -1031,43 +1026,15 @@ case 4
   varargout = {xAxis,outspc,TDSignal,t};
 end
 
+% Report performance
+logmsg(1,'=end=cardamom=====%s=================\n',elapsedtime(toc(startTime)));
+
 end
 %===============================================================================
 
 
 % Helper functions
 % -------------------------------------------------------------------------
-
-function updateuser(iOrient,nOrient,reverse)
-% Update user on progress
-
-persistent reverseStr
-
-if iOrient==0
-  reverseStr = '';
-  return
-end
-
-secsElapsed = toc;
-minsElapsed =  floor(secsElapsed/60);
-avgTime = secsElapsed/iOrient;
-secsLeft = (nOrient - iOrient)*avgTime;
-minsLeft = floor(secsLeft/60);
-
-msg2 = sprintf('  Orientation %d/%d:\n',iOrient,nOrient); 
-msg3 = sprintf('   Time elapsed %02d:%02d:%02.0f (%0.3g s/orientation)\n', floor(minsElapsed/60), mod(minsElapsed,60), mod(secsElapsed,60),avgTime);
-msg4 = sprintf('   remaining %02d:%02d:%02.0f\n', floor(minsLeft/60), mod(minsLeft,60), mod(secsLeft,60));
-msg = [msg2 msg3 msg4];
-
-if reverse
-  fprintf([reverseStr msg]);
-else
-  fprintf(msg);
-end
-
-reverseStr = repmat(sprintf('\b'), 1, length(msg));
-
-end
 
 function x = sobol1d(N,skip)
 % Points skip+1 to skip+N of the one-dimensional Sobol sequence, as a row vector
