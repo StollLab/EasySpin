@@ -82,7 +82,7 @@ If no output argument is given, <code>stochtraj_diffusion</code> plots one of th
 <code>Sys</code> is a structure containing the dynamic properties for generating the stochastic trajectories. Many of its fields overlap with those of <code>chili</code>. This allows the user to easily simulate EPR spectra in both frequency and time domains for comparison.
 </p>
 <p>
-For the timescale(s) of motion, one of the fields <code>tcorr</code>, <code>logtcorr</code>, <code>Diff</code> or <code>logDiff</code> should be given. If more than one of these is given, the first in the list <code>logtcorr</code>, <code>tcorr</code>, <code>logDiff</code>, <code>Diff</code> takes precedence over the other(s).
+For the timescale(s) of motion, one of the fields <code>tcorr</code>, <code>logtcorr</code>, <code>Diff</code> or <code>logDiff</code> should be given. Giving more than one of them is an error.
 </p>
 
 
@@ -103,13 +103,13 @@ Sys.tcorr = [5 4 1]*1e-9; % rhombic anisotropic diffusion
 </pre>
   
 <p>
-Instead of <code>tcorr</code>, <code>Diff</code> can be used, see below. If <code>tcorr</code> is given, <code>Diff</code> is ignored. The correlation time <code>tcorr</code> and the diffusion rate <code>Diff</code> are related by <code>tcorr = 1/(6*Diff)</code>.
+Instead of <code>tcorr</code>, <code>Diff</code> can be used, see below. The correlation time <code>tcorr</code> and the diffusion rate <code>Diff</code> are related by <code>tcorr = 1/(6*Diff)</code>.
 <br>
 </div>
 
 <div class="optionfield"><code>logtcorr</code></div>
 <div class="optiondescr">
-Base-10 logarithm of the correlation time, offering an alternative way to input the correlation time. If given, <code>tcorr</code>, <code>logDiff</code> and <code>Diff</code> are ignored.<br>
+Base-10 logarithm of the correlation time, offering an alternative way to input the correlation time.<br>
 Use this instead of <code>tcorr</code> for least-squares fitting with <a class="esf" href="esfit.html">esfit</a>.
 </div>
 
@@ -121,12 +121,11 @@ Rotational diffusion rates (principal values of the rotational diffusion tensor)
   <li>two numbers: input <code>[Dxy Dzz]</code> gives axial tensor <code>[Dxy Dxy Dzz]</code>
   <li>three numbers: rhombic tensor <code>[Dxx Dyy Dzz]</code>
   </ul>
-  <code>Diff</code> is ignored if <code>logtcorr</code>, <code>tcorr</code> or <code>logDiff</code> is given.
 </div>
   
 <div class="optionfield"><code>logDiff</code></div>
 <div class="optiondescr">
-Base-10 logarithm of <code>Diff</code>. If given, <code>Diff</code> is ignored.
+Base-10 logarithm of <code>Diff</code>.
 </div>
 
 

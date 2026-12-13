@@ -21,7 +21,7 @@
 %                    log10 of diffusion rate (s^-1)
 %
 %         All fields can have 1 (isotropic), 2 (axial) or 3 (rhombic) elements.
-%         Precedence: logtcorr > tcorr > logDiff > Diff.
+%         Give only one of them.
 %
 %     Potential      defines an orienting potential using one of the following:
 %

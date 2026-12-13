@@ -17,7 +17,7 @@
 %     Sys.logDiff     log10 of diffusion rate (s^-1)
 %
 %         All fields can have 1 (isotropic), 2 (axial) or 3 (rhombic) elements.
-%         Precedence: logtcorr > tcorr > logDiff > Diff.
+%         Give only one of them.
 %
 %     Sys.DiffFrame   Euler angles describing the orientation of the
 %                     diffusion tensor in the molecular frame (default [0 0 0])
@@ -433,20 +433,9 @@ if ~isfield(Sys,'Exchange'), Sys.Exchange = 0; end
 Dynamics.Exchange = Sys.Exchange;
 Dynamics.Exchange = Dynamics.Exchange*2*pi*1e6; % microseconds^-1 -> rad s^-1
 
-% Check and parse diffusion rate information
+% Rotational diffusion tensor
 %-------------------------------------------------------------------------------
-DiffFields = {'logtcorr','tcorr','Diff','logDiff'};
-hasDiffFields = isfield(Sys,DiffFields);
-if sum(hasDiffFields)>1
-  error('Only one of Sys.tcorr, Sys.logtcorr, Sys.Diff, and Sys.logDiff is allowed.');
-elseif ~any(hasDiffFields)
-  error('One of Sys.tcorr, Sys.logtcorr, Sys.Diff, and Sys.logDiff is required.');
-end
-for k = 1:numel(DiffFields)
-  if hasDiffFields(k)
-    Dynamics.(DiffFields{k}) = Sys.(DiffFields{k});
-  end
-end
+Dynamics.R = p_rotdiffusion(Sys,true);  % principal values, s^-1
 
 % Orientational potential
 %-------------------------------------------------------------------------------
@@ -701,10 +690,9 @@ if noAnisotropiesPresent
   error('This is an isotropic spin system. chili cannot calculate a slow-motion spectrum.');
 end
 
-% Process diffusion tensor and linewidth
+% Process linewidth
 %-------------------------------------------------------------------------------
-[Dynamics,err] = processdynamics(Dynamics,FieldSweep);
-error(err);
+Dynamics = processlinewidth(Dynamics,FieldSweep);
 
 
 % Basis
@@ -1510,52 +1498,9 @@ end
 
 
 %===============================================================================
-function [Dyn,err] = processdynamics(Dyn,FieldSweep)
+% Lorentzian linewidth: transverse relaxation time T2 from Sys.lw(2)
+function Dyn = processlinewidth(Dyn,FieldSweep)
 
-err = '';
-
-% Diffusion tensor, correlation time
-%-------------------------------------------------------------------------------
-% convert everything (tcorr, logcorr, logDiff, Diff) to R
-if isfield(Dyn,'Diff')
-  % Diff given
-  if any(Dyn.Diff<0)
-    error('Sys.Diff cannot be negative.');
-  end
-  Dyn.R = Dyn.Diff;
-elseif isfield(Dyn,'logDiff')
-  Dyn.R = 10.^Dyn.logDiff;
-elseif isfield(Dyn,'tcorr')
-  Dyn.R = 1/6./Dyn.tcorr;
-elseif isfield(Dyn,'logtcorr')
-  if Dyn.logtcorr>=0, error('Sys.logtcorr must be negative.'); end
-  Dyn.R = 1/6./10.^Dyn.logtcorr;
-else
-  err = sprintf('You must specify a rotational correlation time or a diffusion tensor\n(Sys.tcorr, Sys.logtcorr, Sys.Diff or Sys.logDiff).');
-  return
-end
-
-% check values
-if any(Dyn.R<0)
-  error('Negative diffusion rate or correlation times are not possible.');
-elseif any(Dyn.R>1e12)
-  fprintf('Diffusion rate very fast. Simulation might not converge.\n');
-elseif any(Dyn.R<1e3)
-  fprintf('Diffusion rate very slow. Simulation might not converge.\n');
-end
-
-% expand to rhombic tensor
-switch numel(Dyn.R)
-  case 1, Dyn.R = Dyn.R([1 1 1]);
-  case 2, Dyn.R= Dyn.R([1 1 2]);
-  case 3 % Diff already rhombic
-  otherwise
-    err = 'Sys.Diff must have 1, 2 or 3 elements (isotropic, axial, rhombic).';
-    return
-end
-
-% Linewidth
-%-------------------------------------------------------------------------------
 if isfield(Dyn,'lw')
   if numel(Dyn.lw)>1
     if FieldSweep

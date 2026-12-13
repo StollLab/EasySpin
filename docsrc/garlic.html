@@ -133,31 +133,42 @@ For example, <code>Sys.n = [2,3]</code>, if the spin system contains two <sup>1<
 </div>
 
 <p>
-For simulations in the fast-motional regime, the principal values of the g and all A tensors have to be given. One more parameter in <code>Sys</code> specifies the timescale of the rotational motion:
+For simulations in the fast-motional regime, the principal values of the g and all A tensors have to be given. One more parameter in <code>Sys</code> specifies the timescale of the rotational motion. Give only one of the fields <code>tcorr</code>, <code>logtcorr</code>, <code>Diff</code>, or <code>logDiff</code>. They have the same meaning as in <a class="esf" href="chili.html">chili</a>, but <code>garlic</code> supports only isotropic rotational diffusion.
 </p>
 
-<div class="optionfield"><code>tcorr</code>, scalar</div>
+<div class="optionfield"><code>tcorr</code></div>
 <div class="optiondescr">
 <p>
-Rotational correlation time for isotropic rotational diffusion, in seconds. See also the function <a class="esf" href="fastmotion.html">fastmotion</a>. If <code>tcorr</code> is omitted or set to zero, the isotropic limit spectrum is computed.
+Rotational correlation time for isotropic rotational diffusion, in seconds. See also the function <a class="esf" href="fastmotion.html">fastmotion</a>. If it is set to zero, or if none of the four fields is given, the isotropic limit spectrum is computed.
 </p>
 <p>
-For isotropic rotational motion, the correlation time <code>tcorr</code> and the diffusion rate <code>D</code> are related by <code>tcorr = 1/(6*D)</code>.
-</p>
-<p>
-Anisotropic diffusion is not supported.
+For isotropic rotational motion, the correlation time <code>tcorr</code> and the diffusion rate <code>Diff</code> are related by <code>tcorr = 1/(6*Diff)</code>.
 </p>
 </div>
 
 <div class="optionfield"><code>logtcorr</code></div>
 <div class="optiondescr">
 <p>
-Base-10 logarithm of the correlation time, offering an alternative way to input the correlation time. If given, <code>tcorr</code> is ignored.
+Base-10 logarithm of the correlation time, offering an alternative way to input the correlation time. Use this instead of <code>tcorr</code> for least-squares fitting with <a class="esf" href="esfit.html">esfit</a>.
+</p>
+</div>
+
+<div class="optionfield"><code>Diff</code></div>
+<div class="optiondescr">
+<p>
+Rotational diffusion rate, in s<sup>-1</sup> (equivalently, rad<sup>2</sup> s<sup>-1</sup>).
+</p>
+</div>
+
+<div class="optionfield"><code>logDiff</code></div>
+<div class="optiondescr">
+<p>
+Base-10 logarithm of <code>Diff</code>. Use this instead of <code>Diff</code> for least-squares fitting with <a class="esf" href="esfit.html">esfit</a>.
 </p>
 </div>
 
 <p>
-If <code>tcorr</code> or <code>logtcorr</code> is given, the fast-motional spectrum is computed. The necessary line widths are computed via the function <a href="fastmotion.html" class="esf">fastmotion</a> (for details see
+If one of these fields is given, the fast-motional spectrum is computed. The necessary line widths are computed via the function <a href="fastmotion.html" class="esf">fastmotion</a> (for details see
 there). The resulting spectrum is additionally broadened by Lorentzian and Gaussian broadenings specified in <code>Sys.lw</code> using convolution, just as in the isotropic case.
 </p>
 

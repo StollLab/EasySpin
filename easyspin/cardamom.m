@@ -21,7 +21,7 @@
 %                    log10 of diffusion rate (rad^2 s^-1)
 %
 %         All fields can have 1 (isotropic), 2 (axial) or 3 (rhombic) elements.
-%         Precedence: logtcorr > tcorr > logDiff > Diff.
+%         Give only one of them.
 %
 %     DiffGlobal     double or numeric vector, size = (1,3)
 %                    global diffusion rate (s^-1)
@@ -463,9 +463,7 @@ end
 isDiffSim = (useMD && strcmp(LocalDynamicsModel,'MD-HBD')) || ...
    strcmp(LocalDynamicsModel,'diffusion');
 
-dynamInfoGiven = ( isfield(Sys,'tcorr') || isfield(Sys,'Diff') ...
-                   || isfield(Sys,'logtcorr') || isfield(Sys,'logDiff') );
-if useMD && strcmp(LocalDynamicsModel,'MD-HBD') && ~dynamInfoGiven
+if useMD && strcmp(LocalDynamicsModel,'MD-HBD') && isempty(p_rotdiffusion(Sys,false))
   % estimate rotational diffusion tensor
   % currently only supports a single MD trajectory
   % TODO: make this work for multiple MD trajectories
@@ -480,6 +478,8 @@ Dynamics = validate_dynord('cardamom',Sys,FieldSweep,isDiffSim);
 
 if isDiffSim
   DiffLocal = Dynamics.Diff;
+  % Keep only Sys.Diff, since stochtraj_diffusion accepts only one of the fields
+  Sys = rmfield(Sys,intersect({'tcorr','logtcorr','logDiff'},fieldnames(Sys)));
   Sys.Diff = DiffLocal;
 end
 

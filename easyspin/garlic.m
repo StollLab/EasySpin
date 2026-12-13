@@ -19,10 +19,12 @@
 %                   2 elements: [GaussianFWHM LorentzianFWHM]
 %     lwpp         peak-to-peak line widths (mT), same format as Sys.lw
 %
-%     tcorr        correlation time for fast-motion linewidths (s)
-%                  If omitted or zero, the isotropic spectrum is computed.
-%     logtcorr     log10 of the correlation time for fast-motion linewidths (s)
-%                  If logtcorr is given, tcorr is ignored.
+%     tcorr        rotational correlation time for fast-motion linewidths (s)
+%     logtcorr     log10 of the rotational correlation time (s)
+%     Diff         rotational diffusion rate (s^-1), Diff = 1/(6*tcorr)
+%     logDiff      log10 of the rotational diffusion rate (s^-1)
+%                  Give only one of these four. If none is given or tcorr is
+%                  zero, the isotropic spectrum is computed.
 %
 %   Exp:  experimental parameter settings
 %      mwFreq              microwave frequency, in GHz
@@ -309,22 +311,20 @@ if isfield(Sys,'nn') && any(Sys.nn(:)~=0)
   error('garlic does not support nuclear-nuclear couplings (Sys.nn).');
 end
 
-if isfield(Sys,'logtcorr'), Sys.tcorr = 10.^Sys.logtcorr; end
-if ~isfield(Sys,'tcorr'), Sys.tcorr = 0; end
-
-FastMotionRegime = ~isempty(Sys.tcorr) && (Sys.tcorr~=0);
+% Rotational dynamics: fast-motion regime if a finite diffusion rate is given,
+% isotropic limit otherwise
+Diff = p_rotdiffusion(Sys,false);
+FastMotionRegime = ~isempty(Diff) && ~all(isinf(Diff));
 if FastMotionRegime
-  if ~isreal(Sys.tcorr)
-    error('Problem with System.tcorr: must be a number!');
+  if any(Diff~=Diff(1))
+    error('garlic supports only isotropic rotational diffusion. Give a single value in Sys.tcorr, Sys.logtcorr, Sys.Diff or Sys.logDiff.');
   end
-  if ~isscalar(Sys.tcorr)
-    error('Problem with System.tcorr: must be a single number!');
+  if Diff(1)==0
+    error('The rotational diffusion rate is zero. garlic needs a non-zero rate for fast-motion spectra.');
   end
-  if Sys.tcorr<=0
-    error('Problem with System.tcorr: must be positive!');
-  end
-  if Sys.tcorr<1e-13
-    error('Correlation time too small (%f seconds).',Sys.tcorr);
+  tcorr = 1/(6*Diff(1));  % s
+  if tcorr<1e-13
+    error('Correlation time too small (%g seconds).',tcorr);
   end
   if isfield(Sys,'n')
     if any(Sys.n>1)
@@ -371,9 +371,9 @@ end
 
 if FastMotionRegime
   if FieldSweep
-    FastMotionLw = fastmotion(Sys,CentralResonance,Sys.tcorr,'field'); % mT
+    FastMotionLw = fastmotion(Sys,CentralResonance,tcorr,'field'); % mT
   else
-    FastMotionLw = fastmotion(Sys,Exp.Field,Sys.tcorr,'freq'); % MHz
+    FastMotionLw = fastmotion(Sys,Exp.Field,tcorr,'freq'); % MHz
   end
   if all(FastMotionLw==0)
     error('All calculated fast-motion linewidths for rotational diffusion are zero. Please provide full tensors, and not just isotropic averages.');
