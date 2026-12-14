@@ -318,7 +318,8 @@ if nOctants > 0 % if not Dinfh or O3 symmetry
   
   % For C1, add lower hemisphere
   if nOctants==8
-    idx = length(theta)-nPhi+1:-1:1;
+    nEquator = nPhi - ~closedPhi;  % open-phi grids have no point at maxPhi
+    idx = length(theta)-nEquator:-1:1;
     phi = [phi phi(idx)];
     theta = [theta pi-theta(idx)];
     Weights(idx) = Weights(idx)/2; % half of real value
