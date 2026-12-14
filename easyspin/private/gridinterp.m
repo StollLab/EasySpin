@@ -128,7 +128,12 @@ otherwise
   if ~cubicInterpolation
     yi = interp2(z,iphi,ithe,'linear');
   elseif globalInterpolation
-    yi = esspline2d(z,ithe,iphi);
+    if periodic
+      EndCon = [0 2];  % not-a-knot along theta, periodic along phi
+    else
+      EndCon = [0 0];  % not-a-knot along theta and phi
+    end
+    yi = esspline2d(z,ithe,iphi,EndCon);
   else
     error('Local cubic interpolator for %d (oct) not available!',nOctants);
   end
