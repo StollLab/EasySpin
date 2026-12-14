@@ -747,7 +747,7 @@ We then determine the grid with the EasySpin functions <a class="esf" href="hams
 
 <pre class="matlab">
 Symmetry = hamsymm(Sys);
-[phi,theta,Weights] = sphgrid(Symmetry,20);
+grid = sphgrid(Symmetry,20);
 </pre>
 
 <p>
@@ -795,18 +795,18 @@ With this we can loop over the orientations and accumulate the signal:
 
 <pre class="matlab">
 Signal = 0; % initialize Signal
-for iOrientation = 1 : numel(Weights)
+for iOrientation = 1 : numel(grid.weights)
   
   Sys_ = Sys; % create temporary copy of Sys
   
-  R = erot(phi(iOrientation),theta(iOrientation),0); % rotation matrix
+  R = erot(grid.phi(iOrientation),grid.theta(iOrientation),0); % rotation matrix
   
-  Sys_.g = R'*Sys_.g*R; % rotate Sys.g
-  Sys_.A = R'*Sys_.A*R; % rotate Sys.A
+  Sys_.g = R*Sys_.g*R'; % rotate Sys.g
+  Sys_.A = R*Sys_.A*R'; % rotate Sys.A
   
   [t, signal_] = spidyan(Sys_,Exp);
   
-  Signal = Signal + signal_*Weights(iOrientation); % sum up signals
+  Signal = Signal + signal_*grid.weights(iOrientation); % sum up signals
 end
 </pre>
 

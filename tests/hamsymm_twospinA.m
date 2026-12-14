@@ -1,4 +1,4 @@
-function ok = test()
+function ok = test() %#ok<FNDEF>
 
 % Test Two Spin: Hyperfine Anisotropy
 
@@ -10,7 +10,6 @@ Sys.AFrame = [0 0 0 0 0 0];
 G = hamsymm(Sys);
 ok(2) = strcmp(G,'Dinfh');
 
-Sys.ZB11.l = 0;
-Sys.ZB11.vals = 1;
+Sys.B1 = zeros(2,3);  % zero term, forces eigenvalue analysis
 G = hamsymm(Sys);
 ok(3) = strcmp(G,'Dinfh');

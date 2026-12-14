@@ -1,10 +1,10 @@
-function ok = test()
+function ok = test() %#ok<FNDEF>
 
 % Test whether correct symmetry is detected for decreasing magnitude of
 % hyperfine tensor.
 
 % If sufficiently small, this test will fail. Failure point depends on
-% threshold setting in hamsymm>eqeig. If tensor magnitude is too small,
+% threshold setting in hamsymm>hasSymmetry. If tensor magnitude is too small,
 % the numerically determined symmetry is higher than is actually is.
 
 Sys.Nucs = '1H';

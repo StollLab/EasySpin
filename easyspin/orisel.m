@@ -88,7 +88,7 @@ else
   end
   [grid,tri] = sphgrid(SymmGroup,Options.GridSize,gridopt);
   Vectors = grid.vecs;
-  [phi,theta] = vec2ang(GridFrame*Vectors);
+  [phi,theta] = vec2ang(GridFrame.'*Vectors);  % transform to molecular frame
   Orientations = [phi; theta];
 end
 
