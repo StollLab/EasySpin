@@ -63,9 +63,9 @@ AlphaMask = logical(blkdiag(zeros(nn),triup));
 nfreq = nnz(BetaMask);
 
 % Set up orientational grid and triangulation.
-thisSymm = hamsymm(sys);
+[thisSymm,R_M2S] = hamsymm(sys);
 [grid,tri] = sphgrid(thisSymm,Options.GridSize);
-x = grid.vecs;
+x = R_M2S.'*grid.vecs;  % transform to molecular frame
 nOct = grid.nOctants;
 nOri = size(x,2);
 
