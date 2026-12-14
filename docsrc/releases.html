@@ -84,6 +84,7 @@ $ReleaseID$
 <li><a class="esf" href="nucspinadd.html">nucspinadd</a>: Fixed wrong orientation of existing tilted A and Q tensors when adding a nucleus with full matrices.</li>
 <li><a class="esf" href="chili.html">chili</a>: Fixed the electron-electron coupling with <code>Sys.eeFrame</code> when <code>Sys.dvec</code> is given.</li>
 <li><a class="esf" href="chili.html">chili</a>: Fixed flat spectra returned for some spin systems when the Lanczos solver failed. chili now switches automatically to the new Arnoldi solver (<code>Opt.Solver='A'</code>) in such cases.</li>
+<li><a class="esf" href="pepper.html">pepper</a> and <a class="esf" href="salt.html">salt</a>: Fixed the interpolation between orientations for powder spectra of low-symmetry spin systems. Line intensities, and in pepper also line widths, were slightly inaccurate. With a full-sphere grid (<code>Opt.GridSymmetry='C1'</code>, used by default for photoselection in pepper), line positions were affected as well.</li>
 </ul>
 
 <p>Incompatible changes</p>
