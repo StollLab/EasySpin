@@ -322,11 +322,6 @@ crystalSample = Opt.crystalSample;
 suppliedOriWeights = ~isempty(Opt.OriWeights);
 Method = Opt.methodID;
 
-separateOutput = parseoption(Opt,'separate',{'','components','transitions','orientations','sites'});
-separateTransitionSpectra = separateOutput==3;
-separateOrientationSpectra = separateOutput==4;
-separateSiteSpectra = separateOutput==5;
-
 % Processing spin system structure
 %==========================================================================
 
@@ -366,7 +361,6 @@ if logmsg>=1
   logmsg(1,'  %s',msg);
 end
 
-nonEquiPops = false;
 if ~isnan(Exp.Temperature)
   msg = sprintf('  temperature %g K',Exp.Temperature);
 else
@@ -440,7 +434,6 @@ switch Method
 end
 logmsg(2,'  -endorfrq end-------------------------------------');
 nTransitions = size(Pdat,1);
-anisotropicWidths = false;
 
 if nTransitions==0
   if SweepAutoRange
@@ -453,10 +446,9 @@ if nTransitions==0
   end
 end
 logmsg(1,'  %d transitions with resonances in range',nTransitions);
-anisotropicIntensities = numel(Idat)>1;
 if logmsg>=2
   logmsg(2,'  positions min %g MHz, max %g MHz',min(Pdat(:)),max(Pdat(:)));
-  if anisotropicIntensities
+  if ~isempty(Idat)
     logmsg(2,'  amplitudes min %g, max %g',min(Idat(:)),max(Idat(:)));
   end
 end
@@ -468,12 +460,6 @@ if suppliedOriWeights
       Idat(iT,:) = Idat(iT,:).*Opt.OriWeights;
     end
   end
-end
-
-if crystalSample && ~isempty(Exp.CrystalSymmetry)
-  nSites = numel(Pdat)/nTransitions/nOrientations;
-else
-  nSites = 1;
 end
 
 if SweepAutoRange
@@ -513,313 +499,20 @@ end
 
 %=======================================================================
 %=======================================================================
-%    SPECTRUM CONSTRUCTION (incl. INTERPOLATION and PROJECTION)
+%    SPECTRUM CONSTRUCTION
 %=======================================================================
 %=======================================================================
-% The position/amplitude/width data from above are
-%     (1) interpolated to get more of them, and then
-%     (2) projected to obtain the spectrum
-% The interpolation and projection algorithms depend
-% on the symmetry of the data.
 
 logmsg(1,'-absorption spectrum construction----------------------');
 
-NaN_in_Pdat = any(isnan(Pdat),2);
-if any(NaN_in_Pdat)
+if any(isnan(Pdat(:)))
+  % No interpolation if resonances are missing, since it loses intensity next
+  % to missing resonances
   Opt.GridSize(2) = 1;
 end
+Opt.allowNegIntensities = false;
 
-BruteForceSum = false;
-axialGrid = Opt.nOctants==0;
-usingGrid = Opt.nOctants>=0;
-
-if ~BruteForceSum
-
-  % Preparations for summation/projection
-  %-----------------------------------------------------------------------
-  doProjection = usingGrid && ~anisotropicWidths;
-  if doProjection
-    msg = 'triangle/segment projection';
-  else
-    msg = 'summation';
-    Template.x = 5e4;
-    Template.lw = Template.x/2.5; %<1e-8 at borders for the integral
-    Template.y = gaussian(0:2*Template.x-1,Template.x,Template.lw,-1);
-  end
-  logmsg(1,'  %s',msg);
-
-  % Preparations for interpolation
-  %-----------------------------------------------------------------------
-  doInterpolation = usingGrid && Opt.GridSize(2)>1;
-  if doInterpolation
-    % Set an option for the sparse tridiagonal matrix \ solver in global cubic
-    % spline interpolation. This function needs some time, so it was taken
-    % out of Matlab's original spline() function, which is called many times.
-    spparms('autommd',0);
-    % Interpolation parameters. 1st char: g global, l linear. 2nd char: order.
-    if axialGrid  % axial symmetry: 1D interpolation
-      if any(NaN_in_Pdat)
-        InterpMode = {'L3','L3','L3'};
-      else
-        InterpMode = {'G3','L3','L3'};
-      end
-    else % 2D interpolation (no L3 method available)
-      if any(NaN_in_Pdat)
-        InterpMode = {'L1','L1','L1'};
-      else
-        InterpMode = {'G3','L1','L1'};
-      end
-    end
-    msg = sprintf('  interpolation (factor %d, method %s/%s/%s)',Opt.GridSize(2),InterpMode{1},InterpMode{2},InterpMode{3});
-  else
-    Opt.GridSize(2) = 1;
-    msg = '  interpolation off';
-  end
-  nfKnots = (Opt.GridSize(1)-1)*Opt.GridSize(2) + 1;
-  logmsg(1,msg);
-
-  % Pre-allocation of spectral array
-  %-----------------------------------------------------------------------
-  if separateOrientationSpectra
-    nSpectra = nOrientations;
-    msg = '(separate orientations)';
-  elseif separateSiteSpectra
-    nSpectra = nSites;
-    msg = '(separate sites)';
-  elseif separateTransitionSpectra
-    nSpectra = nTransitions;
-    msg = '(separate transitions)';
-  else
-    nSpectra = 1;
-  end
-  spec = zeros(nSpectra,Exp.nPoints);
-  logmsg(1,'  spectrum array size: %dx%d %s',size(spec,1),size(spec,2),msg);  
-
-
-  % Spectrum construction
-  %-----------------------------------------------------------------------
-  if crystalSample
-    %=======================================================================
-    % Single-crystal spectra
-    %=======================================================================
-
-    if ~anisotropicIntensities, thisInt = ones(nTransitions,1); end
-    if ~anisotropicWidths, thisWid = zeros(nTransitions,1); end
-
-    iOriSite = 1;  % index into Pdat/Idat/Wdat
-    spcidx = 0;  % index into spectral output array
-    for iOri = 1:nOrientations
-      if separateSiteSpectra, spcidx = 0;
-      elseif separateOrientationSpectra, spcidx = spcidx+1;
-      else, spcidx = 1;
-      end
-      for iSite = 1:nSites
-        if separateSiteSpectra, spcidx = spcidx + 1; end
-        %logmsg(3,'  orientation %d of %d',iOri,nOrientations);
-
-        thisPos = Pdat(:,iOriSite);
-        if anisotropicIntensities, thisInt = Idat(:,iOriSite); end
-        %if anisotropicWidths, thisWid = Wdat(:,iOriSite); end
-
-        thisspec = lisum1i(Template.y,Template.x,Template.lw,thisPos,thisInt,thisWid,xAxis);
-        thisspec = thisspec/nSites/nOrientations;
-        thisspec = (2*pi)*thisspec; % for consistency with powder spectra (integral of chi)
-        thisspec = Exp.OriWeights(iOri)*thisspec; % for consistency with powder spectra (integral over phi,theta)
-
-        if ~separateSiteSpectra && ~separateOrientationSpectra
-          spec = spec + thisspec;
-        else
-          spec(spcidx,:) = spec(spcidx,:) + thisspec;
-        end
-
-        iOriSite = iOriSite + 1;
-      end
-    end
-
-  elseif ~usingGrid
-
-    %=======================================================================
-    % Isotropic disordered spectra
-    %=======================================================================
-
-    if ~anisotropicIntensities, thisInt = Idat; end
-    if ~anisotropicWidths, thisWid = 0; end
-
-    spcidx = 0;
-    for iTrans = 1:nTransitions
-      %logmsg(3,'  transition %d of %d',iTrans,nTransitions);
-
-      thisPos = Pdat(iTrans,:);
-      if anisotropicIntensities, thisInt = Idat(iTrans,:); end
-      %if AnisotropicWidths, thisWid = Wdat(iTrans,:); end
-
-      thisspec = lisum1i(Template.y,Template.x,Template.lw,thisPos,thisInt,thisWid,xAxis);
-      thisspec = thisspec*(2*pi); % orientation integral (chi)
-      thisspec = Exp.OriWeights*thisspec; % orientation integral (phi,theta)
-
-      if ~separateTransitionSpectra
-        spec = spec + thisspec;
-      else
-        spcidx = spcidx + 1;
-        spec(spcidx,:) = thisspec;
-      end
-
-    end
-
-  else
-
-    %=======================================================================
-    % Disordered spectra: interpolation and accumulation/projection
-    %=======================================================================
-    if axialGrid
-      if doInterpolation
-        grid = sphgrid(Opt.GridSymmetry,nfKnots);
-        fthe = grid.theta;
-        fphi = grid.phi;
-      else
-        fthe = Exp.theta;
-      end
-      fSegWeights = -diff(cos(fthe))*4*pi; % sum is 4*pi
-
-      logmsg(1,'  total %d segments, %d transitions',numel(fthe)-1,nTransitions);
-
-    else % nonaxial symmetry
-      if doInterpolation
-        [grid,tri] = sphgrid(Opt.GridSymmetry,nfKnots);
-        fphi = grid.phi;
-        fthe = grid.theta;
-      else
-        tri = Exp.tri;
-        fthe = Exp.theta;
-        fphi = Exp.phi;
-      end
-      idxTri = tri.idx.';
-      Areas = tri.areas;
-
-      logmsg(1,'  total %d triangles (%d orientations), %d transitions',size(idxTri,2),numel(fthe),nTransitions);
-    end
-
-    if ~anisotropicIntensities, fInt = ones(size(fthe)); end
-    if ~anisotropicWidths, fWid = zeros(size(fthe)); end
-
-    minBroadening = Inf;
-    nBroadenings = 0;
-    sumBroadenings = 0;
-    spcidx = 0;
-
-    for iTrans = 1:nTransitions
-
-      % Interpolation
-      %------------------------------------------------------
-      if doInterpolation
-        fPos = gridinterp(Pdat(iTrans,:),Opt.GridParams,fphi,fthe,InterpMode{1});
-        if anisotropicIntensities
-          fInt = gridinterp(Idat(iTrans,:),Opt.GridParams,fphi,fthe,InterpMode{2});
-        end
-        if anisotropicWidths
-          fWid = gridinterp(Wdat(iTrans,:),Opt.GridParams,fphi,fthe,InterpMode{3});
-        end
-      else
-        fPos = Pdat(iTrans,:);
-        if anisotropicIntensities, fInt = Idat(iTrans,:); end
-        if anisotropicWidths, fWid = Wdat(iTrans,:); end
-      end
-
-      msg1 = '';
-      if ~nonEquiPops && any(fInt(:)<0)
-        % Try to correct underswings due to (very) small numerical errors
-        maxInt = max(fInt);
-        fInt((fInt<0)&(fInt/maxInt>-1e-6)) = 0;
-        if any(fInt(:)<0)
-          msg1 = 'intensities';
-        end
-      end
-      if any(fWid(:)<0), msg1 = 'widths'; end
-      if ~isempty(msg1)
-        error('Negative %s encountered! Please report!',msg1);
-      end
-
-      % Summation or projection
-      %------------------------------------------------------
-      if doProjection
-        if axialGrid
-          thisspec = projectzones(fPos,fInt,fSegWeights,xAxis);
-        else
-          thisspec = projecttriangles(idxTri,Areas,fPos,fInt,xAxis);
-        end
-        % minBroadening = ?
-      else
-        if axialGrid
-          fPosC = (fPos(1:end-1) + fPos(2:end))/2;
-          fIntC = fSegWeights.*(fInt(1:end-1) + fInt(2:end))/2;
-          fSpread = abs(fPos(1:end-1) - fPos(2:end));
-          fWidM  = (fWid(1:end-1) + fWid(2:end))/2;
-          c1 = 1.57246; c2 = 18.6348;
-        else
-          fPosSorted = sort(fPos(idxTri),1);
-          fPosC = mean(fPosSorted,1);
-          fIntC = Areas.*mean(fInt(idxTri),1);
-          fSpread = fPosSorted(3,:) - fPosSorted(1,:);
-          fWidM = mean(fWid(idxTri),1);
-          c1 = 2.8269; c2 = 42.6843;
-        end
-        Lambda = fWidM./fSpread;
-        gam = 1./sqrt(c1*Lambda.^2 + c2*Lambda.^4);
-        fWidC = fWidM.*(1 + Opt.Smoothing*gam);
-
-        thisspec = lisum1i(Template.y,Template.x,Template.lw,fPosC,fIntC,fWidC,xAxis);
-
-        minBroadening = min(minBroadening,min(Lambda));
-        sumBroadenings = sumBroadenings + sum(Lambda);
-        nBroadenings = nBroadenings + numel(Lambda);
-      end
-
-      thisspec = thisspec*(2*pi); % orientation integal over chi (0..2*pi)
-
-      % Accumulate subspectra
-      %----------------------------------------------------------
-      if ~separateTransitionSpectra
-        spec = spec + thisspec;
-      else
-        spcidx = spcidx + 1;
-        spec(spcidx,:) = thisspec;
-      end
-      
-    end % for iTrans
-
-    if ~doProjection
-      logmsg(1,'  Smoothness: overall %0.4g, worst %0.4g\n   (<0.5: probably bad, 0.5-3: ok, >3: overdone)',sumBroadenings/nBroadenings,minBroadening);
-    end
-
-  end
-  %=======================================================================
-
-else % if ~BruteForceSum else ...
-
-  logmsg(1,'  no interpolation',nOrientations);
-  logmsg(1,'  constructing stick spectrum');
-  logmsg(1,'  summation over %d orientations',nOrientations);
-  spec = zeros(1,Exp.nPoints);
-  prefactor = (Exp.nPoints-1)/(Exp.rfFreq(2)-Exp.rfFreq(1));
-  for k = 1:nOrientations
-    p = round(1+prefactor*(Pdat{k}-Exp.rfFreq(1)));
-    OutOfRange = (p<1) | (p>Exp.nPoints);
-    p(OutOfRange) = [];
-    Idat{k}(OutOfRange) = [];
-    if anisotropicIntensities
-      spec = spec + full(sparse(1,p,Exp.OriWeights(k)*Idat{k},1,Exp.nPoints));
-    else
-      spec = spec + full(sparse(1,p,Exp.OriWeights(k),1,Exp.nPoints));
-    end
-  end
-
-  spec = spec * (2*pi); % integral over chi (0..2*pi)
-  
-  spec = spec/Exp.deltaX;
-
-end
-%=======================================================================
-
+spec = p_buildspectrum(Pdat,Idat,[],[],xAxis,Exp,Opt);
 
 
 
