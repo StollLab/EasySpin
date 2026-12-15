@@ -70,10 +70,13 @@ if ~userGridSymmetry
     % Determine grid symmetry from Hamiltonian symmetry
     [Opt.GridSymmetry,Opt.GridFrame] = hamsymm(Sys);
     nonEquiPops = isfield(Sys,'initState') && ~isempty(Sys.initState);
-    if nonEquiPops && strcmp(Opt.GridSymmetry,'Dinfh')
-      logmsg(1,'  Hamiltonian symmetry is axial (Dinfh), non-equilibrium state given in Sys.initState\n   -> reducing symmetry to rhombic (D2h).');
-      Opt.GridSymmetry = 'D2h';
-      Opt.GridFrame = [0 0 0];
+    if nonEquiPops && ~strcmp(Opt.GridSymmetry,'C1')
+      % The non-equilibrium state can have lower symmetry than the Hamiltonian
+      HamSymmetry = Opt.GridSymmetry;
+      Opt.GridSymmetry = reducesymmetry(HamSymmetry,Opt.GridFrame,Sys);
+      if ~strcmp(Opt.GridSymmetry,HamSymmetry)
+        logmsg(1,'  Hamiltonian symmetry is %s, non-equilibrium state given in Sys.initState\n   -> reducing symmetry to %s.',HamSymmetry,Opt.GridSymmetry);
+      end
     end
   else
     % Use Ci grid symmetry for partially ordered samples (since symmetry
@@ -138,5 +141,112 @@ logmsg(1,'  integration region: %s',str);
 
 if nOrientations==1, plural = ''; else, plural = 's'; end
 logmsg(1,'  %d %s (GridSize = %d)',nOrientations,plural,Opt.GridSize(1));
+
+end
+
+
+%===============================================================================
+% reducesymmetry   Reduce symmetry to account for non-equilibrium state
+%
+%   symmetry = reducesymmetry(HamSymmetry,R_M2S,Sys)
+%
+% Returns the point group of the Hamiltonian, HamSymmetry, if the state in
+% Sys.initState has this symmetry as well. Otherwise, returns a subgroup that applies
+% to both. The rows of R_M2S are the axes of the symmetry frame of the Hamiltonian.
+
+function symmetry = reducesymmetry(HamSymmetry,R_M2S,Sys)
+
+[Sys,err] = validatespinsys(Sys);
+error(err);
+
+% Candidate point groups in the same symmetry frame, from high to low symmetry
+switch HamSymmetry
+  case {'Dinfh','D2h'}  % D2h is always used for axial Hamiltonians
+    candidates = {'D2h','C2h','Ci'};
+  case {'D4h','D6h','Th','Oh','O3'}
+    candidates = {HamSymmetry,'D2h','C2h','Ci'};
+  case {'C4h','C6h'}
+    candidates = {HamSymmetry,'C2h','Ci'};
+  otherwise
+    candidates = {HamSymmetry,'Ci'};
+end
+
+% States defined via the eigenstates of the Hamiltonian have its full symmetry
+if ~strcmp(Sys.initState{2},'uncoupled')
+  symmetry = candidates{1};
+  return
+end
+
+% Density matrix (nuclei are left out if the state is given for the electrons only)
+rho = Sys.initState{1};
+Spins = Sys.S;
+if length(rho)~=prod(2*Spins+1)
+  rho = initstate(Sys);
+  Spins = Sys.Spins;
+elseif isvector(rho)
+  rho = diag(rho);
+end
+isInvariant = @(rho1) norm(rho1-rho,'fro') <= 1e-8*norm(rho,'fro');
+
+% Total angular momentum operators, in molecular frame
+[Jx,Jy,Jz] = deal(0);
+for iSpin = 1:numel(Spins)
+  Jx = Jx + full(sop(Spins,[iSpin,1]));
+  Jy = Jy + full(sop(Spins,[iSpin,2]));
+  Jz = Jz + full(sop(Spins,[iSpin,3]));
+end
+
+% All point groups except C1 include inversion of the magnetic field, which
+% corresponds to time reversal of the state. The time reversal operator is Y*K, with
+% complex conjugation K.
+Y = expm(-1i*pi*Jy);
+if ~isInvariant(Y*conj(rho)*Y')
+  symmetry = 'C1';
+  return
+end
+
+% Find first point group for which the state is invariant under all rotations
+for c = 1:numel(candidates)
+  symmetry = candidates{c};
+  rotations = generators(symmetry);
+  hasSymmetry = true;
+  for r = 1:size(rotations,1)
+    n = rotations(r,1:3)*R_M2S;  % rotation axis, in molecular frame
+    n = n/norm(n);
+    angle = rotations(r,4)*pi/180;  % rad
+    U = expm(-1i*angle*(n(1)*Jx+n(2)*Jy+n(3)*Jz));
+    hasSymmetry = hasSymmetry && isInvariant(U*rho*U');
+  end
+  if hasSymmetry, return; end
+end
+
+end
+
+
+%===============================================================================
+% Rotations that, together with inversion, generate a point group. Each row contains
+% the rotation axis (in the symmetry frame) and the rotation angle (in degrees).
+
+function rotations = generators(pointGroup)
+
+Cn = @(n) [0 0 1 360/n];  % n-fold axis along z
+C2x = [1 0 0 180];
+C2y = [0 1 0 180];
+C3d = [1 1 1 120];
+
+switch pointGroup
+  case 'Ci',  rotations = zeros(0,4);
+  case 'C2h', rotations = Cn(2);
+  case 'D2h', rotations = [Cn(2); C2x];
+  case 'C4h', rotations = Cn(4);
+  case 'D4h', rotations = [Cn(4); C2x];
+  case 'S6',  rotations = Cn(3);
+  case 'D3d', rotations = [Cn(3); C2y];
+  case 'C6h', rotations = Cn(6);
+  case 'D6h', rotations = [Cn(6); C2x];
+  case 'Th',  rotations = [Cn(2); C2x; C3d];
+  case 'Oh',  rotations = [Cn(4); C2x; C3d];
+  case 'O3',  rotations = [0 0 1 50.7; C3d];  % not a multiple of 360/n for small n
+end
 
 end
