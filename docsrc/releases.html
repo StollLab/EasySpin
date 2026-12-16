@@ -86,6 +86,7 @@ $ReleaseID$
 <li><a class="esf" href="nucspinadd.html">nucspinadd</a>: Fixed wrong orientation of existing tilted A and Q tensors when adding a nucleus with full matrices.</li>
 <li><a class="esf" href="chili.html">chili</a>: Fixed the electron-electron coupling with <code>Sys.eeFrame</code> when <code>Sys.dvec</code> is given.</li>
 <li><a class="esf" href="chili.html">chili</a>: Fixed flat spectra returned for some spin systems when the Lanczos solver failed. chili now switches automatically to the new Arnoldi solver (<code>Opt.Solver='A'</code>) in such cases.</li>
+<li><code>easyspinupdate</code>: New versions are now installed next to the current EasySpin folder. Previously, they were installed one folder level too high, and the final message suggested deleting the folder that contains the EasySpin folder. If you use <code>easyspinupdate</code> from an earlier 6.0 release, do not follow that suggestion; delete only the old EasySpin folder itself.</li>
 </ul>
 
 <p>Incompatible changes</p>
