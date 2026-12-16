@@ -12,7 +12,7 @@
 %       OriWeights      weights of the orientations
 %       mwFreq, DetFreq, DetPhase, DetOperator  microwave and detection
 %                       frame frequency (GHz), detection phases and operators
-%       nPoints, DetWindow, DetIntegrate, Sequence, rfPhaseLocked
+%       DetWindow, DetIntegrate, rfPhaseLocked
 %     Opt             options, parsed by saffron; uses
 %       Relaxation      relaxation on/off, one value or one per element of
 %                       Exp.Sequence
@@ -20,6 +20,7 @@
 %                       pulses
 %       crystalSample, nOctants   sample type and grid octants
 %     Sim             data computed by saffron (see saffron_single); uses
+%       Program         pulse program, from sf_pulseprogram
 %       Events          events, with the wave forms of all settings of the
 %                       pulses in the phase cycle, from sf_buildevents
 %       Vary            indirect dimensions, from sf_buildevents
@@ -443,11 +444,7 @@ for iOrientation = 1 : nOrientations
 end
 
 % Arrange as [indirect dimensions..., time, detection operator]
-if isfield(Exp,'nPoints') && ~isempty(Exp.nPoints)
-  nPts = Exp.nPoints(:).';
-else
-  nPts = 1;
-end
+nPts = [Sim.Program.Dims.nPoints 1];
 nDet = numel(Det.Ops);
 nTime = numel(Signal)/prod(nPts)/nDet;
 Signal = reshape(Signal,[prod(nPts) nDet nTime]);
@@ -486,12 +483,13 @@ end
 % transient: from the start of the sequence for DetWindow = 'sequence',
 % from the end of the sequence otherwise. Events appended for the
 % detection window are left out; the last of them starts at DetWindow(1).
-nElements = numel(Exp.Sequence);
+isPulse = Sim.Program.isPulse;
+nElements = numel(isPulse);
 evT = eventTimes{1};
 if isnumeric(Exp.DetWindow)
   tEndSequence = evT(end,1) - Exp.DetWindow(1);
   evT = evT(1:nElements,:) - tEndSequence;
-  if ~isstruct(Exp.Sequence{end})
+  if ~isPulse(end)
     evT(end,2) = 0;  % the last delay, shortened or extended by DetWindow(1)
   end
 else

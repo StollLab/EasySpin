@@ -174,7 +174,7 @@ end
 
 function co = echopathways(Exp)
 Exp.Pathways = 'echo';
-seq = runprivate('sf_parsesequence',Exp,false);
+seq = runprivate('sf_parsesequence',Exp,runprivate('sf_pulseprogram',Exp),false);
 co = unique(seq.co,'rows');  % alpha and beta populations both have order 0
 end
 

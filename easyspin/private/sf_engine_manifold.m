@@ -15,15 +15,14 @@
 %       DetFreq       detection frame frequency (GHz), optional, default
 %                     mwFreq (needs mwFreq)
 %       OriWeights    weights of the orientations, sum 1
-%       Sequence, nPoints, Dim1, Dim2, ...   and the other fields used by
-%                     sf_parsesequence, for re-parsing the sequence at each
-%                     point of point-by-point dimensions
+%       and the fields used by sf_parsesequence, for point-by-point dimensions
 %     Opt           options, parsed by saffron; uses
 %       Nuclei, ProductRule, Transitions, OriThreshold, OffsetTolerance,
 %       Expand, Binning, IdealPulses, Relaxation, rfEnhancement
 %                     see the saffron documentation
 %       crystalSample, nOctants   sample type and grid octants
 %     Sim           data computed by saffron (see saffron_single); uses
+%       Program       pulse program, from sf_pulseprogram
 %       seq           parsed sequence, from sf_parsesequence
 %       rfGammaRef    gyromagnetic ratio (MHz/mT) for nominal RF flip
 %                     angles, empty if there is no magnetic nucleus
@@ -707,47 +706,19 @@ else
   if isempty(kind3)
     [y,rates,nOffsets] = pathwaySignal(E,seq,Rel,productRule,expandFactor);
   else
-    % Point-by-point dimensions: re-parse the sequence with modified pulses
-    % and delays for each point
+    % Point-by-point dimensions: pulse program at each point, with the
+    % other dimensions
+    keepDims = setdiff(1:numel(seq.kind),kind3);
+    Expk = Exp;
+    if ~isempty(seq.echoOrders), Expk.Pathways = seq.echoOrders; end
     nPts = seq.nPoints(kind3);
     yk = cell([nPts 1]);
     nOffsets = 1;
     for iPt = 1:prod(nPts)
       sub = cell(1,numel(kind3));
       [sub{:}] = ind2sub([nPts 1],iPt);
-      Expk = Exp;
-      if ~isempty(seq.echoOrders), Expk.Pathways = seq.echoOrders; end
-      pulseIdx = find(cellfun(@isstruct,Expk.Sequence));
-      delayIdx = find(~cellfun(@isstruct,Expk.Sequence));
-      for j = 1:numel(kind3)
-        d = kind3(j);
-        m = seq.mods{d};
-        for r = 1:size(m,1)
-          val = m{r,4}(sub{j});
-          if m{r,1}=='p'
-            el = Expk.Sequence{pulseIdx(m{r,2})};
-            if ~isfield(el,m{r,3}) || isempty(el.(m{r,3}))
-              switch m{r,3}
-                case {'Phase','Frequency','tp'}, el.(m{r,3}) = 0;
-                otherwise, error('Pulse field %s is not set and cannot be incremented.',m{r,3});
-              end
-            end
-            el.(m{r,3}) = el.(m{r,3}) + val;
-            Expk.Sequence{pulseIdx(m{r,2})} = el;
-          else
-            Expk.Sequence{delayIdx(m{r,2})} = Expk.Sequence{delayIdx(m{r,2})} + val;
-          end
-        end
-      end
-      % remove kind-3 dimensions
-      keepDims = setdiff(1:numel(seq.kind),kind3);
-      Expk.nPoints = seq.nPoints(keepDims);
-      for d = 1:numel(seq.kind), Expk = rmfield(Expk,sprintf('Dim%d',d)); end
-      for j = 1:numel(keepDims)
-        Expk.(sprintf('Dim%d',j)) = Exp.(sprintf('Dim%d',keepDims(j)));
-      end
-      if isempty(Expk.nPoints), Expk = rmfield(Expk,'nPoints'); end
-      [seqk,reasons] = sf_parsesequence(Expk,Opt.IdealPulses,Opt.Relaxation);
+      Programk = sf_programpoint(Sim.Program,kind3,[sub{:}]);
+      [seqk,reasons] = sf_parsesequence(Expk,Programk,Opt.IdealPulses,Opt.Relaxation);
       if ~isempty(reasons)
         error('The manifold engine cannot simulate point %d: %s.',iPt,strjoin(reasons,', '));
       end

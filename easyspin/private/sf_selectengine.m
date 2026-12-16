@@ -1,6 +1,6 @@
 % sf_selectengine  Choose the simulation engine of saffron
 %
-%   [method,reason,seq,reasons] = sf_selectengine(Sys,Exp,Opt)
+%   [method,reason,seq,reasons] = sf_selectengine(Sys,Exp,Opt,Program)
 %
 %   Checks which features of the request the manifold engine supports and
 %   returns the engine to use. Opt.Method = 'auto' (default) uses the
@@ -31,6 +31,7 @@
 %                    Exp.Sequence, passed on to sf_parsesequence
 %       IdealPulses  true: treat finite pulses as ideal
 %       crystalSample  true for crystals (from p_sampletype)
+%     Program  pulse program, from sf_pulseprogram
 %
 %   Output:
 %     method   engine to use, 'manifold' or 'full'
@@ -42,7 +43,7 @@
 %              sequence is not parsed and only spin system features are
 %              listed
 
-function [method,reason,seq,reasons] = sf_selectengine(Sys,Exp,Opt)
+function [method,reason,seq,reasons] = sf_selectengine(Sys,Exp,Opt,Program)
 
 if ~isfield(Opt,'Method') || isempty(Opt.Method)
   Opt.Method = 'auto';
@@ -56,7 +57,7 @@ reasons = {};
 if ~strcmp(requested,'full')
   relaxation = [];  % not given: set for each spin system (see saffron_single)
   if isfield(Opt,'Relaxation'), relaxation = Opt.Relaxation; end
-  [seq,reasons] = sf_parsesequence(Exp,Opt.IdealPulses,relaxation);
+  [seq,reasons] = sf_parsesequence(Exp,Program,Opt.IdealPulses,relaxation);
 end
 
 % Spin system features

@@ -249,8 +249,13 @@ highSpin = false;
 for c = 1:numel(SysList)
   highSpin = highSpin || (isfield(SysList{c},'S') && any(SysList{c}.S>1/2));
 end
-if highSpin
-  checkHighSpinPulses(Exp,Opt);
+if highSpin && (ischar(Exp.Sequence) || isstring(Exp.Sequence))
+  error(['Predefined experiments are not available for electron spins S > 1/2. ' ...
+    'Give the pulse sequence explicitly in Exp.Sequence, with the pulse strength ' ...
+    'as Amplitude (nutation frequency in MHz).']);
+end
+if highSpin && Opt.IdealPulses
+  error('Opt.IdealPulses is not supported for electron spins S > 1/2. Use finite pulses.');
 end
 
 % Predefined experiments expand into user-defined experiments
@@ -261,34 +266,30 @@ if ischar(Exp.Sequence) || isstring(Exp.Sequence)
   logmsg(1,'Predefined experiment %s, expanded.',Exp.predefinedExp);
 end
 
+% Pulse program: pulses, delays and indirect dimensions. From here on,
+% Exp.Sequence, Exp.nPoints and Exp.Dim1, Exp.Dim2, ... are not read anymore.
+Program = sf_pulseprogram(Exp);
+nPulses = numel(Program.Pulses);
+
+if highSpin
+  checkHighSpinPulses(Program);
+end
+
 % Custom excitation operators are not supported (all pulses act on the
 % total electron spin)
-if iscell(Exp.Sequence)
-  for k = find(cellfun(@isstruct,Exp.Sequence))
-    if isfield(Exp.Sequence{k},'Operator')
-      error('Pulse field Operator is not supported. Pulses act on all electron spins; select spins by their resonance frequencies instead.');
-    end
-  end
+if any(cellfun(@(P) isfield(P,'Operator'),Program.Pulses))
+  error('Pulse field Operator is not supported. Pulses act on all electron spins; select spins by their resonance frequencies instead.');
 end
 
 % RF pulses act on nuclei
-hasRF = false;
-if iscell(Exp.Sequence)
-  for k = find(cellfun(@isstruct,Exp.Sequence))
-    for p = Exp.Sequence{k}(:).'
-      hasRF = hasRF || (isfield(p,'Channel') && strcmpi(p.Channel,'rf'));
+hasRF = any(Program.isRF);
+if hasRF
+  for c = 1:numel(SysList)
+    if ~isfield(SysList{c},'Nucs') || isempty(SysList{c}.Nucs)
+      error('The pulse sequence contains RF pulses, but the spin system has no nuclei (Sys.Nucs).');
     end
   end
-  if hasRF
-    for c = 1:numel(SysList)
-      if ~isfield(SysList{c},'Nucs') || isempty(SysList{c}.Nucs)
-        error('The pulse sequence contains RF pulses, but the spin system has no nuclei (Sys.Nucs).');
-      end
-    end
-  end
-  if hasRF || isfield(Exp,'rfFreq')
-    checkRFFrequencies(Exp);
-  end
+  checkRFFrequencies(Program);
 end
 if isfield(Exp,'rfPhaseLocked')
   v = Exp.rfPhaseLocked;
@@ -308,9 +309,7 @@ end
 Opt.rfEnhancement = logical(v);
 
 % Phase cycle
-if iscell(Exp.Sequence)
-  parsePhaseCycle(Exp,sum(cellfun(@isstruct,Exp.Sequence)));
-end
+parsePhaseCycle(Exp,nPulses);
 
 % Detection window, default: single point at the end of the sequence
 if ~isfield(Exp,'DetWindow') || isempty(Exp.DetWindow)
@@ -327,11 +326,11 @@ elseif any(isnan(Exp.DetWindow))
   error('Exp.DetWindow cannot contain NaN.');
 elseif numel(Exp.DetWindow)==2 && Exp.DetWindow(1)>Exp.DetWindow(2)
   error('Exp.DetWindow = [start end] needs start <= end.');
-elseif iscell(Exp.Sequence) && any(Exp.DetWindow<0)
+elseif any(Exp.DetWindow<0)
   % The detection window must not overlap with a pulse
-  if isstruct(Exp.Sequence{end})
+  if Program.isPulse(end)
     error('You provided Exp.DetWindow with a negative value, but the last element in Exp.Sequence is a pulse. Detection during a pulse is not possible. Please adapt your detection or append an appropriate free evolution event.')
-  elseif abs(min(Exp.DetWindow)) > Exp.Sequence{end}
+  elseif abs(min(Exp.DetWindow)) > Program.delays(end)
     error('Your detection window is extending beyond the last free evolution into a pulse. Please shorten detection window or adapt the length of the free evolution.');
   end
 end
@@ -387,8 +386,8 @@ if ~isfield(Opt,'Sites'), Opt.Sites = []; end
 if isfield(Opt,'nKnots')
   error('Options.nKnots is obsolete. Use Options.GridSize instead, e.g. Options.GridSize = 91.');
 end
-if isfield(Opt,'Relaxation') && ~isscalar(Opt.Relaxation) && numel(Opt.Relaxation)~=numel(Exp.Sequence)
-  error('Opt.Relaxation must be a single value or have one entry per element of Exp.Sequence (%d).',numel(Exp.Sequence));
+if isfield(Opt,'Relaxation') && ~isscalar(Opt.Relaxation) && numel(Opt.Relaxation)~=numel(Program.isPulse)
+  error('Opt.Relaxation must be a single value or have one entry per element of Exp.Sequence (%d).',numel(Program.isPulse));
 end
 if ~isfield(Opt,'GridSize'), Opt.GridSize = 30+1; end
 if numel(Opt.GridSize)>1
@@ -410,7 +409,7 @@ end
 % Choose the simulation engine
 %===============================================================================
 autoMethod = ~isfield(Opt,'Method') || isempty(Opt.Method) || strcmp(Opt.Method,'auto');
-[method,methodReason,seq,engineReasons] = sf_selectengine(Sys,Exp,Opt);
+[method,methodReason,seq,engineReasons] = sf_selectengine(Sys,Exp,Opt,Program);
 if autoMethod && ~isempty(engineReasons)
   logmsg(1,'Simulation engine: %s, since the manifold engine does not support',method);
   for iReason = 1:numel(engineReasons)
@@ -428,6 +427,7 @@ manifoldEngine = strcmp(method,'manifold');
 % the fields). Opt holds only the options.
 Sim = struct;
 Sim.method = method;
+Sim.Program = Program;
 
 % Reference gyromagnetic ratio (MHz/mT) for nominal RF flip angles, the same
 % for all components and isotopologues (one RF field B2)
@@ -440,7 +440,7 @@ if manifoldEngine
 else
   % Propagation runs of the phase cycle, and events and indirect dimensions
   % with the wave forms of all settings of each pulse in the phase cycle
-  [Sim.pulsePhases,Sim.cycleRuns] = phaseCycleRuns(Exp,sum(cellfun(@isstruct,Exp.Sequence)));
+  [Sim.pulsePhases,Sim.cycleRuns] = phaseCycleRuns(Exp,nPulses);
   logmsg(1,'  phase cycle: %d propagation run(s)',numel(Sim.cycleRuns));
   % Upper bound on the transition frequencies, for the time step of RF
   % pulses in the lab frame with the hyperfine enhancement (see rfTimeStep
@@ -451,9 +451,8 @@ else
   [Sim.Events,Sim.Vary] = sf_buildevents(Exp,Opt,Sim);
   % Pathways of a single EPR transition (info.Pathways): one electron spin
   % with S = 1/2 in each component
-  if iscell(Sys), SysList = Sys; else, SysList = {Sys}; end
   spinHalf = all(cellfun(@(S_) ~isfield(S_,'S') || isequal(S_.S,1/2),SysList));
-  [Sim.pathwayOrders,pathwaySeq] = sf_pathwayorders(Exp,Opt.IdealPulses,spinHalf);
+  [Sim.pathwayOrders,pathwaySeq] = sf_pathwayorders(Exp,Program,Opt.IdealPulses,spinHalf);
 end
 
 %===============================================================================
@@ -467,7 +466,7 @@ simulate = @(Sys,Exp,Opt) saffron_single(Sys,Exp,Opt,Sim);
 %===============================================================================
 % Axes, output arrangement, processing
 %===============================================================================
-x = dimensionAxes(Exp);
+x = {Program.Dims.axis};
 if ~manifoldEngine && isfield(info,'transientAxis') && ~isempty(info.transientAxis)
   x{end+1} = info.transientAxis;
 end
@@ -499,11 +498,11 @@ end
 if ~manifoldEngine
   decayAdded = isfield(info,'relaxation') && info.relaxation;
 end
-info = processSignal(x,data,Exp,Opt,decayAdded,info);
+info = processSignal(x,data,Program,Opt,decayAdded,info);
 
 switch nargout
   case 0
-    saffron_plot(x,data,info,Exp);
+    saffron_plot(x,data,info,Exp,Program);
   case 1
     varargout = {data};
   case 2
@@ -535,6 +534,8 @@ end
 %     Sim    data computed by saffron for the simulation engine, the same
 %            for all components and isotopologues, with fields
 %       method             engine, 'manifold' or 'full'
+%       Program            pulse program: pulses, delays and indirect
+%                          dimensions, from sf_pulseprogram
 %       rfGammaRef         gyromagnetic ratio (MHz/mT) for nominal RF flip
 %                          angles, from rfReferenceGamma; empty if there is
 %                          no magnetic nucleus
@@ -610,8 +611,8 @@ end
 
 % ENDOR line broadening along all dimensions that sweep an RF frequency
 if any(Sys.lwEndor>0)
-  for d = rfFrequencyDims(Exp)
-    y_out = endorBroadening(y_out,Exp,d,Sys.lwEndor);
+  for d = rfFrequencyDims(Sim.Program)
+    y_out = endorBroadening(y_out,Sim.Program.Dims,d,Sys.lwEndor);
   end
 end
 
@@ -623,7 +624,7 @@ end
 %===============================================================================
 % sf_pathwayorders  Electron coherence orders of the selected pathways
 %
-%   orders = sf_pathwayorders(Exp,idealPulses)
+%   [orders,seq] = sf_pathwayorders(Exp,Program,idealPulses,spinHalf)
 %
 %   Converts the pathway selection in Exp.Pathways to the numeric form used
 %   by the full engine.
@@ -633,7 +634,7 @@ end
 %       Pathways  'all', 'echo', a string of electron coherence orders per
 %                 pulse ('+', '-', '0', 'c' = + or -, '.' = any), or a
 %                 numeric matrix
-%       Sequence  pulse sequence
+%     Program     pulse program, from sf_pulseprogram
 %     idealPulses passed on to sf_parsesequence
 %     spinHalf    true if the spin system has one electron spin with S = 1/2
 %
@@ -645,7 +646,7 @@ end
 %             transition (from sf_parsesequence), for info.Pathways; empty
 %             if the spin system has other electron spins or the selection
 %             has coherence orders beyond 1
-function [orders,seq] = sf_pathwayorders(Exp,idealPulses,spinHalf)
+function [orders,seq] = sf_pathwayorders(Exp,Program,idealPulses,spinHalf)
 orders = [];
 seq = [];
 pw = 'all';
@@ -657,12 +658,12 @@ if isstring(pw), pw = char(pw); end
 % orders up to 1, higher ones need S>1/2 or several spins.
 higherOrders = isnumeric(pw) && any(abs(pw(:))>1 & isfinite(pw(:)));
 if higherOrders
-  nPulses = sum(cellfun(@isstruct,Exp.Sequence));
+  nPulses = numel(Program.Pulses);
   if size(pw,2)~=nPulses
     error('Exp.Pathways has %d entries per pathway, but the sequence has %d pulses.',size(pw,2),nPulses);
   end
-elseif ~strcmp(pw,'all') || (spinHalf && any(cellfun(@isstruct,Exp.Sequence)))
-  seq = sf_parsesequence(Exp,idealPulses);
+elseif ~strcmp(pw,'all') || (spinHalf && any(Program.isPulse))
+  seq = sf_parsesequence(Exp,Program,idealPulses);
 end
 
 if strcmp(pw,'all')
@@ -834,30 +835,21 @@ end
 %===============================================================================
 % rfFrequencyDims  Find the indirect dimensions that sweep an RF frequency
 %
-%   d = rfFrequencyDims(Exp)
+%   d = rfFrequencyDims(Program)
 %
 %   Input:
-%     Exp  experiment; uses nPoints, Dim1, Dim2, ..., Sequence
+%     Program  pulse program, see sf_pulseprogram
 %
 %   Output:
-%     d    indices of the dimensions whose first target is an RF frequency:
-%          the RF carrier frequency ('rfFreq') or the frequency offset of
-%          an RF pulse ('pN.Frequency'); empty if there are none
-function d = rfFrequencyDims(Exp)
+%     d    indices of the dimensions whose first parameter is an RF
+%          frequency: the RF carrier frequency ('rfFreq') or the frequency
+%          of an RF pulse ('pN.Frequency'); empty if there are none
+function d = rfFrequencyDims(Program)
 d = [];
-if ~isfield(Exp,'nPoints'), return; end
-pulseIdx = find(cellfun(@isstruct,Exp.Sequence));
-for k = 1:numel(Exp.nPoints)
-  f = sprintf('Dim%d',k);
-  if ~isfield(Exp,f), continue; end
-  target = strtrim(regexp(Exp.(f){1,1},',','split'));
-  isRF = strcmp(target{1},'rfFreq');
-  tok = regexp(target{1},'^p(\d+)\.Frequency$','tokens','once');
-  if ~isempty(tok) && str2double(tok{1})<=numel(pulseIdx)
-    p = Exp.Sequence{pulseIdx(str2double(tok{1}))};
-    isRF = isfield(p,'Channel') && strcmpi(p(1).Channel,'rf');
-  end
-  if isRF
+for k = 1:numel(Program.Dims)
+  C = Program.Dims(k).Changes(1);
+  if strcmp(C.type,'rfCarrier') || ...
+      (strcmp(C.field,'Frequency') && Program.isRF(C.index) && isempty(C.element))
     d(end+1) = k; %#ok<AGROW>
   end
 end
@@ -958,7 +950,7 @@ end
 %===============================================================================
 % endorBroadening  Convolve the signal along an RF frequency dimension
 %
-%   y = endorBroadening(y,Exp,d,fwhmGL)
+%   y = endorBroadening(y,Dims,d,fwhmGL)
 %
 %   The ENDOR signal is the echo, whose baseline (the echo without RF pulse)
 %   does not depend on the RF frequency. convspec continues the signal with
@@ -970,32 +962,27 @@ end
 %   Input:
 %     y       signal, dimensions [Dim1, Dim2, ..., transient time,
 %             detection operator], singletons removed
-%     Exp     experiment; uses nPoints and Dim1, Dim2, ...
+%     Dims    indirect dimensions, see sf_pulseprogram
 %     d       index of the RF frequency dimension
 %     fwhmGL  [Gaussian Lorentzian] FWHM (MHz), from Sys.lwEndor
 %
 %   Output:
 %     y       broadened signal, same size as the input
-function y = endorBroadening(y,Exp,d,fwhmGL)
-n = Exp.nPoints(d);
+function y = endorBroadening(y,Dims,d,fwhmGL)
+n = Dims(d).nPoints;
 if n<2, return; end
-v = Exp.(sprintf('Dim%d',d)){1,2};
-if isscalar(v)
-  df = abs(v);
-else
-  steps = diff(v(:));
-  if any(abs(steps-steps(1))>1e-6*abs(steps(1)))
-    error('Sys.lwEndor needs equally spaced RF frequencies in Exp.Dim%d.',d);
-  end
-  df = abs(steps(1));
+steps = diff(Dims(d).axis);
+if any(abs(steps-steps(1))>1e-6*abs(steps(1)))
+  error('Sys.lwEndor needs equally spaced RF frequencies in Exp.Dim%d.',d);
 end
+df = abs(steps(1));
 if df==0, return; end  % all points at the same RF frequency
 
 % Position of dimension d in y: the indirect dimensions come first, and
 % singleton dimensions are removed
 sz = size(y);
 nonSingleton = find(sz>1);
-ax = nonSingleton(nnz(Exp.nPoints(1:d)>1));
+ax = nonSingleton(nnz([Dims(1:d).nPoints]>1));
 
 % One RF trace per column
 perm = [ax setdiff(1:ndims(y),ax)];
@@ -1009,52 +996,9 @@ y = ipermute(reshape(Y + edgeLine,sz(perm)),perm);
 end
 
 %===============================================================================
-% dimensionAxes  Compute the axes of the indirect dimensions
-%
-%   x = dimensionAxes(Exp)
-%
-%   Input:
-%     Exp  experiment; uses nPoints, Dim1, Dim2, ..., Sequence, and the
-%          fields rfFreq, mwFreq, Field if they are incremented
-%
-%   Output:
-%     x    cell array with one axis per indirect dimension: the values of
-%          the first parameter listed in each Exp.DimN (its initial value
-%          plus the increments); empty if there are no indirect dimensions
-function x = dimensionAxes(Exp)
-x = {};
-if ~isfield(Exp,'nPoints') || isempty(Exp.nPoints), return; end
-pulseIdx = find(cellfun(@isstruct,Exp.Sequence));
-delayIdx = find(~cellfun(@isstruct,Exp.Sequence));
-for d = 1:numel(Exp.nPoints)
-  Dim = Exp.(sprintf('Dim%d',d));
-  target = regexp(Dim{1,1},',','split');
-  target = strtrim(target{1});
-  v = Dim{1,2};
-  n = Exp.nPoints(d);
-  if isscalar(v), vals = v*(0:n-1); else, vals = v(:).'; end
-  x0 = 0;
-  if ~isempty(regexp(target,'^d\d+$','once'))
-    x0 = Exp.Sequence{delayIdx(str2double(target(2:end)))};
-  elseif any(strcmp(target,{'rfFreq','mwFreq','Field'}))
-    x0 = Exp.(target);
-  else
-    tok = regexp(target,'^p(\d+)\.(\w+)','tokens','once');
-    if ~isempty(tok)
-      p_ = Exp.Sequence{pulseIdx(str2double(tok{1}))};
-      if isfield(p_,tok{2}) && isnumeric(p_.(tok{2})) && ~isempty(p_.(tok{2}))
-        x0 = p_.(tok{2})(1);
-      end
-    end
-  end
-  x{d} = x0 + vals; %#ok<AGROW>
-end
-end
-
-%===============================================================================
 % processSignal  Compute the spectrum of a simulated signal
 %
-%   info = processSignal(x,data,Exp,Opt,decayAdded,info)
+%   info = processSignal(x,data,Program,Opt,decayAdded,info)
 %
 %   Applies baseline correction, apodization and Fourier transform to
 %   single-point signals along one or two delay dimensions. For 1D RF
@@ -1062,9 +1006,9 @@ end
 %   all other signals, info is returned unchanged.
 %
 %   Input:
-%     x           axis, or cell array of axes, see dimensionAxes
+%     x           axis, or cell array of axes
 %     data        simulated signal
-%     Exp         experiment; uses nPoints, Dim1, Dim2
+%     Program     pulse program, see sf_pulseprogram; uses Dims, isRF
 %     Opt         options; uses Window, ZeroFillFactor
 %     decayAdded  true if the signal contains relaxation decays, which
 %                 are then removed by the baseline correction
@@ -1076,28 +1020,25 @@ end
 %       f1, f2    frequency axes (MHz) of a 2D spectrum
 %       td        time-domain signal (not for ENDOR)
 %       fd        spectrum
-function info = processSignal(x,data,Exp,Opt,decayAdded,info)
-if isempty(x) || isscalar(data) || ~isfield(Exp,'nPoints') || isempty(Exp.nPoints), return; end
+function info = processSignal(x,data,Program,Opt,decayAdded,info)
+Dims = Program.Dims;
+nDims = numel(Dims);
+if isempty(x) || isscalar(data) || nDims==0, return; end
 if ~iscell(x), x = {x}; end
-nDims = numel(Exp.nPoints);
-if ~isempty(rfFrequencyDims(Exp)) && nDims==1
+if ~isempty(rfFrequencyDims(Program)) && nDims==1
   info.f = x{1};
   info.fd = data;
   return
 end
 if numel(x)~=nDims || nDims>2, return; end
-% all dimensions must be delay increments
-for d = 1:nDims
-  Dim = Exp.(sprintf('Dim%d',d));
-  if any(cellfun(@isempty,regexp(Dim(:,1),'^(d\d+)(,d\d+)*$','once'))) || ~isscalar(Dim{1,2})
-    return
-  end
-end
-if size(data,1)>1 && nDims==1, return; end  % separate components
+% all dimensions must be linear delay increments
 dt = zeros(1,nDims);
 for d = 1:nDims
-  dt(d) = Exp.(sprintf('Dim%d',d)){1,2};
+  Changes = Dims(d).Changes;
+  dt(d) = Changes(1).step;
+  if ~all(startsWith({Changes.target},'d')) || isnan(dt(d)), return; end
 end
+if size(data,1)>1 && nDims==1, return; end  % separate components
 td = data;
 if nDims==1
   if decayAdded && numel(td)>3
@@ -1129,7 +1070,7 @@ end
 %===============================================================================
 % saffron_plot  Plot the simulated signal and spectrum
 %
-%   saffron_plot(x,data,info,Exp)
+%   saffron_plot(x,data,info,Exp,Program)
 %
 %   Input:
 %     x     axis, or cell array of axes: indirect dimensions, then the
@@ -1137,12 +1078,13 @@ end
 %     data  simulated signal, as returned by saffron
 %     info  structure with the processed spectrum (f or f1, f2, and fd),
 %           see processSignal
-%     Exp   experiment; uses predefinedExp, DetOperator, Field, nPoints, Dim1, ...
+%     Exp   experiment; uses predefinedExp, DetOperator, Field, rfFreq, mwFreq
+%     Program   pulse program, see sf_pulseprogram
 %
 %   Output:
 %     none; plots into the current figure. Single points are printed, and
 %     outputs with more than two axes are not plotted.
-function saffron_plot(x,data,info,Exp)
+function saffron_plot(x,data,info,Exp,Program)
 
 logmsg(1,'Plotting...');
 if isfield(Exp,'predefinedExp'), name = Exp.predefinedExp; else, name = 'User-defined experiment'; end
@@ -1150,7 +1092,7 @@ if isfield(Exp,'predefinedExp'), name = Exp.predefinedExp; else, name = 'User-de
 % Axes: indirect dimensions, then the transient time axis (if any)
 if isempty(x), ax = {}; elseif iscell(x), ax = x; else, ax = {x}; end
 nAx = numel(ax);
-xl = axisLabels(Exp,nAx);
+xl = axisLabels(Exp,Program,nAx);
 if isfield(Exp,'DetOperator') && ~isempty(Exp.DetOperator)
   ops = Exp.DetOperator;
   yLabel = 'expectation value';
@@ -1199,7 +1141,7 @@ if nDet>1
   return
 end
 
-isENDOR = ~isempty(rfFrequencyDims(Exp));
+isENDOR = ~isempty(rfFrequencyDims(Program));
 if isENDOR && isvector(data)
   plot(x,real(data));
   xlabel(xl{1});
@@ -1268,44 +1210,31 @@ end
 
 % axisLabels  Axis labels for plotting
 %
-%   xl = axisLabels(Exp,nAx)
+%   xl = axisLabels(Exp,Program,nAx)
 %
 %   Input:
-%     Exp  experiment; uses nPoints, Dim1, Dim2, ...
-%     nAx  number of axes
+%     Exp      experiment; uses rfFreq, mwFreq
+%     Program  pulse program, see sf_pulseprogram
+%     nAx      number of axes
 %
 %   Output:
 %     xl   cell array of label strings, at least two: indirect dimensions,
 %          then the transient time
-function xl = axisLabels(Exp,nAx)
+function xl = axisLabels(Exp,Program,nAx)
 xl = repmat({'t (µs)'},1,max(nAx,2));
-if ~isfield(Exp,'nPoints'), return; end
-pulseIdx = find(cellfun(@isstruct,Exp.Sequence));
-for d = 1:min(numel(Exp.nPoints),nAx)
-  Dim = Exp.(sprintf('Dim%d',d));
-  targets = strtrim(Dim{1,1});
-  target = strtrim(regexp(targets,',','split'));
-  target = target{1};
-  tok = regexp(target,'^p(\d+)\.Frequency$','tokens','once');
-  if strcmp(target,'rfFreq')
+for d = 1:min(numel(Program.Dims),nAx)
+  label = Program.Dims(d).label;
+  C = Program.Dims(d).Changes(1);
+  if strcmp(C.type,'rfCarrier')
     % carrier values: the RF frequency, unless an RF pulse has an offset
-    rfOffset = false;
-    for k = pulseIdx
-      p = Exp.Sequence{k};
-      if isfield(p,'Channel') && strcmpi(p(1).Channel,'rf') && ...
-          isfield(p,'Frequency') && any(p(1).Frequency~=0)
-        rfOffset = true;
-      end
-    end
-    if rfOffset
+    if any(cellfun(@(P) any(P.Frequency~=0),Program.Pulses(Program.isRF)))
       xl{d} = 'RF carrier frequency (MHz)';
     else
       xl{d} = 'RF frequency (MHz)';
     end
-  elseif ~isempty(tok) && str2double(tok{1})<=numel(pulseIdx)
+  elseif strcmp(C.field,'Frequency') && isempty(C.element)
     % pulse frequency: offset from the carrier, or absolute without it
-    p = Exp.Sequence{pulseIdx(str2double(tok{1}))};
-    if isfield(p,'Channel') && strcmpi(p(1).Channel,'rf')
+    if Program.isRF(C.index)
       channel = 'RF';
       hasCarrier = isfield(Exp,'rfFreq');
     else
@@ -1317,10 +1246,10 @@ for d = 1:min(numel(Exp.nPoints),nAx)
     else
       xl{d} = sprintf('%s frequency (MHz)',channel);
     end
-  elseif targets(1)=='d'
-    xl{d} = sprintf('%s (µs)',targets);
+  elseif label(1)=='d'
+    xl{d} = sprintf('%s (µs)',label);
   else
-    xl{d} = targets;
+    xl{d} = label;
   end
 end
 end
@@ -1328,7 +1257,7 @@ end
 %===============================================================================
 % checkRFFrequencies  Check the carrier and the frequencies of the RF pulses
 %
-%   checkRFFrequencies(Exp)
+%   checkRFFrequencies(Program)
 %
 %   RF pulses follow the same rule as microwave pulses: their frequency is
 %   the carrier Exp.rfFreq plus the offset Pulse.Frequency, or, without
@@ -1336,60 +1265,31 @@ end
 %   pulse must be positive at all points of the incrementation scheme.
 %
 %   Input:
-%     Exp  experiment; uses rfFreq, Sequence, nPoints, Dim1, Dim2, ...
+%     Program  pulse program, see sf_pulseprogram
 %
 %   Output:
 %     none; throws an error for invalid RF frequencies
-function checkRFFrequencies(Exp)
+function checkRFFrequencies(Program)
 
-hasCarrier = isfield(Exp,'rfFreq');
-if hasCarrier
-  if ~isnumeric(Exp.rfFreq) || ~isscalar(Exp.rfFreq) || ~isreal(Exp.rfFreq) || ~(Exp.rfFreq>0)
-    error('Exp.rfFreq (RF carrier frequency, in MHz) must be a single positive number.');
-  end
-  carrier = Exp.rfFreq;
-else
-  carrier = 0;
-end
-
-% lines of the incrementation scheme: dimension, targets, values
-dimLines = cell(0,3);
-if isfield(Exp,'nPoints')
-  for d = 1:numel(Exp.nPoints)
-    f = sprintf('Dim%d',d);
-    if ~isfield(Exp,f), continue; end
-    for iLine = 1:size(Exp.(f),1)
-      targets = strtrim(regexp(Exp.(f){iLine,1},',','split'));
-      dimLines(end+1,:) = {d,targets,Exp.(f){iLine,2}}; %#ok<AGROW>
-      if ~hasCarrier && any(strcmp(targets,'rfFreq'))
-        error('Exp.%s sweeps the RF carrier frequency rfFreq, so Exp.rfFreq (MHz) is needed.',f);
-      end
-    end
-  end
-end
-
-% lowest frequency of each RF pulse over all points: for each band edge
-% ([start end]), the changes add up over the lines of a dimension at each
-% point, and the smallest changes add up over the dimensions
-pulseIdx = find(cellfun(@isstruct,Exp.Sequence));
-for iP = 1:numel(pulseIdx)
-  p = Exp.Sequence{pulseIdx(iP)};
-  if ~isfield(p,'Channel') || ~strcmpi(p(1).Channel,'rf'), continue; end
-  p = p(1);
-  hasFrequency = isfield(p,'Frequency') && ~isempty(p.Frequency);
-  if ~hasCarrier && ~hasFrequency
+for iP = find(Program.isRF)
+  % Lowest frequency over all points: for each band edge ([start end]), the
+  % changes add up over the parameters of a dimension at each point, and the
+  % smallest changes add up over the dimensions
+  Frequency = Program.Pulses{iP}.Frequency;
+  if Program.rfCarrier==0 && all(Frequency==0)
     error(['Without Exp.rfFreq, the frequencies of RF pulses are absolute: ' ...
       'give a positive Pulse.Frequency (in MHz) for every RF pulse, or give Exp.rfFreq.']);
   end
-  lowest = carrier*[1 1];
-  if hasFrequency, lowest = lowest + p.Frequency([1 end]); end
-  dims = unique([dimLines{:,1}]);
-  for d = dims(:).'
-    n = Exp.nPoints(d);
-    change = zeros(n,2);
-    for iLine = find([dimLines{:,1}]==d)
-      for q = 1:numel(dimLines{iLine,2})
-        change = change + rfFrequencyChange(dimLines{iLine,2}{q},dimLines{iLine,3},iP,n,d);
+  lowest = Program.rfCarrier + Frequency;
+  for Dim = Program.Dims
+    change = zeros(Dim.nPoints,2);
+    for C = Dim.Changes
+      if strcmp(C.type,'rfCarrier')
+        change = change + C.values;
+      elseif strcmp(C.field,'Frequency') && C.index==iP
+        edges = C.element;
+        if isempty(edges), edges = 1:2; end
+        change(:,edges) = change(:,edges) + C.values;
       end
     end
     lowest = lowest + min(change,[],1);
@@ -1402,68 +1302,9 @@ end
 end
 
 %===============================================================================
-% rfFrequencyChange  Change of the frequency of an RF pulse along a dimension
-%
-%   C = rfFrequencyChange(target,v,iP,n,d)
-%
-%   Reads the values of a line of Exp.DimN in the same way as sf_buildevents:
-%   'rfFreq' changes the carrier (scalar: step, vector: value per point).
-%   'pK.Frequency' changes both band edges: a scalar or a row ([start end])
-%   is the change per step, a column or an n x 2 matrix gives the change at
-%   each point. 'pK.Frequency(i)' changes band edge i (scalar: step,
-%   vector: value per point).
-%
-%   Input:
-%     target  target of the line, e.g. 'rfFreq', 'p3.Frequency'
-%     v       values of the line
-%     iP      index of the RF pulse (among the pulses)
-%     n       number of points of the dimension
-%     d       dimension index, for error messages
-%
-%   Output:
-%     C       change (MHz) of the two band edges, n x 2 (zeros if the
-%             target does not change the frequency of pulse iP)
-function C = rfFrequencyChange(target,v,iP,n,d)
-C = zeros(n,2);
-k = (0:n-1).';
-perPoint = @(v) checkedColumn(v,n,d);
-if strcmp(target,'rfFreq')
-  if isscalar(v), c = v*k; else, c = perPoint(v); end
-  C = [c c];
-  return
-end
-tokBand = regexp(target,'^p(\d+)\.Frequency$','tokens','once');
-tokEdge = regexp(target,'^p(\d+)\.Frequency\((\d+)\)$','tokens','once');
-if ~isempty(tokBand) && str2double(tokBand{1})==iP
-  if isscalar(v)
-    C = v*[k k];
-  elseif size(v,1)==1 && numel(v)==2
-    C = k*v;
-  elseif size(v,1)==n && any(size(v,2)==[1 2])
-    C = v.*[1 1];
-  else
-    error(['Exp.Dim%d: the values for %s must be a step (a number, or [start end] ' ...
-      'for the band edges), or one value per point (a column, or one row [start end] per point).'],d,target);
-  end
-elseif ~isempty(tokEdge) && str2double(tokEdge{1})==iP
-  iEdge = str2double(tokEdge{2});
-  if iEdge>2, return; end
-  if isscalar(v), C(:,iEdge) = v*k; else, C(:,iEdge) = perPoint(v); end
-end
-end
-
-% checkedColumn  Values per point of a dimension with n points, as a column
-function c = checkedColumn(v,n,d)
-if numel(v)~=n
-  error('Exp.Dim%d: the number of values (%d) does not match Exp.nPoints(%d) = %d.',d,numel(v),d,n);
-end
-c = v(:);
-end
-
-%===============================================================================
 % checkHighSpinPulses  Check microwave pulses for electron spins S > 1/2
 %
-%   checkHighSpinPulses(Exp,Opt)
+%   checkHighSpinPulses(Program)
 %
 %   The pulse Hamiltonian is H1 = nu1*Sx, with nu1 = Amplitude (MHz), and
 %   transition a<->b nutates with nu1*|<a|S+|b>|. A flip angle (Flip, or
@@ -1472,66 +1313,29 @@ end
 %   only for finite pulses.
 %
 %   Input:
-%     Exp  experiment; uses Sequence and Dim1, Dim2, ...
-%     Opt  options; uses IdealPulses
+%     Program  pulse program, see sf_pulseprogram
 %
 %   Output:
 %     none; throws an error if a microwave pulse does not comply
-function checkHighSpinPulses(Exp,Opt)
+function checkHighSpinPulses(Program)
 
-if ischar(Exp.Sequence) || isstring(Exp.Sequence)
-  error(['Predefined experiments are not available for electron spins S > 1/2. ' ...
-    'Give the pulse sequence explicitly in Exp.Sequence, with the pulse strength ' ...
-    'as Amplitude (nutation frequency in MHz).']);
-end
-if Opt.IdealPulses
-  error('Opt.IdealPulses is not supported for electron spins S > 1/2. Use finite pulses.');
-end
 msgAmplitude = ['give its strength as Amplitude (nutation frequency nu1 in MHz, ' ...
   'pulse Hamiltonian nu1*Sx).'];
 
-if ~iscell(Exp.Sequence), return; end  % checked in the engines
-pulseIdx = find(cellfun(@isstruct,Exp.Sequence));
-isRF = false(1,numel(pulseIdx));
-for k = 1:numel(pulseIdx)
-  pulses = Exp.Sequence{pulseIdx(k)};
-  for p = pulses(:).'
-    if isfield(p,'Channel') && strcmpi(p.Channel,'rf')
-      isRF(k) = true;
-      continue
-    end
-    if isfield(p,'IQ'), continue; end  % user-defined waveform, in MHz
-    for f = {'Flip','Qcrit'}
-      if isfield(p,f{1}) && ~isempty(p.(f{1}))
-        error(['Pulse %d: %s is not accepted for electron spins S > 1/2, since a flip angle ' ...
-          'has no unique meaning with several EPR transitions. Instead, %s'],k,f{1},msgAmplitude);
-      end
-    end
-    if ~isfield(p,'Amplitude') || isempty(p.Amplitude)
-      error('Pulse %d: for electron spins S > 1/2, %s',k,msgAmplitude);
-    end
-    if ~isfield(p,'tp') || isempty(p.tp) || all(p.tp==0)
-      error('Pulse %d: ideal pulses (no tp) are not supported for electron spins S > 1/2. Give a pulse length tp and an Amplitude.',k);
+for k = find(~Program.isRF)
+  Pulse = Program.Pulses{k};
+  if isfield(Pulse,'IQ'), continue; end  % user-defined waveform, in MHz
+  for f = {'Flip','Qcrit'}
+    if isfield(Pulse,f{1}) && ~isempty(Pulse.(f{1}))
+      error(['Pulse %d: %s is not accepted for electron spins S > 1/2, since a flip angle ' ...
+        'has no unique meaning with several EPR transitions. Instead, %s'],k,f{1},msgAmplitude);
     end
   end
-end
-
-% Indirect dimensions over flip angles of microwave pulses
-dimFields = fieldnames(Exp);
-dimFields = dimFields(~cellfun(@isempty,regexp(dimFields,'^Dim\d+$','once')));
-for d = 1:numel(dimFields)
-  Dim = Exp.(dimFields{d});
-  if ~iscell(Dim), continue; end
-  for iLine = 1:size(Dim,1)
-    targets = strtrim(regexp(Dim{iLine,1},',','split'));
-    for t = 1:numel(targets)
-      tok = regexp(targets{t},'^p(\d+)\.(Flip|Qcrit)$','tokens','once');
-      if isempty(tok), continue; end
-      iPulse = str2double(tok{1});
-      if iPulse>=1 && iPulse<=numel(isRF) && isRF(iPulse), continue; end
-      error('Exp.%s: for electron spins S > 1/2, increment p%d.Amplitude instead of p%d.%s.',...
-        dimFields{d},iPulse,iPulse,tok{2});
-    end
+  if ~isfield(Pulse,'Amplitude') || isempty(Pulse.Amplitude)
+    error('Pulse %d: for electron spins S > 1/2, %s',k,msgAmplitude);
+  end
+  if Pulse.tp==0
+    error('Pulse %d: ideal pulses (no tp) are not supported for electron spins S > 1/2. Give a pulse length tp and an Amplitude.',k);
   end
 end
 

@@ -101,7 +101,7 @@ ok = false(numel(Exps),4);
 yMans = cell(1,numel(Exps));
 for k = 1:numel(Exps)
   E = Exps{k};
-  [seq,reasons] = runprivate('sf_parsesequence',E,false);
+  [seq,reasons] = runprivate('sf_parsesequence',E,runprivate('sf_pulseprogram',E),false);
   ok(k,1) = all(seq.kind==1) && isempty(reasons);
   [~,yMan,info] = saffron(Sys,E,struct('Binning',false));
   yMans{k} = yMan;

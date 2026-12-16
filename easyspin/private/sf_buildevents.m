@@ -3,25 +3,22 @@
 %   [Events,Vary,Setup] = sf_buildevents(Exp,Opt)
 %   [Events,Vary,Setup] = sf_buildevents(Exp,Opt,Sim)
 %
-%   Parses the pulse sequence specified in Exp, using settings from Opt, to
-%   create the Events and Vary structures needed for the simulation by
-%   sf_propagate (full engine of saffron). Predefined experiments
-%   are expanded by saffron before.
+%   Converts the pulse program (see sf_pulseprogram), using settings from
+%   Exp and Opt, into the Events and Vary structures needed for the
+%   simulation by sf_propagate (full engine of saffron).
 %
 %   Input:
 %     Exp  experiment structure, with fields
-%       Sequence            pulse sequence: cell array of pulses and delays (µs)
 %       DetWindow           detection window (one or two numbers, in µs,
 %                           relative to the end of the sequence), or
 %                           'sequence' for the whole sequence
-%       nPoints             number of points of the indirect dimensions
-%       Dim1, Dim2, ...     incrementation scheme
 %       mwFreq              microwave carrier frequency (GHz), optional
-%       rfFreq              RF carrier frequency (MHz), optional
 %       DetTimeStep         detection time step (µs), optional
 %       mwPolarization      'linear' (default) or 'circular'
 %       ResonatorFrequency, ResonatorQL, FrequencyResponse, ResonatorMode
 %                           resonator, see resonator()
+%       Sequence, nPoints, Dim1, Dim2, ..., rfFreq   without Sim.Program
+%                           only, see sf_pulseprogram
 %     Opt  options structure, with fields
 %       rfEnhancement       true to include the hyperfine enhancement of RF
 %                           pulses; needed for RF pulses
@@ -32,6 +29,7 @@
 %                           the events
 %     Sim  data computed by saffron (see saffron_single), optional, with
 %          optional fields
+%       Program             pulse program, default sf_pulseprogram(Exp)
 %       pulsePhases         phases of each pulse in the phase cycle, cell
 %                           array with one element per pulse, one phase
 %                           (radians, added to Pulse.Phase) per row;
@@ -102,52 +100,53 @@ Vary = [];
 % Without Exp.mwFreq, the microwave carrier is at 0: pulse frequencies
 % (Pulse.Frequency, in MHz) are absolute
 noCarrier = ~isfield(Exp,'mwFreq');
-% The same for RF pulses: carrier Exp.rfFreq (MHz), or 0 without it (checked
-% by saffron)
-if isfield(Exp,'rfFreq')
-  rfCarrier = Exp.rfFreq;
-else
-  rfCarrier = 0;
-end
 
-pulsePositions = find(cellfun(@isstruct,Exp.Sequence));
+% Pulses, delays and indirect dimensions
+if ~isfield(Sim,'Program'), Sim.Program = sf_pulseprogram(Exp); end
+Program = Sim.Program;
+nPulses = numel(Program.Pulses);
+Sim = adddefaults(Sim,struct('pulsePhases',{repmat({0},1,nPulses)},'rfGammaRef',[]));
+isRF = Program.isRF;
 
-% Pulse types: ideal microwave pulses (no tp and no IQ), RF pulses
-% (Channel 'rf'), and finite microwave pulses
-isRFEvent = false(1,numel(Exp.Sequence));
-isIdealEvent = false(1,numel(Exp.Sequence));
-for Pos = pulsePositions
-  p_ = Exp.Sequence{Pos};
-  if numel(p_)>1
-    error('Simultaneous pulses (struct arrays in Exp.Sequence) are not supported yet.');
+% Ideal microwave pulses (no tp and no IQ)
+isIdealPulse = @(Pulse) strcmp(Pulse.Channel,'mw') && ~isfield(Pulse,'IQ') && Pulse.tp==0;
+isIdeal = cellfun(isIdealPulse,Program.Pulses);
+
+for k = 1:nPulses
+  Pulse = Program.Pulses{k};
+  if isfield(Pulse,'IQ')
+    if ~isfield(Opt,'IntTimeStep')
+      error('If you use userprovided IQs for pulses, Opt.IntTimeStep must be given.')
+    end
+    continue
   end
-  if isfield(p_,'Channel') && strcmpi(p_.Channel,'rf')
-    isRFEvent(Pos) = true;
-    if ~isfield(p_,'tp') || p_.tp<=0
-      error('RF pulses need a pulse length (tp>0).');
+  if isIdeal(k) && ~isfield(Pulse,'Flip')
+    error('Ideal pulses (no tp) need a flip angle (Flip).');
+  end
+  if ~any(isfield(Pulse,{'Flip','Qcrit','Amplitude','B2'}))
+    error('Flip angle for pulse no. %d is missing.',k)
+  end
+  if strcmp(Pulse.Type,'rectangular') && Pulse.Frequency(1)~=Pulse.Frequency(2)
+    error(['Pulse %d is a rectangular pulse with a single frequency (Pulse.Type is ''rectangular'' or ' ...
+      'not given), but Pulse.Frequency gives a frequency range.'],k);
+  end
+  if ~isRF(k) && noCarrier && all(Pulse.Frequency==0)
+    if isIdeal(k)
+      error('Ideal pulses need the microwave carrier frequency Exp.mwFreq.');
     end
-  elseif ~isfield(p_,'IQ') && (~isfield(p_,'tp') || p_.tp==0)
-    isIdealEvent(Pos) = true;
-    if ~isfield(p_,'Flip')
-      error('Ideal pulses (no tp) need a flip angle (Flip).');
-    end
-  elseif noCarrier && ~isfield(p_,'IQ') && ...
-      (~isfield(p_,'Frequency') || isempty(p_.Frequency) || all(p_.Frequency==0))
     % Pulse.Frequency = 0 would be a pulse at 0 MHz in the lab frame
     error(['Without Exp.mwFreq, the frequencies of microwave pulses are absolute: ' ...
       'give a nonzero Pulse.Frequency (in MHz) for every finite pulse, or give Exp.mwFreq.']);
   end
-  if isfield(p_,'IQ') && ~isfield(Opt,'IntTimeStep')
-    error('If you use userprovided IQs for pulses, Opt.IntTimeStep must be given.')
-  end
 end
-mwPulsePositions = pulsePositions(~isRFEvent(pulsePositions));
-finitemwPulsePositions = pulsePositions(~isRFEvent(pulsePositions) & ~isIdealEvent(pulsePositions));
 
-% Event-specific relaxation (Opt.Relaxation) refers to the elements of
-% Exp.Sequence as given by the user, before detection events are appended
-% below (its length is checked by saffron)
-nUserEvents = numel(Exp.Sequence);
+% Events: the elements of the sequence, and events appended below for the
+% detection window. delays holds the lengths of the free evolution events.
+% Event-specific relaxation (Opt.Relaxation) refers to the elements of the
+% sequence as given by the user (its length is checked by saffron).
+isPulse = Program.isPulse;
+delays = Program.delays;
+nUserEvents = numel(isPulse);
 
 % Set up detection
 %-------------------------------------------------------------------------------
@@ -158,46 +157,51 @@ detectWholeSequence = ~isfield(Exp,'DetWindow') || ischar(Exp.DetWindow) || isst
 if detectWholeSequence
   % Exp.DetWindow = 'sequence' (checked by saffron)
   logmsg(1,'  detection during the whole sequence');
-  detectEvents = true(1,numel(Exp.Sequence));
+  detectEvents = true(1,nUserEvents);
   % a sequence of a single zero-length delay is a single point
-  Setup.SinglePointDetection = isscalar(Exp.Sequence) && ~isstruct(Exp.Sequence{1}) && Exp.Sequence{1}==0;
+  Setup.SinglePointDetection = nUserEvents==1 && ~isPulse && delays==0;
 else
-  % Update Exp.Sequence based on Exp.DetWindow (saffron checks that the
-  % window does not overlap with a pulse)
-  if isstruct(Exp.Sequence{end})
-    % if the last entry in Sequence is a pulse, add a free-evolution period
+  % Append a free evolution event for the detection window (saffron checks
+  % that the window does not overlap with a pulse)
+  if isPulse(end)
+    % if the sequence ends with a pulse, add a free-evolution period
     if Exp.DetWindow(1)>0
-      Exp.Sequence{end+1} = Exp.DetWindow(1);
+      isPulse(end+1) = false;
+      delays(end+1) = Exp.DetWindow(1);
     end
   else
-    % if the last Sequence entry is a free-evolution period, adjust its time
-    Exp.Sequence{end} = Exp.Sequence{end} + Exp.DetWindow(1);
+    % if the sequence ends with a delay, adjust its length
+    delays(end) = delays(end) + Exp.DetWindow(1);
   end
   Setup.SinglePointDetection = isscalar(Exp.DetWindow) || Exp.DetWindow(1) == Exp.DetWindow(2);
+  isPulse(end+1) = false;
   if Setup.SinglePointDetection
-    Exp.Sequence{end+1} = 0;
+    delays(end+1) = 0;
     logmsg(1,'  single-point detection');
   else
-    Exp.Sequence{end+1} = diff(Exp.DetWindow);
+    delays(end+1) = diff(Exp.DetWindow);
     logmsg(1,'  transient detection');
   end
   
   % Only the appended detection event is detected
-  detectEvents = false(1,numel(Exp.Sequence));
+  detectEvents = false(1,numel(isPulse));
   detectEvents(end) = true;
 end
+nEvents = numel(isPulse);
+pulseEvents = find(isPulse);
+delayEvents = find(~isPulse);
 
 % Detection events appended for Exp.DetWindow are free evolution, so they
 % take the relaxation setting of the last delay in the user's sequence (or,
 % without delays, relaxation is on if it is on anywhere)
-userDelays = find(~cellfun(@isstruct,Exp.Sequence(1:nUserEvents)));
+userDelays = find(~Program.isPulse);
 if isfield(Opt,'Relaxation') && ~isscalar(Opt.Relaxation)
   if isempty(userDelays)
     flag = any(Opt.Relaxation);
   else
     flag = Opt.Relaxation(userDelays(end));
   end
-  Opt.Relaxation(nUserEvents+1:numel(Exp.Sequence)) = flag;
+  Opt.Relaxation(nUserEvents+1:nEvents) = flag;
 end
 
 % Check if resonator is provided
@@ -268,13 +272,8 @@ else
   % Determine minimum frequency used by microwave pulses (RF pulses don't
   % determine the frame)
   minFreq = inf;
-  for iEvent = mwPulsePositions
-    if isfield(Exp.Sequence{iEvent},'Frequency')
-      pulseFreq = Exp.Sequence{iEvent}.Frequency/1e3;  % MHz -> GHz
-    else
-      pulseFreq = 0;
-    end
-    minFreq = min(minFreq,freqShift+min(pulseFreq));
+  for k = find(~isRF)
+    minFreq = min(minFreq,freqShift+min(Program.Pulses{k}.Frequency/1e3));  % MHz -> GHz
   end
   
   % Have at least 2 GHz difference to the lowest frequency (for the frame shift)
@@ -303,12 +302,8 @@ logmsg(1,'  determining minimal required time step');
 
 % Determine maximum frequency used by microwave pulses (relative to sim freq)
 maxFreq = -inf;
-for iEvent = mwPulsePositions
-  if isfield(Exp.Sequence{iEvent},'Frequency')
-    pulseFreq = Exp.Sequence{iEvent}.Frequency/1e3;  % MHz -> GHz
-  else
-    pulseFreq = 0;
-  end
+for k = find(~isRF)
+  pulseFreq = Program.Pulses{k}.Frequency/1e3;  % MHz -> GHz
   maxFreq = max(max(abs(freqShift+pulseFreq)),maxFreq);  % pulses can be below the simulation frame
 end
 
@@ -372,34 +367,18 @@ Setup.IntTimeStep = Opt.IntTimeStep;
 logmsg(1,'  the integration time step is %0.2e microseconds',Opt.IntTimeStep);
 logmsg(1,'  the detection time step is %0.2e microseconds',Exp.DetTimeStep);
 
-% Create an empty cell array for all the events
-Events = cell(1,length(Exp.Sequence));
-nEvents = length(Exp.Sequence);
-
-Intervals = zeros(1,length(Exp.Sequence));
-
-% Setting up data structures for the pulses and events
-logmsg(1,'  parsing Exp.Sequence:');
-
-% Variables for bookkeeping of pulses and free evolution events
-% A vector to quickly identify pulses, required for the reordering if
-% pulses cross during the sequence
-isPulse = cellfun(@isstruct,Exp.Sequence);
-pulseIndices = find(isPulse);
-delayIndices = find(~isPulse);
-nPulses = length(pulseIndices);
-nDelays = length(delayIndices);
-
 if ~detectWholeSequence
-  logmsg(1,'  found %d pulse(s), %d free evolution period(s) and a detection window',nPulses,nDelays-1);
+  logmsg(1,'  found %d pulse(s), %d free evolution period(s) and a detection window',nPulses,numel(delays)-1);
 else
-  logmsg(1,'  found %d pulse(s) and %d free evolution period(s)',nPulses,nDelays);
+  logmsg(1,'  found %d pulse(s) and %d free evolution period(s)',nPulses,numel(delays));
 end
 
+polarization = 'linear';
 if isfield(Exp,'mwPolarization') && ~isempty(Exp.mwPolarization)
   if ~any(strcmp(Exp.mwPolarization,{'linear','circular'}))
     error('Exp.mwPolarization has to be ''linear'' or ''circular''.');
   end
+  polarization = char(Exp.mwPolarization);
 end
 % -------------------------------------------------------------------------
 
@@ -412,157 +391,43 @@ else
   logmsg(1,'  setting up the event structures');
 end
 
-pulses = cell(1,nPulses);
-iPulse = 1;
-for iEvent = 1:length(Exp.Sequence)
+% Settings for the wave forms of the pulses (see pulseWaveforms)
+Settings.IntTimeStep = Opt.IntTimeStep;
+Settings.DetTimeStep = Exp.DetTimeStep;
+Settings.freqShift = freqShift;
+Settings.frameShift = frameShift;
+Settings.Resonator = {};
+if includeResonator
+  Settings.Resonator = {Exp.mwFreq,Resonator.Arg1,Resonator.Arg2,Resonator.Arg3};
+end
+Settings.Mixer = Opt;
+Settings.Mixer.dt = Opt.IntTimeStep;
+Settings.rfGammaRef = Sim.rfGammaRef;
+% In the lab frame with the hyperfine enhancement, the RF operator
+% includes the electron magnetic moment, so the sampling of the RF field
+% must not drive the electron transitions (see rfTimeStep)
+Settings.maxTransitionFreq = 0;  % MHz
+if any(isRF) && frameShift==0 && Opt.rfEnhancement
+  Settings.maxTransitionFreq = Sim.maxTransitionFreq;
+end
+
+Events = cell(1,nEvents);
+EventLengths0 = zeros(1,nEvents);  % at the first point (µs)
+for iEvent = 1:nEvents
   if isPulse(iEvent)
+    k = find(pulseEvents==iEvent);
+    Wave = pulseWaveforms(Program.Pulses{k},isIdeal(k),Program.rfCarrier,...
+      Sim.pulsePhases{k},detectEvents(iEvent),Settings);
     Events{iEvent}.type = 'pulse';
-    
-    % Phases of this pulse in the phase cycle, one per row
-    if isfield(Sim,'pulsePhases')
-      thisPhaseCycle = Sim.pulsePhases{iPulse};
-    else
-      thisPhaseCycle = 0;
+    Events{iEvent}.t = Wave.t;
+    Events{iEvent}.IQ = Wave.IQ;
+    if ~isempty(Wave.ringing)
+      Events{iEvent}.Ringing = Wave.ringing;
     end
-    nPhaseSteps = size(thisPhaseCycle,1);
-    
-    if ~isfield(Exp.Sequence{iEvent},'IQ') % Pulse.IQ is being used for userdefined IQs
-      % ---------------------------------------------------------------------
-      % Pulse specific fields
-      % ---------------------------------------------------------------------
-      
-      % if no pulse type is provided, the default is a rectangular pulse
-      if ~isfield(Exp.Sequence{iEvent},'Type')
-        
-        % First check for field frequency and correct it
-        if ~isfield(Exp.Sequence{iEvent},'Frequency')
-          % if no frequency is defined, frequency is set to 0 (the carrier
-          % will be added later)
-          Exp.Sequence{iEvent}.Frequency = 0;
-          Exp.Sequence{iEvent}.Type = 'rectangular';
-          if ~isfield(Exp,'mwFreq') && ~isRFEvent(iEvent)
-            error('If you do not provide a frequency for the pulse, you need to give Exp.mwFreq.')
-          end
-        elseif ~isscalar(Exp.Sequence{iEvent}.Frequency) && (Exp.Sequence{iEvent}.Frequency(2) ~= Exp.Sequence{iEvent}.Frequency(1))
-          % make sure that, if a frequency was provided, it is not a frequency sweep
-          msg = ['Pulse at position ' num2str(iEvent) ' in Exp.Sequence: no Pulse.Type specified, assuming a monochromatice rectangular pulse, but the field Pulse.Frequency looks like a frequency-swept pulse.'];
-          error(msg);
-        else
-          Exp.Sequence{iEvent}.Type = 'rectangular';
-        end
-      elseif strcmp(Exp.Sequence{iEvent}.Type,'rectangular') && ~isfield(Exp.Sequence{iEvent},'Frequency')
-        Exp.Sequence{iEvent}.Frequency = 0;
-      end
-      
-      Pulse = Exp.Sequence{iEvent};
+    Events{iEvent}.Ideal = isIdeal(k);
+    Events{iEvent}.Channel = Program.Pulses{k}.Channel;
+    Events{iEvent}.PhaseCycle = Sim.pulsePhases{k};
 
-      if ~isfield(Pulse,'tp')
-        Pulse.tp = 0;  % ideal pulse
-      end
-      if ~isfield(Pulse,'Frequency')
-        Pulse.Frequency = [0 0];
-      end
-
-      Pulse.PhaseCycle = thisPhaseCycle;
-
-      % Gets the flip angle
-      if isfield(Exp.Sequence{iEvent},'Flip')
-        Pulse.Flip = Exp.Sequence{iEvent}.Flip;
-      elseif ~isfield(Pulse,'Qcrit') && ~isfield(Pulse,'Amplitude') && ~isfield(Pulse,'B2')
-        error('Flip angle for pulse no. %d is missing.',iPulse)
-      end
-
-      % Gets the phase for the pulse, if none is provided, the phase is
-      % assumed to be 0
-      if ~isfield(Pulse,'Phase')
-        Pulse.Phase = 0;
-      end
-
-      % Channel and time step
-      Pulse.isIdeal = isIdealEvent(iEvent);
-      Pulse.isRF = isRFEvent(iEvent);
-      if Pulse.isRF
-        Pulse.rfCarrier = rfCarrier;  % MHz
-        Pulse.rfFrame = frameShift~=0;
-        Pulse.Detected = detectEvents(iEvent);
-        % In the lab frame with the hyperfine enhancement, the RF operator
-        % includes the electron magnetic moment, so the sampling of the RF
-        % field must not drive the electron transitions (see rfTimeStep)
-        labEnhancement = ~Pulse.rfFrame && Opt.rfEnhancement;
-        if labEnhancement
-          Pulse.maxTransitionFreq = Sim.maxTransitionFreq;  % MHz
-        else
-          Pulse.maxTransitionFreq = 0;
-        end
-        Pulse.TimeStep = rfTimeStep(Pulse,Exp.DetTimeStep);
-        if ~isfield(Pulse,'B2') && isfield(Sim,'rfGammaRef') && ~isempty(Sim.rfGammaRef)
-          Pulse.rfGammaRef = Sim.rfGammaRef;
-        end
-      else
-        Pulse.TimeStep = Opt.IntTimeStep;
-      end
-
-      % Wave forms of all steps of the phase cycle
-      for iPCstep = 1 : nPhaseSteps
-        [t,IQ,ringing] = pulseWaveform(Pulse,iPCstep,Opt,freqShift,includeResonator,Resonator,Exp);
-        if ~isempty(ringing)
-          Events{iEvent}.Ringing = ringing;
-        end
-        Events{iEvent}.IQ(iPCstep,:) = IQ;
-      end
-      Events{iEvent}.Ideal = Pulse.isIdeal;
-      Events{iEvent}.Channel = 'mw';
-      if Pulse.isRF
-        Events{iEvent}.Channel = 'rf';
-      end
-
-    else
-      % User-defined waveform (Pulse.IQ): a single waveform, or a cell
-      % array with one waveform per point of an indirect dimension (the
-      % first one is used here)
-      if iscell(Exp.Sequence{iEvent}.IQ)
-        userIQ = Exp.Sequence{iEvent}.IQ{1};
-      else
-        userIQ = Exp.Sequence{iEvent}.IQ;
-      end
-      checkUserIQ(userIQ,iEvent);
-
-      % look for the time axis Pulse.t that corresponds to Pulse.IQ
-      if ~isfield(Exp.Sequence{iEvent},'t')
-        errMsg = ['A userdefined IQ was used for the pulse on position ' num2str(iEvent) ' in Exp.Sequence but the time axis is missing. Please provide it through Pulse.t.' ];
-        error(errMsg);
-      else
-        if iscell(Exp.Sequence{iEvent}.t)
-          Pulse.TimeStep = Exp.Sequence{iEvent}.t{1}(2) - Exp.Sequence{iEvent}.t{1}(1);
-          tIQ = Exp.Sequence{iEvent}.t{1};
-        else
-          Pulse.TimeStep = Exp.Sequence{iEvent}.t(2) - Exp.Sequence{iEvent}.t(1);
-          tIQ = Exp.Sequence{iEvent}.t;
-        end
-        Pulse.userIQ.t = Exp.Sequence{iEvent}.t;
-      end
-      
-      % Wave forms of all steps of the phase cycle
-      [t,Events{iEvent}.IQ,ringing] = userWaveforms(tIQ,userIQ,thisPhaseCycle,Opt,frameShift,includeResonator,Resonator,Exp);
-      if ~isempty(ringing)
-        Events{iEvent}.Ringing = ringing;
-      end
-      
-      Pulse.userIQ.IQ = Exp.Sequence{iEvent}.IQ;
-      Pulse.PhaseCycle = thisPhaseCycle;
-      Pulse.isIdeal = false;
-      Pulse.isRF = false;
-      Events{iEvent}.Ideal = false;
-      Events{iEvent}.Channel = 'mw';
-
-    end
-    
-    % Store the time axis of the pulse in the Events structure
-    Events{iEvent}.t = t;
-    
-    % Store the PhaseCycle in the Event structure
-    Events{iEvent}.PhaseCycle = thisPhaseCycle;
-    
     % Frequency (GHz) of the microwave carrier in the simulation frame. The
     % pulse shape was shifted into the simulation frame on the time axis of
     % the pulse, and sf_propagate adds the carrier phase at the start time of the
@@ -573,39 +438,33 @@ for iEvent = 1:length(Exp.Sequence)
     % GHz), on the same sequence clock. In a shifted simulation frame, they
     % are propagated in a nuclear frame rotating at FrameFreq (see
     % rfFrameParameters).
-    if Pulse.isRF
-      [Events{iEvent}.FrameOffset,Events{iEvent}.FrameFreq,Events{iEvent}.FrameBand] = ...
-        rfFrameParameters(Pulse);
-    else
-      Events{iEvent}.FrameOffset = freqShift;
-    end
+    Events{iEvent}.FrameOffset = Wave.FrameOffset;
 
-    % Polarization of the microwave field (linear by default), used by
-    % sf_propagationsetup to build the pulse Hamiltonian
-    if Pulse.isRF
+    % Time step of the waveform, with which the pulse is integrated and
+    % detected
+    Events{iEvent}.TimeStep = Wave.TimeStep;
+
+    if isRF(k)
+      Events{iEvent}.FrameFreq = Wave.FrameFreq;
+      Events{iEvent}.FrameBand = Wave.FrameBand;
       Events{iEvent}.Polarization = 'linear';
-    elseif isfield(Exp,'mwPolarization') && ~isempty(Exp.mwPolarization)
-      Events{iEvent}.Polarization = char(Exp.mwPolarization);
+      % Lookup table of the propagators (see pulsePropagators in sf_propagate)
+      % with a finer amplitude resolution than for microwave pulses: RF
+      % pulses stepped with the lab-frame field have thousands of steps, and
+      % the rounding of the field to 1024 levels gave errors of up to 2e-4
+      % relative to the echo, which depended on the RF phase.
+      Events{iEvent}.vertRes = 8192;
     else
-      Events{iEvent}.Polarization = 'linear';
+      % Polarization of the microwave field, used by sf_propagationsetup to
+      % build the pulse Hamiltonian
+      Events{iEvent}.Polarization = polarization;
     end
-    
-    % Temporarily store pulse paramaters to avoid reassigning them for creating the
-    % vary table
-    Pulse.EventIndex = iEvent;
-    pulses{iPulse} = Pulse;
-    iPulse = iPulse + 1;
-    
-    Intervals(iEvent) = t(end);
   else
-    % ---------------------------------------------------------------------
-    % Fields specific for delays/free
-    % ---------------------------------------------------------------------
     Events{iEvent}.type = 'free evolution';
-    Events{iEvent}.t = Exp.Sequence{iEvent};
-    
-    Intervals(iEvent) = Exp.Sequence{iEvent};
+    Events{iEvent}.t = delays(delayEvents==iEvent);
+    Events{iEvent}.TimeStep = Opt.IntTimeStep;
   end
+  EventLengths0(iEvent) = Events{iEvent}.t(end);
   
   % -----------------------------------------------------------------------
   % General fields
@@ -632,19 +491,7 @@ for iEvent = 1:length(Exp.Sequence)
   % Store an empty propagation structure, filled in by sf_propagate
   Events{iEvent}.Propagation = [];
   
-  % Store the time steps, which will be needed in sf_propagate to calculate time
-  % axis and propagators: pulses are integrated and detected with
-  % TimeStep, detected free evolution is computed at steps of DetTimeStep
-  Events{iEvent}.TimeStep = Opt.IntTimeStep;
-  if isfield(Events{iEvent},'Channel') && strcmp(Events{iEvent}.Channel,'rf')
-    Events{iEvent}.TimeStep = Pulse.TimeStep;  % RF waveform step
-    % Lookup table of the propagators (see pulsePropagators in sf_propagate)
-    % with a finer amplitude resolution than for microwave pulses: RF
-    % pulses stepped with the lab-frame field have thousands of steps, and
-    % the rounding of the field to 1024 levels gave errors of up to 2e-4
-    % relative to the echo, which depended on the RF phase.
-    Events{iEvent}.vertRes = 8192;
-  end
+  % Time step of the detected free evolution
   Events{iEvent}.DetTimeStep = Exp.DetTimeStep;
   
   % Keep track of the frameshift
@@ -658,11 +505,11 @@ end
 if includeResonator
   logmsg(1,'  checking for pulse overlap due to ringing from resonator:');
   
-  for iEvent = pulseIndices
+  for iEvent = pulseEvents
     followingEvent = iEvent + 1;
-    if followingEvent <= length(Exp.Sequence) && strcmp(Events{followingEvent}.type,'pulse')
+    if followingEvent <= nEvents && strcmp(Events{followingEvent}.type,'pulse')
       error('When using a resonator, pulses need to be separated by inter pulse delays to accommodate for ringing from the resonator.')
-    elseif followingEvent <= length(Exp.Sequence)
+    elseif followingEvent <= nEvents
       ShortenedDelay = Events{followingEvent}.t - Events{iEvent}.Ringing;
       if ShortenedDelay < 0
         Msg = ['Event ' num2str(followingEvent) ' (a delay) is too short to accommodate ringing of the preceding pulse.'];
@@ -677,420 +524,102 @@ end
 % Creates the Vary structure
 % -------------------------------------------------------------------------
 
-%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
-% Switching incrementation scheme to off for now, this will be an option
-% later on, and will decide on how the incremenation tables are stored. For
-% the incrementationscheme only linear increments can be used, and the data
-% structure can therefore be reduced.
-incrementationScheme = false;
-%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
-
-if isfield(Exp,'nPoints')
-  logmsg(1,'-validating indirect dimensions------------------------');
-  nDimensions = length(Exp.nPoints);
-  Vary.Points = Exp.nPoints;
-  
-  % Layout the Incrementation data structure
-  if incrementationScheme
-    Vary.IncrementationTable = zeros(nEvents,nDimensions);
-  else
-    Vary.IncrementationTable = cell(1,nDimensions);
-  end
-  
-  % This cell array will carry all the modifications that are being made to
-  % a pulse in any dimension - each element corresponds to a pulse and will
-  % contain the dimensions, fields and values that are to be changed
-  PulseModifications = cell(1,nPulses);
-  
-  % -----------------------------------------------------------------------
-  % Loop over all the provided dimensions and process the input - for
-  % changing delays or pulse positions, incrementation tables can be
-  % created for each dimension. If pulse parameters are changed, the
-  % changed pulse parameters are stored in PulseModifications. After all
-  % dimensions have been checked, the values stored in Pulse
-  % -----------------------------------------------------------------------
+nDimensions = numel(Program.Dims);
+if nDimensions>0
+  logmsg(1,'-setting up indirect dimensions------------------------');
+  Vary.Points = [Program.Dims.nPoints];
   logmsg(1,'  found %d indirect dimension(s)',nDimensions);
   logmsg(1,'  with a total %d data points',prod(Vary.Points));
-  for iDimension = 1 : nDimensions
-    logmsg(1,'  parsing dimension no. %d',iDimension);
-    % If it is not possible to use a predefined incrementation scheme,
-    % incrementation tables are created for each individual dimension, that
-    % contain all the changes to event lengths for all events in the
-    % corresponding dimension. This also allows to use non-linear
-    % increments
-    if ~incrementationScheme
-      IncrementationTable = zeros(nEvents,Vary.Points(iDimension));
-    end
-    
-    if nDimensions == 1
-      if isfield(Exp,'Dim')
-        error('You provided Exp.Dim, please always provide Dim with a number, e.g Exp.Dim1.')
+
+  % Changes of the event lengths along each dimension, and the dimensions
+  % that change each pulse
+  Vary.IncrementationTable = cell(1,nDimensions);
+  changesPulse = false(nPulses,nDimensions);
+  for d = 1:nDimensions
+    IncrementationTable = zeros(nEvents,Vary.Points(d));
+    for C = Program.Dims(d).Changes
+      switch C.type
+        case 'delay'
+          iEvent = delayEvents(C.index);
+          IncrementationTable(iEvent,:) = IncrementationTable(iEvent,:) + C.values.';
+        case 'pulse'
+          changesPulse(C.index,d) = true;
+        case 'rfCarrier'
+          changesPulse(isRF,d) = true;
       end
     end
-    
-    dimX = ['Dim' num2str(iDimension)];
-    
-    if ~isfield(Exp,dimX)
-      msg = ['You requested a ' num2str(nDimensions) '-dimensional experiment, but Exp.Dim' num2str(iDimension) ' is missing.'];
-      error(msg);
-    end
-    
-    % Scans all the lines of the Dim field. Each line can contain multiple
-    % events/fields
-    for iLine = 1 : size(Exp.(dimX),1)
-      % Gets the string, that lists the events/fields that are to be
-      % changed
-      FullString = Exp.(dimX){iLine,1};
-      
-      % changed values are seperated with commas, optionally with spaces
-      SplitStrings = strtrim(regexp(FullString,',','split'));
-      
-      % Loops over all entries in the current line
-      for iModifiedEvent = 1 : length(SplitStrings)
-        FieldIndex = [];
-        % RF carrier frequency: changes the carrier of all RF pulses
-        if strcmp(strtrim(SplitStrings{iModifiedEvent}),'rfFreq')
-          rfPulses = find(cellfun(@(P)P.isRF,pulses));
-          if isempty(rfPulses)
-            error('Exp.%s changes rfFreq, but the sequence has no RF pulses.',dimX);
-          end
-          for iP = rfPulses
-            newMod = {iDimension 'rfCarrier' Exp.(dimX){iLine,2} []};
-            if isempty(PulseModifications{iP})
-              PulseModifications{iP} = newMod;
-            else
-              PulseModifications{iP}(end+1,:) = newMod;
-            end
-          end
-          continue
-        end
-        if any(strcmp(strtrim(SplitStrings{iModifiedEvent}),{'mwFreq','Field'}))
-          error('Indirect dimensions over Exp.%s are not supported yet.',strtrim(SplitStrings{iModifiedEvent}));
-        end
-        % modified pulses are defined through p#.Field and if a '.' is
-        % found, the string is split again. Delays are ignored this way
-        Strings = regexp(SplitStrings{iModifiedEvent},'\.','split');
-        
-        EventType = Strings{1}(1);
-        EventSpecificIndex = str2double(Strings{1}(2:end));
-        
-        % The field index allows to increment a value of a pulse parameter
-        % that is given as vector, eg the inital and final order of a HS
-        % pulse: Exp.Dim1 = {'p2.n(2)' 0.5}; --> Field Index gets the (2)
-        if length(Strings) == 2
-          pars = regexp(Strings{2},'\(|\)','split');
-          Strings{2} = pars{1};
-          if length(pars) > 1
-            FieldIndex = str2double(pars{2});
-          end
-        end
-        
-        % check if user provided incrementation vector has the correct
-        % length
-        if (length(Strings) ~= 2 || ~strcmp(Strings{2},'IQ'))
-          % determined whether user wants to modify Pulse.IQ
-          if length(Strings) ~= 2 || ~strcmp(Strings{2},'Frequency') || isscalar(Exp.(dimX){iLine,2}) || ~any(size(Exp.(dimX){iLine,2},1) == [1 Exp.nPoints(iDimension)-1])
-            % determined if field was p1.Frequency
-            if ~isscalar(Exp.(dimX){iLine,2}) && length(Exp.(dimX){iLine,2}) ~= Exp.nPoints(iDimension)
-              % checked for correct length
-              message = ['The number of points provided for Dimension ' num2str(iDimension) ' does not match the length of the vector in the Exp.Dim structure.'];
-              error(message);
-            end
-          end
-        end
-        
-        % -----------------------------------------------------------------
-        % Different Processing for a pulse 'p' and a free evolution
-        % event/delay 'd'
-        % -----------------------------------------------------------------
-        switch EventType
-          case 'p'
-            % Convert the index as provided in the Dimension structure to
-            % an eventnumber and pulsenumber
-            EventNumber = pulses{EventSpecificIndex}.EventIndex;
-            PulseNumber = EventSpecificIndex;
-            
-            % Gets the field that is to be modified
-            if isscalar(Strings)
-              message = ['You requested a pulse to be changed in Exp.' (dimX) ' but did not specify the field.'];
-              error(message)
-            end
-            
-            Field = Strings{2};
-            
-            % Catch if user defines pulse length as 't' instead of 'tp'
-            if strcmp(Field,'t')
-              Field = 'tp';
-            end
-            
-            switch Field
-              % If the field is 'Position', the surrounding events (which
-              % have to be delays) are changed in length. This is written
-              % to the incrementation table
-              case 'Position'
-                surroundingEvents = [EventNumber-1 EventNumber+1];
-                
-                if any(surroundingEvents>nEvents)
-                  error('Moving pulses can not be the first or last event in your Exp structure.')
-                end
-                
-                % get the Increment
-                dt = Exp.(dimX){iLine,2};
-                
-                if ~incrementationScheme
-                  if isscalar(dt)
-                    IncrementationTable(surroundingEvents(1),:) = IncrementationTable(surroundingEvents(1),:) + (0:Vary.Points(iDimension)-1)*dt;
-                    IncrementationTable(surroundingEvents(2),:) = IncrementationTable(surroundingEvents(2),:) - (0:Vary.Points(iDimension)-1)*dt;
-                  else
-                    IncrementationTable(surroundingEvents(1),1:end) = IncrementationTable(surroundingEvents(1),1:end) + dt;
-                    IncrementationTable(surroundingEvents(2),1:end) = IncrementationTable(surroundingEvents(2),1:end) - dt;
-                  end
-                else
-                  Vary.IncrementationTable(surroundingEvents(1),iDimension) = Vary.IncrementationTable(surroundingEvents(1),iDimension) + dt;
-                  Vary.IncrementationTable(surroundingEvents(2),iDimension) = Vary.IncrementationTable(surroundingEvents(2),iDimension) - dt;
-                end
-                
-              case 'IQ'
-                if isempty(PulseModifications{PulseNumber})
-                  PulseModifications{PulseNumber} = {iDimension Field [] []};
-                else
-                  n = size(PulseModifications{PulseNumber},1);
-                  PulseModifications{PulseNumber}{n+1,1} = iDimension;
-                  PulseModifications{PulseNumber}{n+1,2} = Field;
-                end
-                
-              otherwise
-                % If not the position is changed it is a pulse parameter.
-                % All pulse parameters are first stored in  a seperate
-                % structure, called PulseModifications. Each dimension can
-                % add fields and values to it. Only after all dimensions
-                % have been checked for pulse modifications, the pulses can
-                % be calculated and stored in the Vary structure
-                if isempty(PulseModifications{PulseNumber})
-                  PulseModifications{PulseNumber} = {iDimension Field Exp.(dimX){iLine,2} FieldIndex};
-                else
-                  n = size(PulseModifications{PulseNumber},1);
-                  PulseModifications{PulseNumber}{n+1,1} = iDimension;
-                  PulseModifications{PulseNumber}{n+1,2} = Field;
-                  PulseModifications{PulseNumber}{n+1,3} = Exp.(dimX){iLine,2};
-                  PulseModifications{PulseNumber}{n+1,4} = FieldIndex;
-                end
-            end
-            
-          case 'd'
-            % If a delay is changed, the incrementation/decrementation is
-            % written to the incrementation table of the corresponding
-            % dimension
-            EventNumber = delayIndices(EventSpecificIndex);
-            
-            % Increment
-            dt = Exp.(dimX){iLine,2};
-            
-            if ~incrementationScheme
-              if isscalar(dt)
-                IncrementationTable(EventNumber(1),:) = IncrementationTable(EventNumber(1),:) + (0:Vary.Points(iDimension)-1)*dt;
-              else
-                IncrementationTable(EventNumber(1),1:end) = IncrementationTable(EventNumber(1),1:end) + dt;
-              end
-            else
-              Vary.IncrementationTable(EventNumber(1),iDimension) = Vary.IncrementationTable(EventNumber(1),iDimension) + dt;
-            end
-        end
-      end
-    end
-    
-    % Stores the IncrementationTable dimension specific
-    if ~incrementationScheme && any(any(IncrementationTable))
-      Vary.IncrementationTable{iDimension} = IncrementationTable;
+    if any(IncrementationTable(:))
+      Vary.IncrementationTable{d} = IncrementationTable;
     end
   end
   
-  % -----------------------------------------------------------------------
-  % The following part checks for pulse overlap and precomputes the wave
-  % forms for pulses that are variied
-  % -----------------------------------------------------------------------
-  nDataPoints = prod(Vary.Points);
-  DimensionIndices = ones(1,nDimensions);
-  
-  % For each data point, the originial/starting values for the pulses are
-  % required
-  InitialPulses = pulses;
-  
-  % Each pulse that is modified will have all its waveforms stored in
-  % Vary.Pulses{iPulse}. Vary.Pulses{iPulse} is a cell array with the
-  % dimensionality of points in the dimension that it is being changed in.
-  % If for example the pulse is changed along the first dimension the size
-  % of Vary.Pulses{iPulse} is [nDim1 1 1 ...], if it is changed along the
-  % second dimension [1 nDim2 1 1 ...] or if along all dimension [nDim1
-  % nDim2 nDim3 nDim4 ...]
+  % Each pulse that changes has its waveforms stored in Vary.Pulses{iPulse},
+  % in cell arrays with the dimensionality of the points in the dimensions
+  % that change it. If for example the pulse is changed along the first
+  % dimension, their size is [nDim1 1 1 ...], along the second dimension [1
+  % nDim2 1 1 ...], and along all dimensions [nDim1 nDim2 nDim3 ...]
   Vary.Pulses = cell(1,nPulses);
   
-  % Loop over all DataPoints/Aquisitions and check for pulse overlap and
-  % compute pulse shapes if they are changed
+  if includeResonator
+    Ringing0 = cellfun(@(E) E.Ringing,Events(pulseEvents));  % at the first point
+  end
+  
+  % Loop over all data points, compute the wave forms of the pulses that
+  % change, and check for pulse overlap
   logmsg(1,'  creating the Vary structure that contains all required wave forms and delay changes');
-  for iDataPoint = 1 : nDataPoints
-    % Load starting values for pulses and event lengths
-    pulses = InitialPulses;
-    EventLengths = Intervals;
+  for iDataPoint = 1 : prod(Vary.Points)
+    sub = cell(1,nDimensions);
+    [sub{:}] = ind2sub([Vary.Points 1],iDataPoint);
+    point = [sub{:}];
+    EventLengths = EventLengths0;
+    if includeResonator, Ringing = Ringing0; end
     
-    % ---------------------------------------------------------------------
-    % First we need to loop over all pulses and check them for
-    % modifications
-    % ---------------------------------------------------------------------
-    for iPulse = 1 : nPulses
-      % if this pulse is changed, set the values for the pulse parameters
-      % accordingly
-      if ~isempty(PulseModifications{iPulse})
-        % Create and index for storing the pulse shapes in
-        % Vary.Pulses{iPulse}
-        pulses{iPulse}.ArrayIndex = ones(1,length(DimensionIndices));
-        
-        IQindex = 0;
-        for iModification = 1 : size(PulseModifications{iPulse},1)
-          if strcmp(PulseModifications{iPulse}{iModification,2},'IQ')
-            IQindex = IQindex + 1;
-          end
+    % Pulses
+    for iPulse = find(any(changesPulse,2)).'
+      iEvent = pulseEvents(iPulse);
+
+      % Position of the wave forms in the arrays: index 1 along the
+      % dimensions that do not change the pulse
+      idx = point;
+      idx(~changesPulse(iPulse,:)) = 1;
+      isNew = isequal(idx,point);  % otherwise computed at an earlier point
+      idx = num2cell(idx);
+
+      Varied = Vary.Pulses{iPulse};
+      if isNew
+        PointProgram = sf_programpoint(Program,1:nDimensions,point);
+        Pulse = PointProgram.Pulses{iPulse};
+        if isIdealPulse(Pulse)~=isIdeal(iPulse)
+          error(['The length tp of pulse %d is zero at some points and nonzero at others. The full engine ' ...
+            'cannot change between ideal and finite pulses along an indirect dimension.'],iPulse);
         end
-        
-        if ~IQindex
-          
-          for iModification = 1 : size(PulseModifications{iPulse},1)
-            % Load Modifications
-            Dimension = PulseModifications{iPulse}{iModification,1};
-            Field = PulseModifications{iPulse}{iModification,2};
-            Increment = PulseModifications{iPulse}{iModification,3};
-            FieldIndex = PulseModifications{iPulse}{iModification,4};
-            % Write modifications to pulse structure
-            if isscalar(Increment) || (strcmp(Field,'Frequency') && size(Increment,1) == 1)
-              if isempty(FieldIndex)
-                pulses{iPulse}.(Field) = pulses{iPulse}.(Field) + Increment*(DimensionIndices(Dimension)-1);
-              else
-                if isscalar(Increment)
-                  pulses{iPulse}.(Field)(FieldIndex) = pulses{iPulse}.(Field)(FieldIndex) + Increment*(DimensionIndices(Dimension)-1);
-                else
-                  pulses{iPulse}.(Field)(FieldIndex) = pulses{iPulse}.(Field)(FieldIndex) + Increment(DimensionIndices(Dimension));
-                end
-              end
-            else
-              if strcmp(Field,'Frequency')
-                pulses{iPulse}.(Field) = pulses{iPulse}.(Field) + Increment(DimensionIndices(Dimension),:);
-              else
-                if isempty(FieldIndex)
-                  pulses{iPulse}.(Field) = pulses{iPulse}.(Field) + Increment(DimensionIndices(Dimension));
-                else
-                  pulses{iPulse}.(Field)(FieldIndex) = pulses{iPulse}.(Field)(FieldIndex) + Increment(DimensionIndices(Dimension));
-                end
-              end
-            end
-            % Adapt indexing according to dimension
-            pulses{iPulse}.ArrayIndex(Dimension) = DimensionIndices(Dimension);
-          end
-
-          % RF pulses: time step for the RF frequency of this point
-          if pulses{iPulse}.isRF
-            pulses{iPulse}.TimeStep = rfTimeStep(pulses{iPulse},Exp.DetTimeStep);
-          end
-
-          % Convert array into cell for indexing
-          ArrayIndex = num2cell(pulses{iPulse}.ArrayIndex);
-              
-          % Compute wave form and store it
-          for iPCstep = 1 : size(pulses{iPulse}.PhaseCycle,1)
-            [t,IQ,ringing] = pulseWaveform(pulses{iPulse},iPCstep,Opt,freqShift,includeResonator,Resonator,Exp);
-            if ~isempty(ringing)
-              Vary.Pulses{iPulse}.Ringing(ArrayIndex{:}) = ringing;
-            end
-            % ... and stores it in the vary structure
-            Vary.Pulses{iPulse}.IQs{ArrayIndex{:}}(iPCstep,:) = IQ;
-          end
-
-          Vary.Pulses{iPulse}.ts{ArrayIndex{:}} = t;
-          if pulses{iPulse}.isRF
-            [Vary.Pulses{iPulse}.FrameOffsets{ArrayIndex{:}},...
-              Vary.Pulses{iPulse}.FrameFreqs{ArrayIndex{:}},...
-              Vary.Pulses{iPulse}.FrameBands{ArrayIndex{:}}] = rfFrameParameters(pulses{iPulse});
-            Vary.Pulses{iPulse}.TimeSteps{ArrayIndex{:}} = pulses{iPulse}.TimeStep;
-          end
-          
-          
-        else
-          % if user wants to change p1.IQ (user provided IQ)
-          
-          if IQindex < size(PulseModifications{iPulse},1)
-            errMsg = ['It is not possible to combine changing pulse parameters with user defined IQ, please check your Dim input for Pulse ' (num2str(iPulse)) '.'];
-            error(errMsg)
-          end
-          
-          if size(PulseModifications{iPulse},1) == 1
-            Dimension = PulseModifications{iPulse}{1,1};
-            IndexToLoad = DimensionIndices(Dimension);
-            IndexToSave = ones(1,length(DimensionIndices));
-            IndexToSave(Dimension) = DimensionIndices(Dimension);
-            ArrayIndex = num2cell(IndexToSave);
-            
-            userIQ = pulses{iPulse}.userIQ.IQ{IndexToLoad};
-            
-            tIQ = pulses{iPulse}.userIQ.t{IndexToLoad};
-          else
-            IndexToLoad = ones(1,length(DimensionIndices));
-            
-            for iModification = 1 : size(PulseModifications{iPulse},1)
-              Dimension = PulseModifications{iPulse}{iModification,1};
-              IndexToLoad(Dimension) = DimensionIndices(Dimension);
-            end
-            ArrayIndex = num2cell(IndexToLoad);
-            
-            userIQ = pulses{iPulse}.userIQ.IQ{ArrayIndex{:}};
-            
-            tIQ = pulses{iPulse}.userIQ.t{ArrayIndex{:}};
-            
-          end
-          
-          % Wave forms of all steps of the phase cycle
-          checkUserIQ(userIQ,pulses{iPulse}.EventIndex);
-          [t,Vary.Pulses{iPulse}.IQs{ArrayIndex{:}},ringing] = userWaveforms(tIQ,userIQ,...
-            pulses{iPulse}.PhaseCycle,Opt,frameShift,includeResonator,Resonator,Exp);
-          if ~isempty(ringing)
-            Vary.Pulses{iPulse}.Ringing(ArrayIndex{:}) = ringing;
-          end
-          
-          Vary.Pulses{iPulse}.ts{ArrayIndex{:}} = t;
-          
-        end
-        
-        % Write pulse length to EventLengths
+        Wave = pulseWaveforms(Pulse,isIdeal(iPulse),PointProgram.rfCarrier,...
+          Sim.pulsePhases{iPulse},detectEvents(iEvent),Settings);
+        Varied.IQs{idx{:}} = Wave.IQ;
+        Varied.ts{idx{:}} = Wave.t;
         if includeResonator
-          EventLengths(pulses{iPulse}.EventIndex) = t(end) - Vary.Pulses{iPulse}.Ringing(ArrayIndex{:});
-        else
-          EventLengths(pulses{iPulse}.EventIndex) = t(end);
+          Varied.Ringing(idx{:}) = Wave.ringing;
         end
+        if isRF(iPulse)
+          Varied.FrameOffsets{idx{:}} = Wave.FrameOffset;
+          Varied.FrameFreqs{idx{:}} = Wave.FrameFreq;
+          Varied.FrameBands{idx{:}} = Wave.FrameBand;
+          Varied.TimeSteps{idx{:}} = Wave.TimeStep;
+        end
+        Vary.Pulses{iPulse} = Varied;
+      end
+
+      EventLengths(iEvent) = Varied.ts{idx{:}}(end);
+      if includeResonator
+        Ringing(iPulse) = Varied.Ringing(idx{:});
+        EventLengths(iEvent) = EventLengths(iEvent) - Ringing(iPulse);
       end
     end
     
-    % ---------------------------------------------------------------------
-    % Now we loop over all dimensions and load the delays from the
-    % IncrementationTables
-    %----------------------------------------------------------------------
-    
-    for iDimension = 1 : nDimensions
-      % Check if IncrementationTable is not empty
-      if ~incrementationScheme && ~isempty(Vary.IncrementationTable{iDimension})
-        % Find Events that are modified...
-        modifiedEvents = find(Vary.IncrementationTable{iDimension}(:,DimensionIndices(iDimension)));
-        % ... and change them in EventLengths
-        if ~isempty(modifiedEvents)
-          for i = 1 : length(modifiedEvents)
-            EventLengths(modifiedEvents(i)) = EventLengths(modifiedEvents(i)) + Vary.IncrementationTable{iDimension}(modifiedEvents(i),DimensionIndices(iDimension));
-          end
-        end
-      elseif incrementationScheme
-        % Find Events that are modified...
-        modifiedEvents = find(Vary.IncrementationTable(:,iDimension));
-        if ~isempty(modifiedEvents)
-          for i = 1 : length(modifiedEvents)
-            EventLengths(modifiedEvents(i)) = EventLengths(modifiedEvents(i)) + Vary.IncrementationTable(modifiedEvents(i),iDimension)*(DimensionIndices(iDimension)-1);
-          end
-        end
+    % Delays
+    for d = 1:nDimensions
+      if ~isempty(Vary.IncrementationTable{d})
+        EventLengths = EventLengths + Vary.IncrementationTable{d}(:,point(d)).';
       end
     end
     
@@ -1102,7 +631,7 @@ if isfield(Exp,'nPoints')
     if includeResonator
       for iPulse = 1:nPulses
         % get position of the current pulse in the reordered sequence
-        thisEvent = find(newSequence == pulseIndices(iPulse));
+        thisEvent = find(newSequence == pulseEvents(iPulse));
         % Get original Event number of the following event and if...
         if thisEvent == length(newSequence)
           break
@@ -1112,15 +641,9 @@ if isfield(Exp,'nPoints')
           %...the following event is a pulse, create an error
           error('When using a resonator, pulses need to be separated by inter pulse delays to accommodate for ringing from the resonator.')
         else
-          %...else the duration of the ringing is being loaded...
-          if ~isempty(Vary.Pulses{iPulse})
-            Ringing = Vary.Pulses{iPulse}.Ringing(ArrayIndex{:});
-          else
-            Ringing = Events{pulseIndices(iPulse)}.Ringing;
-          end
-          %...and the following delay is shortened by the correspoding
-          % length
-          ShortenedDelay = newEventLengths(thisEvent+1) - Ringing;
+          %...else the following delay is shortened by the duration of the
+          % ringing
+          ShortenedDelay = newEventLengths(thisEvent+1) - Ringing(iPulse);
           if ShortenedDelay < 0
             % if the delay is to short and now becomes negative, an error
             % is returned
@@ -1148,16 +671,6 @@ if isfield(Exp,'nPoints')
       end
     end
     
-    % Increment Dimension index
-    for d = nDimensions:-1:1
-      if DimensionIndices(d) < Vary.Points(d)
-        DimensionIndices(d) = DimensionIndices(d)+1;
-        break;
-      else
-        DimensionIndices(d) = 1;
-      end
-    end
-    
   end
 end
 
@@ -1166,9 +679,70 @@ logmsg(1,'  pulse sequence parsed successfully!');
 end
 
 %-------------------------------------------------------------------------------
-% pulseWaveform  Wave form of a pulse for one step of its phase cycle
+% pulseWaveforms  Wave forms of a pulse for all steps of its phase cycle
 %
-%   [t,IQ,ringing] = pulseWaveform(Pulse,iPCstep,Opt,freqShift,includeResonator,Resonator,Exp)
+%   Wave = pulseWaveforms(Pulse,isIdeal,rfCarrier,phases,detected,Settings)
+%
+%   Input:
+%     Pulse      pulse, from sf_pulseprogram or sf_programpoint; of several
+%                user-defined waveforms, the first one is used
+%     isIdeal    true for ideal pulses
+%     rfCarrier  RF carrier frequency (MHz), 0 without a carrier
+%     phases     phases (radians), one row per phase cycle step
+%     detected   true if the signal is detected during the pulse
+%     Settings   structure with fields
+%       IntTimeStep        integration time step (µs)
+%       DetTimeStep        detection time step (µs)
+%       freqShift          frequency (GHz) of the microwave carrier in the
+%                          simulation frame
+%       frameShift         simulation frame frequency (GHz)
+%       Resonator          arguments of resonator() after the waveform, cell
+%                          array; empty without resonator
+%       Mixer              options for rfmixer()
+%       rfGammaRef         gyromagnetic ratio (MHz/mT) for RF pulses without
+%                          B2, can be empty
+%       maxTransitionFreq  see rfTimeStep
+%
+%   Output:
+%     Wave       structure with fields
+%       t            time axis (µs); [0 0] for ideal pulses
+%       IQ           wave forms in the simulation frame, one row per step;
+%                    single numbers for ideal pulses
+%       ringing      duration (µs) of the resonator ringing, empty without
+%                    resonator
+%       TimeStep     time step (µs)
+%       FrameOffset, FrameFreq, FrameBand   see sf_buildevents
+function Wave = pulseWaveforms(Pulse,isIdeal,rfCarrier,phases,detected,Settings)
+
+Wave.TimeStep = Settings.IntTimeStep;
+Wave.FrameOffset = Settings.freqShift;
+Wave.FrameFreq = [];
+Wave.FrameBand = [];
+
+Pulse.isIdeal = isIdeal;
+Pulse.isRF = strcmp(Pulse.Channel,'rf');
+if Pulse.isRF
+  Pulse.rfCarrier = rfCarrier;  % MHz
+  Pulse.rfFrame = Settings.frameShift~=0;
+  Pulse.Detected = detected;
+  Pulse.maxTransitionFreq = Settings.maxTransitionFreq;  % MHz
+  Wave.TimeStep = rfTimeStep(Pulse,Settings.DetTimeStep);
+  [Wave.FrameOffset,Wave.FrameFreq,Wave.FrameBand] = rfFrameParameters(Pulse);
+end
+Pulse.TimeStep = Wave.TimeStep;
+startPhase = Pulse.Phase;
+if isfield(Pulse,'IQ'), startPhase = 0; end  % Pulse.Phase does not apply to user-defined waveforms
+for iStep = 1:size(phases,1)
+  Pulse.Phase = startPhase + phases(iStep);
+  [Wave.t,IQ,Wave.ringing] = pulseWaveform(Pulse,Settings);
+  Wave.IQ(iStep,:) = IQ;
+end
+end
+
+%-------------------------------------------------------------------------------
+% pulseWaveform  Wave form of a pulse
+%
+%   [t,IQ,ringing] = pulseWaveform(Pulse,Settings)
 %
 %   Computes the wave form in the simulation frame:
 %   - Ideal microwave pulses: t = 0 and a single complex number
@@ -1180,57 +754,49 @@ end
 %     simulation frame (Pulse.rfFrame), the envelope relative to the center
 %     frequency f0 of Pulse.Frequency instead, i.e. without the carrier and
 %     with exp(-2i*pi*f0*t). Without B2, the amplitude is nominal: the flip
-%     angle of a bare nucleus with the gyromagnetic ratio Pulse.rfGammaRef
+%     angle of a bare nucleus with the gyromagnetic ratio Settings.rfGammaRef
 %     (MHz/mT).
 %   - Finite microwave pulses: from pulse(), through the resonator, shifted
 %     to the simulation frame.
+%   - User-defined waveforms, upconverted with the carrier at Exp.mwFreq:
+%     multiplied with the phase factor, through the resonator, shifted to
+%     the simulation frame and resampled with the integration time step.
 %
 %   Input:
-%     Pulse             pulse parameters (see pulse()), with additional fields
+%     Pulse             pulse parameters (see pulse()), or IQ and t, and
+%                       Phase (radians), with additional fields
 %       isIdeal, isRF     pulse type
-%       PhaseCycle        phases (radians), one row per phase cycle step
 %       rfCarrier         RF carrier frequency (MHz, 0 without a carrier),
 %                         RF pulses
 %       rfFrame           true for the envelope in the nuclear RF frame,
 %                         RF pulses
 %       B2                RF field amplitude (mT), RF pulses, optional
-%       rfGammaRef        gyromagnetic ratio (MHz/mT), RF pulses without B2
-%     iPCstep           index of the phase cycle step
-%     Opt               options; uses IntTimeStep
-%     freqShift         frequency (GHz) of the microwave carrier in the
-%                       simulation frame
-%     includeResonator  true to include the resonator
-%     Resonator         resonator parameters, fields Arg1, Arg2, Arg3 are
-%                       the arguments of resonator()
-%     Exp               experiment; uses mwFreq
+%     Settings          see pulseWaveforms
 %
 %   Output:
 %     t        time axis (µs); [0 0] for ideal pulses
 %     IQ       wave form; single number for ideal pulses
 %     ringing  duration (µs) of the resonator ringing, empty without resonator
-function [t,IQ,ringing] = pulseWaveform(Pulse,iPCstep,Opt,freqShift,includeResonator,Resonator,Exp)
+function [t,IQ,ringing] = pulseWaveform(Pulse,Settings)
 ringing = [];
-phase = Pulse.Phase + Pulse.PhaseCycle(iPCstep);
 if Pulse.isIdeal
   t = [0 0];  % zero duration (two time points for detection bookkeeping)
-  IQ = Pulse.Flip*exp(1i*phase);
+  IQ = Pulse.Flip*exp(1i*Pulse.Phase);
   return
 end
-Par = Pulse;
-Par.Phase = phase;
-Par = rmfield(Par,intersect(fieldnames(Par),{'isIdeal','isRF','rfCarrier','rfGammaRef','maxTransitionFreq',...
-  'rfFrame','Detected','B2','Channel','PhaseCycle','EventIndex','ArrayIndex','userIQ','Operator'}));
+Par = rmfield(Pulse,intersect(fieldnames(Pulse),{'isIdeal','isRF','rfCarrier','maxTransitionFreq',...
+  'rfFrame','Detected','B2','Channel'}));  % parameters for pulse()
 if Pulse.isRF
   if isfield(Pulse,'B2') && ~isempty(Pulse.B2)
     Par = rmfield(Par,intersect(fieldnames(Par),{'Flip','Qcrit'}));
     Par.Amplitude = Pulse.B2;  % mT
     [t,IQ] = pulse(Par);
   else
-    if ~isfield(Pulse,'rfGammaRef')
+    if isempty(Settings.rfGammaRef)
       error('RF pulses in the full engine need B2 (in mT), or a nucleus to define a nominal flip angle.');
     end
     [t,IQ] = pulse(Par);
-    IQ = IQ/Pulse.rfGammaRef;  % MHz -> mT
+    IQ = IQ/Settings.rfGammaRef;  % MHz -> mT
   end
   if Pulse.rfFrame
     % envelope relative to the center frequency f0 of the pulse
@@ -1240,75 +806,23 @@ if Pulse.isRF
   end
   return
 end
-[t,IQ] = pulse(Par);
-if includeResonator
+userDefined = isfield(Pulse,'IQ');
+if userDefined
+  t = Pulse.t{1};
+  IQ = exp(1i*Pulse.Phase)*Pulse.IQ{1}(:).';
+  freqShift = -Settings.frameShift;
+else
+  [t,IQ] = pulse(Par);
+  freqShift = Settings.freqShift;
+end
+if ~isempty(Settings.Resonator)
   % pulses are elongated due to ringing; its duration is returned
   tOrig = t(end);
-  [t,IQ] = resonator(t,IQ,Exp.mwFreq,Resonator.Arg1,Resonator.Arg2,Resonator.Arg3);
+  [t,IQ] = resonator(t,IQ,Settings.Resonator{:});
   ringing = t(end) - tOrig;
 end
-if freqShift~=0
-  Opt.dt = Opt.IntTimeStep;
-  [t,IQ] = rfmixer(t,IQ,freqShift,'IQshift',Opt);
-end
-end
-
-%-------------------------------------------------------------------------------
-% userWaveforms  Wave forms of a user-defined pulse for all phase cycle steps
-%
-%   [t,IQ,ringing] = userWaveforms(tIQ,userIQ,PhaseCycle,Opt,frameShift,includeResonator,Resonator,Exp)
-%
-%   Each step of the phase cycle shifts the phase of the waveform. The
-%   waveform, upconverted with the carrier at Exp.mwFreq, is passed
-%   through the resonator and shifted to the simulation frame.
-%
-%   Input:
-%     tIQ               time axis of the waveform (µs)
-%     userIQ            waveform (Pulse.IQ), vector
-%     PhaseCycle        phases (radians), one row per step
-%     Opt               options; uses IntTimeStep
-%     frameShift        simulation frame frequency (GHz)
-%     includeResonator  true to include the resonator
-%     Resonator         resonator parameters, fields Arg1, Arg2, Arg3 are
-%                       the arguments of resonator()
-%     Exp               experiment; uses mwFreq
-%
-%   Output:
-%     t        time axis (µs)
-%     IQ       wave forms in the simulation frame, one row per step
-%     ringing  duration (µs) of the resonator ringing, empty without resonator
-function [t,IQ,ringing] = userWaveforms(tIQ,userIQ,PhaseCycle,Opt,frameShift,includeResonator,Resonator,Exp)
-ringing = [];
-Opt.dt = Opt.IntTimeStep;
-nSteps = size(PhaseCycle,1);
-IQ = [];
-for iStep = 1:nSteps
-  tStep = tIQ;
-  IQstep = exp(1i*PhaseCycle(iStep))*userIQ(:).';
-  if includeResonator
-    % the pulse is elongated by the ringing
-    [tStep,IQstep] = resonator(tStep,IQstep,Exp.mwFreq,Resonator.Arg1,Resonator.Arg2,Resonator.Arg3);
-    ringing = tStep(end) - tIQ(end);
-  end
-  [t,IQstep] = rfmixer(tStep,IQstep,-frameShift,'IQshift',Opt);
-  if iStep==1, IQ = zeros(nSteps,numel(IQstep)); end
-  IQ(iStep,:) = IQstep;
-end
-end
-
-%-------------------------------------------------------------------------------
-% checkUserIQ  Check a user-defined waveform
-%
-%   checkUserIQ(userIQ,iEvent)
-%
-%   Input:
-%     userIQ  waveform (Pulse.IQ)
-%     iEvent  position of the pulse in Exp.Sequence
-function checkUserIQ(userIQ,iEvent)
-if ~isnumeric(userIQ) || ~isvector(userIQ)
-  error(['Pulse.IQ of the pulse at position %d in Exp.Sequence must be a single waveform (a vector), ' ...
-    'or a cell array of waveforms for an indirect dimension. To change its phase in a phase cycle, ' ...
-    'use Exp.PhaseCycle.'],iEvent);
+if freqShift~=0 || userDefined
+  [t,IQ] = rfmixer(t,IQ,freqShift,'IQshift',Settings.Mixer);
 end
 end
 

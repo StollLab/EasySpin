@@ -1,11 +1,11 @@
-% sf_parsesequence  Parse a user-defined experiment for the manifold engine
+% sf_parsesequence  Convert a pulse program for the manifold engine
 %
-%   [sequence,reasons] = sf_parsesequence(Exp,idealPulses)
-%   [sequence,reasons] = sf_parsesequence(Exp,idealPulses,relaxation)
+%   [sequence,reasons] = sf_parsesequence(Exp,Program,idealPulses)
+%   [sequence,reasons] = sf_parsesequence(Exp,Program,idealPulses,relaxation)
 %
-%   Converts a user-defined experiment into the representation used by the
-%   manifold engine (sf_engine_manifold). Each interval is a pulse followed
-%   by a (possibly zero-length) delay.
+%   Converts a pulse program (from sf_pulseprogram) into the representation
+%   used by the manifold engine (sf_engine_manifold). Each interval is a
+%   pulse followed by a (possibly zero-length) delay.
 %
 %   Indirect dimensions are of three kinds:
 %     1  linear increments of delays (also several delays, with any steps,
@@ -17,21 +17,17 @@
 %        ('rfFreq') or by the pulse frequency ('pK.Frequency'), computed
 %        from the analytic response of each NMR transition
 %     3  any other parameter of the pulses or delays, computed point by
-%        point by re-parsing the sequence
+%        point from the pulse program at each point (sf_programpoint)
 %
 %   Coherence transfer pathways are coded per interval as 1 = alpha
 %   population, 2 = beta population, 3 = +1 coherence, 4 = -1 coherence.
 %
 %   Input:
 %     Exp  experiment structure, with fields
-%       Sequence         pulse sequence: cell array of pulses and delays (µs)
-%       nPoints, Dim1, Dim2, ...   incrementation scheme
 %       Pathways         coherence pathway selection, default 'all'
 %       PhaseCycle       phase cycle, one row per step: phase of each pulse
 %                        and receiver phase (radians), checked by saffron
 %       DetPhase         detection phase (radians), default 0
-%       rfFreq           RF carrier frequency (MHz), optional; without it,
-%                        RF pulse frequencies are absolute
 %       mwFreq           microwave carrier frequency (GHz), optional
 %       DetWindow        detection window: a single point shifts the end of
 %                        the last interval; also used for Exp.Pathways =
@@ -40,6 +36,8 @@
 %       ResonatorQL, FrequencyResponse, rfPhaseLocked
 %                        only checked for unsupported features (DetFreq
 %                        is applied by sf_engine_manifold)
+%     Program            pulse program: pulses, delays and indirect
+%                        dimensions, from sf_pulseprogram
 %     idealPulses        true: treat finite pulses as ideal
 %     relaxation         relaxation on/off per element of Exp.Sequence
 %                        (Opt.Relaxation); a single value or omitted: on
@@ -48,10 +46,8 @@
 %   Output:
 %     seq  sequence structure (N intervals, nPathways pathways), with fields
 %       N                number of intervals (number of pulses)
-%       Pulse            1xN structure array, with fields Channel ('mw' or
-%                        'rf'), Phase, tp, Frequency, Type, Par (the pulse
-%                        as given), Flip, ideal, B2 (RF pulses); tp of a
-%                        user-defined waveform (IQ) from its time axis t
+%       Pulse            1xN structure array, with fields Phase, tp,
+%                        Frequency, Flip, ideal, B2 (RF pulses)
 %       idealPulses      true: finite pulses treated as ideal (input)
 %       t                delay after each pulse (µs), 1xN; the last one
 %                        includes the shift of the detection point
@@ -72,9 +68,6 @@
 %       prePulseDims     dimensions that only change delays before the first
 %                        pulse (no effect on the initial state -Sz; the
 %                        manifold engine rejects them)
-%       mods             cell array with one element per dimension; kinds 1
-%                        and 3: rows {'d' or 'p', delay or pulse index,
-%                        pulse field, values}
 %       kind1Dims        dimensions of kind 1, in increasing order
 %       dt, nPointsInc   time increment (µs) and number of points of each
 %                        kind-1 dimension
@@ -102,29 +95,14 @@
 %     reasons   cell array of strings that list the features the manifold
 %               engine does not support (empty if it supports all of them)
 
-function [sequence,reasons] = sf_parsesequence(Exp,idealPulses,relaxation)
+function [sequence,reasons] = sf_parsesequence(Exp,Program,idealPulses,relaxation)
 
 reasons = {};
 sequence = struct;
 
-Sequence = Exp.Sequence;
-if ~iscell(Sequence)
-  error('Exp.Sequence must be a cell array of pulses and delays.');
-end
-
-isPulse = cellfun(@isstruct,Sequence);
+isPulse = Program.isPulse;
 if ~any(isPulse)
   error('Exp.Sequence contains no pulses.');
-end
-for p = find(isPulse)
-  if numel(Sequence{p})>1
-    reasons{end+1} = 'simultaneous pulses';
-  end
-end
-for p = find(~isPulse)
-  if ~isnumeric(Sequence{p}) || ~isscalar(Sequence{p}) || Sequence{p}<0
-    error('Delays in Exp.Sequence must be single nonnegative numbers (in µs).');
-  end
 end
 
 % Intervals: pulse k and the delays after it. Delays before the first
@@ -133,8 +111,8 @@ end
 % interval with relaxation on (Opt.Relaxation per element of Exp.Sequence;
 % entries for pulses have no effect, since there is no relaxation during
 % pulses).
-if nargin<3 || isempty(relaxation) || isscalar(relaxation)
-  relaxed = true(1,numel(Sequence));
+if nargin<4 || isempty(relaxation) || isscalar(relaxation)
+  relaxed = true(1,numel(isPulse));
 else
   relaxed = logical(relaxation(:).');
 end
@@ -148,9 +126,9 @@ for iD = 1:numel(idxDelay)
   iInt = sum(idxPulse<idxDelay(iD));
   delayInterval(iD) = iInt;
   if iInt>0
-    t(iInt) = t(iInt) + Sequence{idxDelay(iD)};
+    t(iInt) = t(iInt) + Program.delays(iD);
     if relaxed(idxDelay(iD))
-      tRelax(iInt) = tRelax(iInt) + Sequence{idxDelay(iD)};
+      tRelax(iInt) = tRelax(iInt) + Program.delays(iD);
     end
   end
 end
@@ -159,53 +137,25 @@ sequence.t = t;
 sequence.tRelax = tRelax;
 
 % Pulses
-Pulses = struct('Channel',cell(1,nPulses));
+Pulses = struct('Phase',cell(1,nPulses));
 for k = 1:nPulses
-  pulse_ = Sequence{idxPulse(k)};
-  pulse_ = pulse_(1);
-  if isfield(pulse_,'Channel') && ~isempty(pulse_.Channel)
-    ch = lower(char(pulse_.Channel));
-    if ~any(strcmp(ch,{'mw','rf'}))
-      error('Pulse %d: Channel must be ''mw'' or ''rf''.',k);
-    end
-  else
-    ch = 'mw';
-  end
-  Pulses(k).Channel = ch;
+  pulse_ = Program.Pulses{k};
   if isfield(pulse_,'IQ')
     reasons{end+1} = 'user-defined pulse waveforms (IQ)'; %#ok<*AGROW>
   end
-  if ~isfield(pulse_,'Phase') || isempty(pulse_.Phase), pulse_.Phase = 0; end
   Pulses(k).Phase = pulse_.Phase;
-  if ~isfield(pulse_,'tp') || isempty(pulse_.tp)
-    if isfield(pulse_,'IQ') && isfield(pulse_,'t') && ~isempty(pulse_.t)
-      % user-defined waveform, or one per point (cell array): the longest
-      tAxes = pulse_.t;
-      if ~iscell(tAxes), tAxes = {tAxes}; end
-      pulse_.tp = max(cellfun(@(t_) t_(end)-t_(1),tAxes),[],'all');
-    else
-      pulse_.tp = 0;
-    end
-  end
   Pulses(k).tp = pulse_.tp;
-  if ~isfield(pulse_,'Frequency') || isempty(pulse_.Frequency), pulse_.Frequency = 0; end
-  Pulses(k).Frequency = pulse_.Frequency;
-  if isfield(pulse_,'Type') && ~isempty(pulse_.Type)
-    Pulses(k).Type = char(pulse_.Type);
-  else
-    Pulses(k).Type = 'rectangular';
-  end
-  Pulses(k).Par = pulse_;
-  rect = any(strcmp(Pulses(k).Type,{'rectangular','rectangular/none'}));
-  switch ch
+  Pulses(k).Frequency = pulse_.Frequency(1);
+  swept = pulse_.Frequency(1)~=pulse_.Frequency(2);
+  rect = any(strcmp(pulse_.Type,{'rectangular','rectangular/none'}));
+  switch pulse_.Channel
     case 'mw'
       if ~rect
         reasons{end+1} = 'shaped or frequency-swept microwave pulses';
       end
-      if numel(Pulses(k).Frequency)>1 && Pulses(k).Frequency(1)~=Pulses(k).Frequency(end)
+      if swept
         reasons{end+1} = 'frequency-swept microwave pulses';
       end
-      Pulses(k).Frequency = Pulses(k).Frequency(1);
       if isfield(pulse_,'Flip') && ~isempty(pulse_.Flip)
         Pulses(k).Flip = pulse_.Flip;
       elseif isfield(pulse_,'Amplitude') && Pulses(k).tp>0
@@ -224,16 +174,12 @@ for k = 1:nPulses
       % user-defined waveforms are finite pulses, also without a time axis
       Pulses(k).ideal = (Pulses(k).tp==0 && ~isfield(pulse_,'IQ')) || idealPulses;
     case 'rf'
-      if Pulses(k).tp<=0
-        error('Pulse %d: RF pulses need a pulse length (tp>0).',k);
-      end
       if ~rect
         reasons{end+1} = 'shaped or frequency-swept RF pulses';
       end
-      if numel(Pulses(k).Frequency)>1 && Pulses(k).Frequency(1)~=Pulses(k).Frequency(end)
+      if swept
         reasons{end+1} = 'frequency-swept RF pulses';
       end
-      Pulses(k).Frequency = Pulses(k).Frequency(1);
       Pulses(k).ideal = false;
       Pulses(k).Flip = [];
       Pulses(k).B2 = [];
@@ -256,17 +202,11 @@ sequence.N = nPulses;
 sequence.idealPulses = idealPulses;
 
 % RF pulses
-isRF = strcmp({Pulses.Channel},'rf');
+isRF = Program.isRF;
 sequence.isRF = isRF;
 sequence.nRFpulses = sum(isRF);
 if sequence.nRFpulses>1
   reasons{end+1} = 'more than one RF pulse';
-end
-% RF carrier (MHz): Exp.rfFreq, or 0 without it (absolute pulse frequencies)
-if isfield(Exp,'rfFreq')
-  rfCarrier = Exp.rfFreq;
-else
-  rfCarrier = 0;
 end
 
 % Excitation window for ideal-pulse orientation selection (idealPulses)
@@ -284,7 +224,7 @@ sequence.finitePulses = any(~[Pulses.ideal] & ~isRF);
 % engine.
 if ~isfield(Exp,'mwFreq')
   for p = find(~isRF & ~[Pulses.ideal])
-    if any(Pulses(p).Par.Frequency~=0)
+    if any(Program.Pulses{p}.Frequency~=0)
       reasons{end+1} = 'absolute pulse frequencies (no Exp.mwFreq)';
       break
     end
@@ -336,17 +276,10 @@ end
 
 % Indirect dimensions
 %-------------------------------------------------------------------------------
-if isfield(Exp,'nPoints') && ~isempty(Exp.nPoints)
-  nPoints = Exp.nPoints;
-else
-  nPoints = [];
-end
+nPoints = [Program.Dims.nPoints];
 nDims = numel(nPoints);
 dt = zeros(1,nDims);
 kind = zeros(1,nDims);
-mods = cell(1,nDims);   % kinds 1 and 3: {target type, index, field, values}
-dimTargets = cell(1,nDims);  % quantities changed by each dimension
-dimValues = cell(1,nDims);   % their values per point
 % Incrementation scheme of the linear delay increments (kind 1): interval
 % i gets longer by incScheme(i,d)*dt(d) per step along dimension d.
 % incSchemeRelax is the part of incScheme from delays with relaxation on.
@@ -355,96 +288,37 @@ incSchemeRelax = zeros(nPulses,nDims);
 minChange = zeros(numel(idxDelay),nDims);  % smallest change of each delay along each dimension
 prePulseDims = zeros(1,0);  % dimensions that only change delays before the first pulse
 for d = 1:nDims
-  dimField = sprintf('Dim%d',d);
-  if ~isfield(Exp,dimField)
-    error('Exp.%s is missing.',dimField);
-  end
-  Dim = Exp.(dimField);
-  targets = {};
-  values = {};
-  for iLine = 1:size(Dim,1)
-    tg = regexp(Dim{iLine,1},',','split');
-    for q = 1:numel(tg)
-      targets{end+1} = strtrim(tg{q});
-      values{end+1} = Dim{iLine,2};
-    end
-  end
-  % values per point for each target
-  vals = cell(1,numel(targets));
-  linStep = nan(1,numel(targets));
-  for q = 1:numel(targets)
-    v = values{q};
-    if size(v,2)>1 && endsWith(targets{q},'.Frequency')
-      % several values per point: a row of band-edge increments, or one
-      % frequency band per row (as read by sf_buildevents); a column of
-      % per-point offsets is handled below
-      reasons{end+1} = 'indirect dimensions over frequency bands of pulses';
-    elseif endsWith(targets{q},'.IQ')
-      % one user-defined waveform per point, given in the pulse (no values);
-      % the full reason is added below (pulse field 'IQ')
-    elseif isscalar(v)
-      vals{q} = v*(0:nPoints(d)-1);
-      linStep(q) = v;
-    else
-      if numel(v)~=nPoints(d)
-        error('Exp.%s: the number of values (%d) does not match Exp.nPoints(%d) = %d.',dimField,numel(v),d,nPoints(d));
-      end
-      vals{q} = v(:).';
-      if nPoints(d)>1 && v(1)==0 && all(abs(diff(v,2))<=1e-12*max(abs(v)))
-        linStep(q) = v(2);
-      end
-    end
-  end
-  % Delay changes: 'dK' changes delay K, 'pK.Position' moves pulse K, which
-  % lengthens the delay before it and shortens the delay after it. One row
-  % per changed delay, {'d', delay index, '', values per point}, and the
-  % change per step (NaN if not linear)
-  delayMods = cell(0,4);
-  delayStep = zeros(1,0);
-  changesDelays = false(1,numel(targets));
-  for q = 1:numel(targets)
-    [iD,sgn] = delaysOfTarget(targets{q},dimField,isPulse,idxDelay);
-    changesDelays(q) = ~isempty(iD);
-    for j = 1:numel(iD)
-      delayMods(end+1,:) = {'d',iD(j),'',sgn(j)*vals{q}};
-      delayStep(end+1) = sgn(j)*linStep(q);
-    end
-  end
-  for r = 1:size(delayMods,1)
-    iD = delayMods{r,2};
-    minChange(iD,d) = minChange(iD,d) + min(delayMods{r,4});
+  Changes = Program.Dims(d).Changes;
+  isDelay = strcmp({Changes.type},'delay');
+  DelayChanges = Changes(isDelay);
+  delayStep = [DelayChanges.step];
+  for C = DelayChanges
+    minChange(C.index,d) = minChange(C.index,d) + min(C.values);
   end
   % RF frequency sweep (kind 2): the carrier ('rfFreq'), or the frequency of
-  % an RF pulse as the only target ('pK.Frequency')
-  iRFswept = 0;
-  if isscalar(targets)
-    tok = regexp(targets{1},'^p(\d+)\.Frequency$','tokens','once');
-    if ~isempty(tok), iRFswept = str2double(tok{1}); end
-  end
-  rfPulseSweep = iRFswept>=1 && iRFswept<=nPulses && isRF(iRFswept) && ...
-    ~isempty(vals{1});
-  rfCarrierSweep = all(strcmp(targets,'rfFreq'));
+  % an RF pulse as the only parameter ('pK.Frequency')
+  rfCarrierSweep = all(strcmp({Changes.type},'rfCarrier'));
+  rfPulseSweep = isscalar(Changes) && strcmp(Changes.field,'Frequency') && ...
+    isRF(Changes.index) && isempty(Changes.element) && iscolumn(Changes.values);
 
-  if all(changesDelays) && ~any(isnan(delayStep)) && any(delayStep~=0)
+  if all(isDelay) && ~any(isnan(delayStep)) && any(delayStep~=0)
     % linear delay increments (kind 1): binned, or computed point by point,
     % along this dimension in the manifold engine
     kind(d) = 1;
-    mods{d} = delayMods;
     dt(d) = abs(delayStep(find(delayStep~=0,1)));
-    for r = 1:size(delayMods,1)
-      iD = delayMods{r,2};
-      iInt = delayInterval(iD);
+    for C = DelayChanges
+      iInt = delayInterval(C.index);
       if iInt==0, continue; end  % before the first pulse: no effect
-      incScheme(iInt,d) = incScheme(iInt,d) + delayStep(r)/dt(d);
-      if relaxed(idxDelay(iD))
-        incSchemeRelax(iInt,d) = incSchemeRelax(iInt,d) + delayStep(r)/dt(d);
+      incScheme(iInt,d) = incScheme(iInt,d) + C.step/dt(d);
+      if relaxed(idxDelay(C.index))
+        incSchemeRelax(iInt,d) = incSchemeRelax(iInt,d) + C.step/dt(d);
       end
     end
     if ~any(incScheme(:,d))
       % the changes cancel within each interval, or only change delays
       % before the first pulse (no effect on the initial state -Sz, but on
       % other initial states in the full engine): no interval changes
-      if all(delayInterval([delayMods{:,2}])==0)
+      if all(delayInterval([DelayChanges.index])==0)
         prePulseDims(end+1) = d;
       end
       kind(d) = 3;
@@ -453,43 +327,27 @@ for d = 1:nDims
   elseif rfCarrierSweep || rfPulseSweep
     kind(d) = 2;
     % absolute RF frequencies: carrier (or 0) + pulse frequency + sweep
-    % (the changes of several 'rfFreq' lines add up, as in sf_buildevents)
+    % (the changes of several 'rfFreq' lines add up)
     if rfPulseSweep
-      iRF = iRFswept;
+      iRF = Changes.index;
     else
       iRF = find(isRF,1);
     end
-    rfAxis = rfCarrier + sum(cat(1,vals{:}),1);
-    if ~isempty(iRF)
-      rfAxis = rfAxis + Pulses(iRF).Frequency;
-    end
-    sequence.rfAxis = rfAxis;
+    sequence.rfAxis = Program.rfCarrier + sum([Changes.values],2).' + Pulses(iRF).Frequency;
   else
     kind(d) = 3;
-    m = delayMods;
-    for q = find(~changesDelays)
-      tg = targets{q};
-      tok = regexp(tg,'^p(\d+)\.(\w+)$','tokens','once');
-      if isempty(tok)
-        reasons{end+1} = sprintf('indirect dimension over ''%s''',tg);
-        continue
-      end
-      iP = str2double(tok{1});
-      if iP<1 || iP>nPulses
-        error('Exp.%s: pulse p%d does not exist.',dimField,iP);
-      end
-      field = tok{2};
-      if isRF(iP)
+    for C = Changes(~isDelay)
+      if strcmp(C.type,'rfCarrier') || ~isempty(C.element)
+        reasons{end+1} = sprintf('indirect dimension over ''%s''',C.target);
+      elseif size(C.values,2)>1
+        reasons{end+1} = 'indirect dimensions over frequency bands of pulses';
+      elseif isRF(C.index)
         reasons{end+1} = 'indirect dimensions over RF pulse parameters';
-      elseif ~any(strcmp(field,{'Flip','Phase','tp','Frequency','Amplitude'}))
-        reasons{end+1} = sprintf('indirect dimension over pulse field ''%s''',field);
+      elseif ~any(strcmp(C.field,{'Flip','Phase','tp','Frequency','Amplitude'}))
+        reasons{end+1} = sprintf('indirect dimension over pulse field ''%s''',C.field);
       end
-      m(end+1,:) = {'p',iP,field,vals{q}};
     end
-    mods{d} = m;
   end
-  dimTargets{d} = targets;
-  dimValues{d} = vals;
 end
 if sum(kind==2)>1 || (any(kind==2) && (any(kind==1) || any(kind==3)))
   reasons{end+1} = 'RF frequency sweeps combined with other indirect dimensions';
@@ -507,7 +365,7 @@ end
 % Delays must stay nonnegative at all points (the changes along the
 % dimensions add up). Pulses that cross need the full engine.
 % A negative detection shift shortens the last delay of the sequence.
-delayLengths = [Sequence{idxDelay}];
+delayLengths = Program.delays;
 detDelayLengths = delayLengths;
 if ~isPulse(end)
   detDelayLengths(end) = detDelayLengths(end) + detShift;
@@ -524,9 +382,9 @@ sequence.tLength = sum(delayLengths) + sum([Pulses.tp]) + detShift;
 sequence.tLengthChange = cell(1,nDims);
 for d = 1:nDims
   change = zeros(1,nPoints(d));
-  for r = 1:size(mods{d},1)
-    if mods{d}{r,1}=='d' || any(strcmp(mods{d}{r,3},{'tp','t'}))
-      change = change + mods{d}{r,4}(:).';
+  for C = Program.Dims(d).Changes
+    if strcmp(C.type,'delay') || strcmp(C.field,'tp')
+      change = change + C.values.';
     end
   end
   sequence.tLengthChange{d} = change;
@@ -535,7 +393,6 @@ end
 sequence.nPoints = nPoints;
 sequence.kind = kind;
 sequence.prePulseDims = prePulseDims;
-sequence.mods = mods;
 kind1Dims = find(kind==1);
 sequence.kind1Dims = kind1Dims;
 sequence.incScheme = incScheme(:,kind1Dims);
@@ -549,7 +406,7 @@ if isfield(Exp,'Pathways') && ~isempty(Exp.Pathways)
 else
   pathways = 'all';
 end
-[ctp,co,sequence.echoOrders,tNet] = selectPathways(pathways,sequence,dimTargets,dimValues,detWindow);
+[ctp,co,sequence.echoOrders,tNet] = selectPathways(pathways,sequence,Program.Dims,detWindow);
 nPathways = size(ctp,1);
 
 % Detection point: the last interval ends detShift after the end of the
@@ -644,7 +501,7 @@ end
 %-------------------------------------------------------------------------------
 % selectPathways  Coherence transfer pathways selected by Exp.Pathways
 %
-%   [ctp,co,echoOrders,tNet] = selectPathways(pathways,sequence,dimTargets,dimValues,detWindow)
+%   [ctp,co,echoOrders,tNet] = selectPathways(pathways,sequence,Dims,detWindow)
 %
 %   Enumerates the pathways that can be detected and applies Exp.Pathways.
 %
@@ -668,9 +525,7 @@ end
 %                 '.' = any), or a numeric matrix (NaN = any)
 %     sequence    parsed sequence; uses N, t, isRF, Pulse, idealPulses,
 %                 delayInterval, nPoints
-%     dimTargets  quantities changed by each dimension, cell array with one
-%                 cell array of strings per dimension
-%     dimValues   values per point of these quantities, in the same layout
+%     Dims        indirect dimensions, see sf_pulseprogram; uses Changes
 %     detWindow   detection window [start end] (µs) relative to the end of
 %                 the sequence, start = end for a single point; empty for
 %                 detection during the whole sequence
@@ -682,7 +537,7 @@ end
 %     tNet        net electron coherence time (µs) of each pathway at the
 %                 end of the sequence, at the first point, nPathways x 1
 
-function [ctp,co,echoOrders,tNet] = selectPathways(pathways,sequence,dimTargets,dimValues,detWindow)
+function [ctp,co,echoOrders,tNet] = selectPathways(pathways,sequence,Dims,detWindow)
 
 nPulses = sequence.N;
 isRF = sequence.isRF;  % whether a pulse is an RF pulse
@@ -708,34 +563,23 @@ co = (ctp==3) - (ctp==4);  % +1 and -1 coherence, 0 for populations
 % tpMax is the largest length of each pulse over the experiment.
 tFirst = sequence.t + isRF.*[sequence.Pulse.tp];
 tpMax = [sequence.Pulse.tp];
-nDims = numel(dimTargets);
+nDims = numel(Dims);
 changes = cell(1,nDims);
 for d = 1:nDims
   change = zeros(nPulses,sequence.nPoints(d));
-  for k = 1:numel(dimTargets{d})
-    target = dimTargets{d}{k};
-    pulseField = regexp(target,'^p(\d+)\.(tp?|Position)$','tokens','once');
-    signs = +1;
-    if ~isempty(regexp(target,'^d\d+$','once'))
-      intervals = sequence.delayInterval(str2double(target(2:end)));
-    elseif ~isempty(pulseField) && strcmp(pulseField{2},'Position')
-      % a moved pulse lengthens the delay before it and shortens the one after it
-      intervals = str2double(pulseField{1}) - [1 0];
-      signs = [+1 -1];
-    elseif ~isempty(pulseField)
-      iP = str2double(pulseField{1});
-      tpMax(iP) = tpMax(iP) + max(dimValues{d}{k});
-      if ~isRF(iP), continue; end
-      intervals = iP;
+  for C = Dims(d).Changes
+    if strcmp(C.type,'delay')
+      iInt = sequence.delayInterval(C.index);
+      if iInt==0, continue; end  % before the first pulse: no effect
+    elseif strcmp(C.field,'tp')
+      tpMax(C.index) = tpMax(C.index) + max(C.values);
+      if ~isRF(C.index), continue; end
+      iInt = C.index;
     else
       continue
     end
-    signs = signs(intervals>0);  % delays before the first pulse have no effect
-    intervals = intervals(intervals>0);
-    if isempty(intervals), continue; end
-    v = dimValues{d}{k};
-    tFirst(intervals) = tFirst(intervals) + signs*v(1);
-    change(intervals,:) = change(intervals,:) + signs.'*(v-v(1));
+    tFirst(iInt) = tFirst(iInt) + C.values(1);
+    change(iInt,:) = change(iInt,:) + C.values.' - C.values(1);
   end
   changes{d} = change;
 end
@@ -846,53 +690,5 @@ pulseR = propR(idx);
 idx = 5*ctp - 4;
 freeL = propL(idx);
 freeR = propR(idx);
-
-end
-
-%-------------------------------------------------------------------------------
-% delaysOfTarget  Delays changed by a target of an indirect dimension
-%
-%   [iDelay,sgn] = delaysOfTarget(target,dimField,isPulse,idxDelay)
-%
-%   'dK' changes delay K. 'pK.Position' moves pulse K: the delay before it
-%   gets longer and the delay after it shorter, by the same amount (both
-%   must be delays). Other targets change no delay. Delays before the first
-%   pulse are included; they have no effect on the signal.
-%
-%   Input:
-%     target         target name, e.g. 'd2' or 'p3.Position'
-%     dimField       'Dim1', 'Dim2', ..., for error messages
-%     isPulse        true for the pulses in Exp.Sequence
-%     idxDelay       element of Exp.Sequence of each delay
-%
-%   Output:
-%     iDelay  indices of the changed delays, empty if none
-%     sgn     +1 (longer) or -1 (shorter) for each of them
-
-function [iDelay,sgn] = delaysOfTarget(target,dimField,isPulse,idxDelay)
-
-iDelay = [];
-sgn = [];
-if ~isempty(regexp(target,'^d\d+$','once'))
-  iDelay = str2double(target(2:end));
-  if iDelay<1 || iDelay>numel(idxDelay)
-    error('Exp.%s: delay %s does not exist.',dimField,target);
-  end
-  sgn = +1;
-  return
-end
-tok = regexp(target,'^p(\d+)\.Position$','tokens','once');
-if isempty(tok), return; end
-idxPulse = find(isPulse);
-iP = str2double(tok{1});
-if iP<1 || iP>numel(idxPulse)
-  error('Exp.%s: pulse p%d does not exist.',dimField,iP);
-end
-element = idxPulse(iP) + [-1 +1];  % elements of Exp.Sequence before and after the pulse
-[isDelay,iDelay] = ismember(element,idxDelay);
-if ~all(isDelay)
-  error('Exp.%s: moving pulse p%d needs a delay before and after it in Exp.Sequence.',dimField,iP);
-end
-sgn = [+1 -1];
 
 end
