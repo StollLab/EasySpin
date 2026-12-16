@@ -1,4 +1,4 @@
-function ok = test(opt)
+function ok = test(opt) %#ok<FNDEF>
 
 Sys.S = 3/2;
 Sys.D = 300;
@@ -9,7 +9,7 @@ Sys.lw = 1;
 %Sys.Nucs = '1H';
 %Sys.A = [500 400];
 Exp.mwFreq = 9.5;
-Exp.Range = [250 380];
+Exp.Field = [250 380];
 Exp.Harmonic = 0;
 Opt.GridSize=91;
 

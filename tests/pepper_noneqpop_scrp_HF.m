@@ -1,4 +1,4 @@
-function [ok,data] = test(opt,olddata)
+function [ok,data] = test(opt,olddata) %#ok<FNDEF>
 
 % Regression test: Spin-correlated radical pair
 %===============================================
@@ -8,7 +8,7 @@ Sys = struct('S',[1/2 1/2],'g',[2.00 1.99],'lwAnisoG',1);
 Sys.ee = [1 1 -2]*5; % electron-electron coupling in MHz
 
 % Experimental parameters
-Exp = struct('mwFreq',9.5,'Range',[337 343],'Harmonic',0);
+Exp = struct('mwFreq',9.5,'Field',[337 343],'Harmonic',0);
 
 % User-specified population vector
 S = 1/sqrt(2)*[0; 1; -1; 0];

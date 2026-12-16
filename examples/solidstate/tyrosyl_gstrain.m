@@ -29,7 +29,7 @@ nFreqs = numel(Freqs);
 %------------------------------------------------------------
 for k = 1:nFreqs
   Exp.mwFreq = Freqs(k);
-  Exp.Range = Ranges(k,:);
+  Exp.Field = Ranges(k,:);
   
   [B{k},spc1{k}] = pepper(Sys,Exp);
 

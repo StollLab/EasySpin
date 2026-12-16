@@ -1,4 +1,4 @@
-function ok = test()
+function ok = test() %#ok<FNDEF>
 
 % sparse vs full matrics
 
@@ -7,7 +7,7 @@ Sys.D = 1000*[1 1.01];
 Sys.ee = 202;
 
 Exp.mwFreq = 9.5;
-Exp.Range = [20 1000];
+Exp.Field = [20 1000];
 
 Opt.SparseMode = true;
 [B1,I1] = resfields(Sys,Exp,Opt);

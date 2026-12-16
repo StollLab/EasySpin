@@ -1,10 +1,10 @@
-function ok = test()
+function ok = test() %#ok<FNDEF>
 
 % Sys.initState: equivalent states given in different forms and bases give
 % the same resonance fields and intensities
 
 Exp.mwFreq = 9.5;
-Exp.Range = [250 400];
+Exp.Field = [250 400];
 
 % Population vector in the uncoupled basis vs diagonal density matrix,
 % electron-only state vs full state

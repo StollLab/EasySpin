@@ -1,4 +1,4 @@
-function ok = test(opt)
+function ok = test(opt) %#ok<FNDEF>
 
 % Compare fast and general code with various potentials
 
@@ -6,7 +6,7 @@ Sys.g = [2.05 2.00];
 Sys.logDiff = 7;
 
 Exp.Field = 340;
-Exp.mwRange = [9.4 9.9];
+Exp.mwFreq = [9.4 9.9];
 Exp.nPoints = 512;
 Exp.SampleFrame = [0 0 0];
 

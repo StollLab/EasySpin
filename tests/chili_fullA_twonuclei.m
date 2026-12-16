@@ -1,4 +1,4 @@
-function ok = test()
+function ok = test() %#ok<FNDEF>
 
 % Simple simulation with full g and A tensors (2 nuclei)
 
@@ -8,7 +8,7 @@ A2 = [5 10 20];
 Sys.Nucs = '15N,1H';
 Sys.tcorr = 4e-9;
 Exp.mwFreq = 9.8;
-Exp.Range = [344 354];
+Exp.Field = [344 354];
 
 Opt.LLMK = [8 0 2 2];
 

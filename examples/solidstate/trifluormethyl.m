@@ -23,7 +23,7 @@ Sys.AFrame = [0 beta 0; -120 beta 0; 120 beta 0]*pi/180;  % deg -> rad
 % Experimental parameters
 %--------------------------------------------------------------------
 Exp.mwFreq = 9.27;   % GHz
-Exp.Range = [285 375];  % mT
+Exp.Field = [285 375];  % mT
 
 % use perturbation theory instead of matrix diagonalization
 % this is often useful for systems with several nuclei

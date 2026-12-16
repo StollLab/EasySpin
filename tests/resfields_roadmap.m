@@ -1,4 +1,4 @@
-function ok = test()
+function ok = test() %#ok<FNDEF>
 
 % Check that resfields() returns all sites in a crystal roadmap calculation
 
@@ -10,7 +10,7 @@ Sys.gFrame = [10 20 30]*pi/180;
 
 % Experimental parameters
 Exp.mwFreq = 9.8;
-Exp.Range = [310 360];
+Exp.Field = [310 360];
 Exp.CrystalSymmetry = 'P212121';
 
 % Generate orientations in a single rotation plane

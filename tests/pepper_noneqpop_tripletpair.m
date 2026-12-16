@@ -1,4 +1,4 @@
-function [ok,data] = test(opt,olddata)
+function [ok,data] = test(opt,olddata) %#ok<FNDEF>
 
 % Triplet pair or quintet state formed by 
 % singlet fission
@@ -10,7 +10,7 @@ function [ok,data] = test(opt,olddata)
 D = 1400; % MHz
 SysTT = struct('S',[1 1],'lw',2,'D',[D; D],'J',1e7);
 SysQ = struct('S',2,'lw',2,'D',D/3);
-Exp = struct('mwFreq',9.5,'Range',[300 380],'Harmonic',0);
+Exp = struct('mwFreq',9.5,'Field',[300 380],'Harmonic',0);
 
 % Simulation options
 Opt = struct;

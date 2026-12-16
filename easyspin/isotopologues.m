@@ -123,9 +123,9 @@ end
 
 IsotopeList = nucdata;
 
-customMixtures = any(NucList=='(');
 NucList = nucstring2list(NucList,'m');
 nNucs = numel(NucList);
+customMixtures = any(startsWith(NucList,'('));
 
 if customMixtures
   if isempty(Abundances)
@@ -264,14 +264,18 @@ for iNuc = 1:nNucs
     iidx = find(strcmp(Element{iNuc},IsotopeList.Element));
     if ~isempty(iidx)
       MassNumbers = IsotopeList.Nucleons(iidx);
-      isoAbundances = IsotopeList.Abundances(iidx).'/100;
+      isoAbundances = IsotopeList.Abundances(iidx).';
     else
       error('Could not find element ''%s''',Element{iNuc});
+    end
+    if all(isoAbundances==0)
+      error('Element ''%s'' has no naturally occurring isotopes. Specify one of %s.',...
+        Element{iNuc},strjoin(IsotopeList.Symbols(iidx),', '));
     end
     idx = isoAbundances==0;
     MassNumbers(idx) = [];
     isoAbundances(idx) = [];
-    
+
     if ~isempty(Abundances{iNuc})
       error('Nucleus %d is a natural-abundance mixture; provide [] in Abundances{%d}.',iNuc,iNuc);
     end

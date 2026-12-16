@@ -26,7 +26,7 @@
 %   Output:
 %     xmin  ... parameter vector with values of best fit
 %     info  ... structure with additional information (initial simplex,
-%               last simplex, number of iterations, time elapsed)
+%               last simplex, number of iterations)
 
 function [x,info] = esfit_simplex(fcn,x0,lb,ub,FitOpt)
 
@@ -103,7 +103,6 @@ iIteration = 0;
 nEvals = 0;
 stopCode = 0;
 startTime = tic;
-elapsedTime = 0;
 
 % Set up a initial simplex near the initial guess.
 nVertices = nParams+1;
@@ -147,8 +146,7 @@ while true
 
   % Check whether to stop the iteration loop
   %-----------------------------------------------------------
-  elapsedTime = toc(startTime)/60;
-  if elapsedTime>FitOpt.maxTime
+  if toc(startTime)/60>FitOpt.maxTime
     stopCode = 1;
     break
   end
@@ -272,7 +270,6 @@ end
 info.simplex_final = v;
 info.F = fv(:,1);
 info.nIterations = iIteration;
-info.elapsedTime = elapsedTime;
 
 if FitOpt.Verbosity>0
   switch stopCode

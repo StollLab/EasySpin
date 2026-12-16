@@ -1,11 +1,11 @@
-function ok = test(opt)
+function ok = test(opt) %#ok<FNDEF>
 
 % Comparison of axial and orthorhombic spectra
 % with interpolation on and off (same total number
 % of knots).
 
 Sys = struct('S',.5,'g',[1.9,2.01,2.3],'lw',1);
-Exp = struct('Range',[285 365],'mwFreq',9.5);
+Exp = struct('Field',[285 365],'mwFreq',9.5);
 Opt = struct('Verbosity',opt.Verbosity);
 
 n1 = 19; k1 = 5;

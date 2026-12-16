@@ -1,4 +1,4 @@
-function ok = test()
+function ok = test() %#ok<FNDEF>
 
 % Check whether resfreqs_matrix handles lwAnisoG correctly.
 
@@ -7,7 +7,7 @@ Sys.g = [2 2.05 2.1];
 Sys.lwAnisoG = [10 40 100];
 
 Exp.Field = 350;
-Exp.Range = [9.5 10.5];
+Exp.mwFreq = [9.5 10.5];
 
 for k = 1:5
   ang = rand(1,2)*2*pi;

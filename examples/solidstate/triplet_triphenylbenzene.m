@@ -17,6 +17,6 @@ E = 0;   % cm^-1
 Sys.D = unitconvert([D E],'cm^-1->MHz'); % cm^-1 -> MHz
 
 Exp.mwFreq = 9.150;     % GHz
-Exp.Range = [100 500];  % mT
+Exp.Field = [100 500];  % mT
 
 pepper(Sys,Exp); 

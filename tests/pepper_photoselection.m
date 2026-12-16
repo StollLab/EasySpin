@@ -1,4 +1,4 @@
-function ok = test(opt)
+function ok = test(opt) %#ok<FNDEF>
 
 % Test photoselection. A spectrum with isotropic light excitation
 % (experimentally not possible) should be equal to the weighted sum of 
@@ -11,7 +11,7 @@ Triplet.initState = {[1 0 1],'zerofield'};
 Triplet.tdm = 'y';  % transition dipole moment along yMol
 
 Exp.mwFreq = 9.5;  % GHz
-Exp.Range = [280 400];  % mT
+Exp.Field = [280 400];  % mT
 Exp.Harmonic = 0;
 
 Opt.GridSymmetry = 'D2h';

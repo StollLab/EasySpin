@@ -1,4 +1,4 @@
-function ok = test(opt)
+function ok = test(opt) %#ok<FNDEF>
 
 % Check that the first and second harmonic equal the derivatives of the
 % absorption spectrum, independent of the accumulation method in garlic
@@ -8,7 +8,7 @@ Sys.g = 2;
 Sys.Nucs = '1H';
 Sys.A = 20;
 Exp.mwFreq = 9.5;
-Exp.Range = [334 345];
+Exp.Field = [334 345];
 Exp.nPoints = 2000;
 
 % {lw, tcorr, AccumMethod}

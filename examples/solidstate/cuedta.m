@@ -24,7 +24,7 @@ CuEDTA2.weight = 0.6;
 
 % Experimental parameters
 Xband.mwFreq = 9.5;          % GHz
-Xband.Range = [250 360];     % mT
+Xband.Field = [250 360];     % mT
 
 % One call to pepper with both Cu1 and Cu2 gives
 % directly the two-component spectrum.

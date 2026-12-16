@@ -1,265 +1,202 @@
-% eprconvert Frequency/field/g value conversion utility 
+% eprconvert  Frequency/field/g value conversion utility
 %
 %   eprconvert
 %
-%   A dialog for conversion of frequency and field units and
-%   for computation of one of frequency/field/g value from the
-%   two other quantities using the equation
+%   Opens a window for converting frequencies and magnetic fields to other
+%   units, and for calculating one of frequency, field and g value from the
+%   other two, using the resonance condition
 %
-%      planck*frequency = bmagn*field*g
+%      planck*frequency = bmagn*g*field
+%
+%   Frequency units are MHz, GHz, cm^-1, meV and µeV, field units are mT, T,
+%   G and kG. Type a value and select its unit, then click the colored button next
+%   to the quantity to calculate it from the other two. The X, Q and W
+%   buttons set typical frequencies, the ge button sets the g value of the
+%   free electron, and the ✕ buttons clear the values.
 
-function varargout = eprconvert(varargin)
+function eprconvert()
 
-% Last Modified by GUIDE v2.5 20-Jun-2004 17:32:00
-
-% Begin initialization code - DO NOT EDIT
-gui_Singleton = 1;
-gui_State = struct('gui_Name',       mfilename, ...
-                   'gui_Singleton',  gui_Singleton, ...
-                   'gui_OpeningFcn', @eprconvert_OpeningFcn, ...
-                   'gui_OutputFcn',  @eprconvert_OutputFcn, ...
-                   'gui_LayoutFcn',  [] , ...
-                   'gui_Callback',   []);
-if nargin && ischar(varargin{1})
-    gui_State.gui_Callback = str2func(varargin{1});
+% Raise an existing window, so there is only one
+figTag = 'eprconvertFigure';
+hFig = findall(groot,'Type','figure','Tag',figTag);
+if ~isempty(hFig)
+  figure(hFig);
+  return
 end
 
-if nargout
-    [varargout{1:nargout}] = esguimain(gui_State, varargin{:});
+% Units and their values in SI units (Hz and T)
+freqUnits = {'MHz','GHz','cm^-1','meV','µeV'};
+freqScale = [1e6 1e9 100*clight [1e-3 1e-6]*echarge/planck];
+fieldUnits = {'mT','T','G','kG'};
+fieldScale = [1e-3 1 1e-4 1e-1];
+
+% Typical microwave frequencies (Hz)
+bands = {'X','Q','W'};
+bandFreq = [9.8e9 34e9 94e9];
+
+% Current values, in Hz, T and unitless; empty if not set
+freq = 9.8e9;
+field = [];
+g = gfree;
+
+
+% Figure and layout
+%-------------------------------------------------------------------------------
+hFig = uifigure('Visible','off','Tag',figTag,...
+  'Name','Frequency, field and g value conversion','Resize','off');
+hFig.Position(3:4) = [660 214];
+mainGrid = uigridlayout(hFig,[7 3],'RowHeight',{24,22,18,18,18,18,18},...
+  'ColumnWidth',{220,'1x','1x'},'ColumnSpacing',20,'RowSpacing',6);
+
+% Headers: calculation button, name, and buttons for preset values
+nPresets = [numel(bands) 0 1];
+headerGrid = gobjects(1,3);
+for c = 1:3
+  headerGrid(c) = uigridlayout(mainGrid,[1 2+nPresets(c)],'Padding',[0 0 0 0],...
+    'ColumnSpacing',4,'ColumnWidth',[{24,'1x'} repmat({28},1,nPresets(c))]);
+end
+calcButton(headerGrid(1),'Frequency',[0.4 0.6 1],@calcFreq);
+calcButton(headerGrid(2),'Magnetic field',[1 0.85 0],@calcField);
+calcButton(headerGrid(3),'g value',[0.2 0.85 0.2],@calcg);
+for b = 1:numel(bands)
+  uibutton(headerGrid(1),'Text',bands{b},'Tooltip',[bands{b} ' band'],...
+    'ButtonPushedFcn',@(~,~)setFreq(bandFreq(b)));
+end
+uibutton(headerGrid(3),'Text','ge','Tooltip','free-electron g value',...
+  'ButtonPushedFcn',@(~,~)setg(gfree));
+
+% Value fields, with units for frequency and field, and clear buttons
+hasUnits = [true true false];
+editGrid = gobjects(1,3);
+for c = 1:3
+  editGrid(c) = uigridlayout(mainGrid,[1 2+hasUnits(c)],'Padding',[0 0 0 0],...
+    'ColumnSpacing',4,'ColumnWidth',[{'1x'} repmat({70},1,hasUnits(c)) {24}]);
+end
+hFreqEdit = uieditfield(editGrid(1),'ValueChangedFcn',@(~,~)freqEdited());
+hFreqUnit = uidropdown(editGrid(1),'Items',freqUnits,'ItemsData',freqScale,...
+  'Value',1e9,'ValueChangedFcn',@(~,~)updateDisplay());
+clearButton(editGrid(1),'frequency',@setFreq);
+hFieldEdit = uieditfield(editGrid(2),'ValueChangedFcn',@(~,~)fieldEdited());
+hFieldUnit = uidropdown(editGrid(2),'Items',fieldUnits,'ItemsData',fieldScale,...
+  'Value',1e-3,'ValueChangedFcn',@(~,~)updateDisplay());
+clearButton(editGrid(2),'field',@setField);
+hgEdit = uieditfield(editGrid(3),'ValueChangedFcn',@(~,~)gEdited());
+clearButton(editGrid(3),'g value',@setg);
+
+% Lists of frequency and field in all units
+hFreqList = gobjects(1,numel(freqUnits));
+for k = 1:numel(freqUnits)
+  hFreqList(k) = uilabel(mainGrid);
+  hFreqList(k).Layout.Row = 2+k;
+  hFreqList(k).Layout.Column = 1;
+end
+hFieldList = gobjects(1,numel(fieldUnits));
+for k = 1:numel(fieldUnits)
+  hFieldList(k) = uilabel(mainGrid);
+  hFieldList(k).Layout.Row = 2+k;
+  hFieldList(k).Layout.Column = 2;
+end
+
+updateDisplay();
+movegui(hFig,'center');
+hFig.Visible = 'on';
+
+
+% Helper functions
+%-------------------------------------------------------------------------------
+  function calcButton(parent,name,color,callback)
+    uibutton(parent,'Text','>','BackgroundColor',color,'FontWeight','bold',...
+      'Tooltip',['calculate ' lower(name) ' from the other two values'],...
+      'ButtonPushedFcn',@(~,~)callback());
+    uilabel(parent,'Text',name,'FontWeight','bold');
+  end
+
+  function clearButton(parent,name,setter)
+    uibutton(parent,'Text','✕','Tooltip',['clear ' name],...
+      'ButtonPushedFcn',@(~,~)setter([]));
+  end
+
+  function calcFreq()
+    if ~missing(field,'field',g,'g value')
+      setFreq(bmagn*g*field/planck);
+    end
+  end
+
+  function calcField()
+    if ~missing(freq,'frequency',g,'g value')
+      setField(planck*freq/(bmagn*g));
+    end
+  end
+
+  function calcg()
+    if ~missing(freq,'frequency',field,'field')
+      setg(planck*freq/(bmagn*field));
+    end
+  end
+
+  function isMissing = missing(value1,name1,value2,name2)
+    isMissing = isempty(value1) || isempty(value2);
+    if isMissing
+      uialert(hFig,sprintf('Enter a %s and a %s first.',name1,name2),...
+        'Missing value','Icon','warning');
+    end
+  end
+
+  % Values typed into the edit fields, in the selected units
+  function freqEdited()
+    setFreq(readValue(hFreqEdit)*hFreqUnit.Value);
+  end
+
+  function fieldEdited()
+    setField(readValue(hFieldEdit)*hFieldUnit.Value);
+  end
+
+  function gEdited()
+    setg(readValue(hgEdit));
+  end
+
+  function setFreq(value)
+    freq = value;
+    updateDisplay();
+  end
+
+  function setField(value)
+    field = value;
+    updateDisplay();
+  end
+
+  function setg(value)
+    g = value;
+    updateDisplay();
+  end
+
+  function updateDisplay()
+    hFreqEdit.Value = sprintf('%g',freq/hFreqUnit.Value);
+    hFieldEdit.Value = sprintf('%g',field/hFieldUnit.Value);
+    hgEdit.Value = sprintf('%g',g);
+    for iUnit = 1:numel(freqUnits)
+      hFreqList(iUnit).Text = valueString(freq/freqScale(iUnit),freqUnits{iUnit});
+    end
+    for iUnit = 1:numel(fieldUnits)
+      hFieldList(iUnit).Text = valueString(field/fieldScale(iUnit),fieldUnits{iUnit});
+    end
+  end
+
+end
+
+%-------------------------------------------------------------------------------
+% Number typed into an edit field; empty if not a number
+function value = readValue(hEdit)
+value = str2double(hEdit.Value);
+if isnan(value)
+  value = [];
+end
+end
+
+function str = valueString(value,unit)
+if isempty(value)
+  str = '';
 else
-    esguimain(gui_State, varargin{:});
+  str = sprintf('%g %s',value,unit);
 end
-% End initialization code - DO NOT EDIT
-
-% --- Executes just before eprconvert is made visible.
-function eprconvert_OpeningFcn(hObject, eventdata, handles, varargin)
-% This function has no output args, see OutputFcn.
-% hObject    handle to figure
-% eventdata  reserved - to be defined in a future version of MATLAB
-% handles    structure with handles and user data (see GUIDATA)
-% varargin   command line arguments to eprconvert (see VARARGIN)
-
-% Choose default command line output for eprconvert
-handles.output = hObject;
-
-Col = get(0,'defaultUicontrolBackgroundColor');
-set(handles.FreqList,'BackgroundColor',Col);
-set(handles.FieldList,'BackgroundColor',Col);
-set(hObject,'Color',get(0,'defaultUicontrolBackgroundColor'));
-set(hObject,'WindowStyle','normal','Resize','off');
-
-handles.FieldSI = [];
-handles.FreqSI = 9.8e9;
-handles.gVal = gfree;
-UpdateDisplay(handles);
-
-% Update handles structure
-guidata(handles.eprconvert, handles);
-
-% UIWAIT makes eprconvert wait for user response (see UIRESUME)
-% uiwait(handles.eprconvert);
-
-% --- Outputs from this function are returned to the command line.
-function varargout = eprconvert_OutputFcn(hObject, eventdata, handles)
-% varargout  cell array for returning output args (see VARARGOUT);
-% hObject    handle to figure
-% eventdata  reserved - to be defined in a future version of MATLAB
-% handles    structure with handles and user data (see GUIDATA)
-
-% Get default command line output from handles structure
-varargout{1} = handles.output;
-
-function FreqEdit_CreateFcn(hObject, eventdata, handles)
-
-function FreqEdit_Callback(hObject, eventdata, handles)
-handles.FreqSI = GetFreqInSIUnits(handles);
-UpdateDisplay(handles);
-guidata(handles.eprconvert,handles);
-
-function FreqUnits_CreateFcn(hObject, eventdata, handles)
-
-function FreqUnits_Callback(hObject, eventdata, handles)
-handles.FreqSI = GetFreqInSIUnits(handles);
-UpdateDisplay(handles);
-guidata(handles.eprconvert,handles);
-
-function gEdit_CreateFcn(hObject, eventdata, handles)
-
-function gEdit_Callback(hObject, eventdata, handles)
-handles.gVal = GetgValue(handles);
-UpdateDisplay(handles);
-guidata(handles.eprconvert,handles);
-
-function gfreeButton_Callback(hObject, eventdata, handles)
-handles.gVal = gfree;
-UpdateDisplay(handles);
-guidata(handles.eprconvert,handles);
-
-function FieldEdit_CreateFcn(hObject, eventdata, handles)
-
-function FieldEdit_Callback(hObject, eventdata, handles)
-handles.FieldSI = GetFieldInSIUnits(handles);
-UpdateDisplay(handles);
-guidata(handles.eprconvert,handles);
-
-function FieldUnits_CreateFcn(hObject, eventdata, handles)
-
-function FieldUnits_Callback(hObject, eventdata, handles)
-handles.FieldSI = GetFieldInSIUnits(handles);
-UpdateDisplay(handles);
-guidata(handles.eprconvert,handles);
-
-%-----------------------------------------------------------------
-function ComputeFieldButton_Callback(hObject, eventdata, handles)
-if isempty(handles.FreqSI)
-  errordlg('Invalid frequency value!');
-  return;
 end
-if isempty(handles.gVal)
-  errordlg('Invalid g value!');
-  return;
-end
-handles.FieldSI = planck*handles.FreqSI/bmagn/handles.gVal;
-UpdateDisplay(handles);
-guidata(handles.eprconvert,handles);
-
-function ComputegButton_Callback(hObject, eventdata, handles)
-if isempty(handles.FreqSI)
-  errordlg('Invalid frequency value!');
-  return;
-end
-if isempty(handles.FieldSI)
-  errordlg('Invalid field value!');
-  return;
-end
-handles.gVal = planck*handles.FreqSI/bmagn/handles.FieldSI;
-guidata(handles.eprconvert,handles);
-UpdateDisplay(handles);
-
-function ComputeFreqButton_Callback(hObject, eventdata, handles)
-if isempty(handles.FieldSI)
-  errordlg('Invalid field value!');
-  return;
-end
-if isempty(handles.gVal)
-  errordlg('Invalid g value!');
-  return;
-end
-handles.FreqSI = bmagn*handles.gVal*handles.FieldSI/planck;
-UpdateDisplay(handles);
-guidata(handles.eprconvert,handles);
-
-%function FieldList_CreateFcn(hObject, eventdata, handles)
-%function FieldList_Callback(hObject, eventdata, handles)
-%function FreqList_CreateFcn(hObject, eventdata, handles)
-%function FreqList_Callback(hObject, eventdata, handles)
-
-function [Unit,prefactor] = GetFreqUnit(handles)
-UnitStr = get(handles.FreqUnits,'String');
-iUnit = get(handles.FreqUnits,'Value');
-Unit = UnitStr{iUnit};
-switch Unit
-  case 'MHz', prefactor = 1e6;
-  case 'GHz', prefactor = 1e9;
-  case 'cm^-1', prefactor = 100*clight;
-  case 'eV', prefactor = planck/echarge;
-end
-
-function [Unit,prefactor] = GetFieldUnit(handles)
-UnitStr = get(handles.FieldUnits,'String');
-iUnit = get(handles.FieldUnits,'Value');
-Unit = UnitStr{iUnit};
-switch Unit
-  case 'mT', prefactor = 1e-3;
-  case 'T', prefactor = 1;
-  case 'G', prefactor = 1e-4;
-  case 'kG', prefactor = 1e-1;
-end
-
-function Freq = GetFreqInSIUnits(handles)
-Freq = str2num(get(handles.FreqEdit,'String'));
-[Unit,prefactor] = GetFreqUnit(handles);
-Freq = prefactor*Freq;
-
-function Field = GetFieldInSIUnits(handles)
-Field = str2num(get(handles.FieldEdit,'String'));
-[Unit,prefactor] = GetFieldUnit(handles);
-Field = prefactor*Field;
-
-function g = GetgValue(handles)
-g = str2num(get(handles.gEdit,'String'));
-
-function SetgVal(g,handles)
-set(handles.gEdit,'String',sprintf('%g',g));
-
-%---------------------------------------------------------------
-function UpdateDisplay(handles)
-
-FreqSI = handles.FreqSI;
-[Unit,prefactor] = GetFreqUnit(handles);
-set(handles.FreqEdit,'String',sprintf('%g',FreqSI/prefactor));
-if ~isempty(FreqSI)
-  FrqStr{1} = sprintf('%g MHz',FreqSI/1e6);
-  FrqStr{2} = sprintf('%g GHz',FreqSI/1e9);
-  FrqStr{3} = sprintf('%g cm^-1',FreqSI/100/clight);
-  FrqStr{4} = sprintf('%g eV',FreqSI*planck/echarge);
-else
-  FrqStr = '';
-end
-set(handles.FreqList,'String',FrqStr,'FontSize',10);
-
-FieldSI = handles.FieldSI;
-[Unit,prefactor] = GetFieldUnit(handles);
-FieldString = sprintf('%g',FieldSI/prefactor);
-set(handles.FieldEdit,'String',FieldString);
-if ~isempty(FieldSI)
-  FieldStr{1} = sprintf('%g mT',FieldSI*1e3);
-  FieldStr{2} = sprintf('%g T',FieldSI);
-  FieldStr{3} = sprintf('%g G',FieldSI*1e4);
-  FieldStr{4} = sprintf('%g kG',FieldSI*10);
-else
-  FieldStr = '';
-end
-set(handles.FieldList,'String',FieldStr,'FontSize',10);
-
-g = handles.gVal;
-set(handles.gEdit,'String',sprintf('%g',g));
-
-% --- Executes on button press in ClearButton.
-function ClearButton_Callback(hObject, eventdata, handles)
-
-handles.FreqSI = [];
-handles.FieldSI = [];
-handles.gVal = [];
-UpdateDisplay(handles);
-guidata(handles.eprconvert,handles);
-
-% --- Executes on button press in WbandButton.
-function WbandButton_Callback(hObject, eventdata, handles)
-% hObject    handle to WbandButton (see GCBO)
-% eventdata  reserved - to be defined in a future version of MATLAB
-% handles    structure with handles and user data (see GUIDATA)
-
-handles.FreqSI = 94e9;
-UpdateDisplay(handles);
-guidata(handles.eprconvert,handles);
-
-% --- Executes on button press in QbandButton.
-function QbandButton_Callback(hObject, eventdata, handles)
-% hObject    handle to QbandButton (see GCBO)
-% eventdata  reserved - to be defined in a future version of MATLAB
-% handles    structure with handles and user data (see GUIDATA)
-
-handles.FreqSI = 34e9;
-UpdateDisplay(handles);
-guidata(handles.eprconvert,handles);
-
-% --- Executes on button press in XbandButton.
-function XbandButton_Callback(hObject, eventdata, handles)
-% hObject    handle to XbandButton (see GCBO)
-% eventdata  reserved - to be defined in a future version of MATLAB
-% handles    structure with handles and user data (see GUIDATA)
-
-handles.FreqSI = 9.8e9;
-UpdateDisplay(handles);
-guidata(handles.eprconvert,handles);

@@ -1,4 +1,4 @@
-function ok = test()
+function ok = test() %#ok<FNDEF>
 
 % Unsupported Exp fields are rejected
 
@@ -6,7 +6,7 @@ Sys.g = [2 2.1 2.2];
 Sys.lw = 1;
 Sys.tcorr = 1e-9;
 Exp0.mwFreq = 9.5;
-Exp0.Range = [300 350];
+Exp0.Field = [300 350];
 Par.Model = 'diffusion';
 Par.dtSpin = 1e-9;
 Par.nSteps = 10;

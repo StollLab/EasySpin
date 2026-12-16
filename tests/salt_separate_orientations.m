@@ -1,4 +1,4 @@
-function ok = test()
+function ok = test() %#ok<FNDEF>
 
 % Test whether salt returns the correct number of subspectra
 % when Opt.separate='orientations'. This only works for crystals.
@@ -18,7 +18,7 @@ Sys3.lwEndor = 0.2;
 
 % Experimental settings
 Exp.Field = 3400;  % mT
-Exp.Range = [0 20];
+Exp.rfFreq = [0 20];
 Exp.MolFrame = [20 70 130]*pi/180;
 Exp.CrystalSymmetry = 100;
 

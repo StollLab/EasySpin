@@ -1,4 +1,4 @@
-function ok = test(opt)
+function ok = test(opt) %#ok<FNDEF>
 
 % Intensity match for rigid limit chili and pepper frequency sweep (fast)
 
@@ -8,7 +8,7 @@ Sys.lw = 5;
 
 Exp.Field = 339;
 Exp.Harmonic = 0;
-Exp.mwRange = [9.49 9.555];
+Exp.mwFreq = [9.49 9.555];
 
 [x,y1] = pepper(Sys,Exp);
 

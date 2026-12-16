@@ -1,11 +1,11 @@
-function ok = test(opt)
+function ok = test(opt) %#ok<FNDEF>
 
 % Test whether Gaussian, Lorentzian, and Gaussian+Lorentzian broadenings always
 % give requested harmonic.
 
 Sys.g = 1.9995;
 Exp.mwFreq = 9.5;
-Exp.Range = [339 340];
+Exp.Field = [339 340];
 lwppG = 0.1;
 lwppL = 0.08;
 

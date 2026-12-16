@@ -1,4 +1,4 @@
-function ok = test(opt)
+function ok = test(opt) %#ok<FNDEF>
 
 % Test whether fast-motion spectrum is invariant with respect to the sign
 % of the hyperfine tensor (linewidths must be assigned to the correct lines).
@@ -8,7 +8,7 @@ Sys.Nucs = '14N';
 Sys.tcorr = 3e-10;
 
 Exp.mwFreq = 9.5;
-Exp.Range = [334 344];
+Exp.Field = [334 344];
 
 Sys.A = +[20 20 100]; [B,spc1] = garlic(Sys,Exp);
 Sys.A = -[20 20 100]; [B,spc2] = garlic(Sys,Exp);

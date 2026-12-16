@@ -15,7 +15,7 @@ Triplet.tdm = 'x';  % orientation of tdm in molecular frame
 Triplet.initState = {[0 0 1],'xyz'};  % non-equilibrium populations
 
 Exp.mwFreq = 9.5;  % GHz
-Exp.Range = [280 400];  % mT
+Exp.Field = [280 400];  % mT
 Exp.Harmonic = 0;  % for transient EPR, turn off field modulation
 
 Opt.GridSymmetry = 'D2h';

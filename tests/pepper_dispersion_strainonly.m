@@ -1,4 +1,4 @@
-function ok = test(opt)
+function ok = test(opt) %#ok<FNDEF>
 
 % Check dispersion signals without a convolutional line width, where the phase
 % is applied via Hilbert transform: (1) strain-only broadening, compared with
@@ -7,7 +7,7 @@ function ok = test(opt)
 % dispersion line shape
 
 Exp.mwFreq = 9.5;
-Exp.Range = [315 345];
+Exp.Field = [315 345];
 Exp.nPoints = 4001;
 Exp.Harmonic = 0;
 Exp.mwPhase = pi/2;

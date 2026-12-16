@@ -1,10 +1,10 @@
-function [ok,data] = test(opt,olddata)
+function [ok,data] = test(opt,olddata) %#ok<FNDEF>
 
 % garlic: dispersion spectrum, zeroth harmonic
 
 Sys = struct('g',2,'Nucs','1H','lw',[0,0.03],'A',10);
 Exp = struct('mwFreq',9.7);
-Exp.Range = [346 347];
+Exp.Field = [346 347];
 Exp.Harmonic = 0;
 
 Exp.mwPhase = pi/2;

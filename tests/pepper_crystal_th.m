@@ -1,4 +1,4 @@
-function [ok,data] = test(opt,olddata)
+function [ok,data] = test(opt,olddata) %#ok<FNDEF>
 
 % Crystal with Th symmetry and rhombic g
 
@@ -6,7 +6,7 @@ Sys.g = [2.0 2.1 2.2];
 Sys.gFrame = [-78 -40 -30]*pi/180;
 Sys.lw = 0.5;
 Exp.mwFreq = 9.5;
-Exp.Range = [290 350];
+Exp.Field = [290 350];
 
 n = [1; 2; 3];
 [phi, theta] = vec2ang(n);

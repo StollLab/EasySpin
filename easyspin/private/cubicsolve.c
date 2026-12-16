@@ -1,25 +1,30 @@
 /*
-cubicsolvec.c      solve cubic equation in interval [0 1]
+cubicsolve.c      find resonances in a cubic spline model of energy levels
 
-  [r,d1,d2] = cubicsolvec(C,MultipleRoots)
+  [t,iTrans,iSeg] = cubicsolve(C,u,v,mwFreq,LoopFields)
 
-  Returns the roots in the interval [0,1] of the
-  cubic polynomial with real coefficients in the
-  4-element vector C. Polynomial:
+  C           4 x nLevels x nSegments array of cubic polynomial coefficients
+              of the energy levels in each field segment. In segment s,
+              level k has energy
+                E = C(1,k,s)*t^3 + C(2,k,s)*t^2 + C(3,k,s)*t + C(4,k,s)
+              with t = 0 at the lower and t = 1 at the upper end of the segment.
+  u, v        level indices (lower and upper) of all transitions
+  mwFreq      microwave frequency, in the same units as C
+  LoopFields  true if a transition can have more than one resonance; if false,
+              only the roots in the first segment with roots are returned for
+              each transition
 
-     y = C(1)*t^3 + C(2)*t^2 + C(3)*t + C(4)
-
-  If MultipleRoots is set to false, at most one root
-  will be returned.
-
-  r contains the roots (up to 3). d1 and d2 are the
-  first and second derivative at t=r.
+  Returns all roots in [0,1] of E(v)-E(u)-mwFreq for all transitions and
+  segments, ordered by transition, then by segment, then by ascending t.
+  t contains the roots, iTrans and iSeg the transition and segment indices.
+  All outputs are column vectors.
 
 This is an EasySpin function.
 Author: Stefan Stoll
  */
 
 #include <math.h>
+#include <string.h>
 #include <mex.h>
 
 const double PI = 3.141592653589793238462643383279502884;
@@ -106,28 +111,23 @@ int exactSolver(const double C1, const double C2, const double C3,
 
 int cubicsolve(const double a, const double b, const double c,
                const double d, bool SingleRoot, double *Solution)
-/* SingleRoot = true: returns either 1 or 0 roots Solution
-   SingleRoot = false: returns 0-3 roots in Solution
+/* Finds the roots in [0,1] of y = a*t^3 + b*t^2 + c*t + d and returns
+   them, sorted in ascending order, in Solution (at most 3 elements).
+   SingleRoot = true: assume there is at most one root; this allows
+   a faster Newton-Raphson search if the cubic is monotonic in [0,1].
 */
 {
   bool isMonotonic = false, SameSign;
   double yex;
   int iStep;
   double delta, t;
-  int i, nSolutions = 0;
+  int i, j, nSolutions = 0;
 
   /* For some cases it's easy to detect monotonicity */
   /* ------------------------------------------------------- */
   if (SingleRoot && c*(3.0*a+2.0*b+c)>0) {
     if (c*a<0)
       isMonotonic = true;
-    /*
-    else {
-       The following test cost too much...
-      p = (a!=0) ? p = -b/a/3.0 : -100;
-      Discriminant = b*b-3.0*a*c;
-      isMonotonic = (p<=0) || (p>=1) || (Discriminant<=0);
-    }*/
   }
 
   /* Test for some cases with no root between 0 and 1 */
@@ -143,11 +143,10 @@ int cubicsolve(const double a, const double b, const double c,
   /* Test if root is at 0 */
   /* -------------------------------------------------------- */
   if (d==0) {
-    nSolutions = 1;
     Solution[0] = 0;
-    return nSolutions;
+    return 1;
   }
-  
+
   /* Try Newton-Raphson for a monotonic spline */
   /* --------------------------------------------------------- */
   if (isMonotonic) {
@@ -163,8 +162,8 @@ int cubicsolve(const double a, const double b, const double c,
         Solution[0] = t;
         break;
       }
-    } /* for (Step...)    */
-  } /* if (isMonotonic)   */
+    }
+  }
 
   /* Use full cubic solver, if Newton-Raphson failed or was not tried  */
   /*------------------------------------------------------------------*/
@@ -172,12 +171,15 @@ int cubicsolve(const double a, const double b, const double c,
     nSolutions = exactSolver(a,b,c,d,Solution);
   }
 
-  /* Compute first and second derivative at root positions */
-  /*------------------------------------------------------- */
-  for (i=0;i<nSolutions;i++) {
+  /* Sort solutions (insertion sort)  */
+  for (i=1;i<nSolutions;i++) {
     t = Solution[i];
-    Solution[i+3] = (3*a*t+2*b)*t + c;
-    Solution[i+6] = 6*a*t + 2*b;
+    j = i;
+    while (j>0 && Solution[j-1]>t) {
+      Solution[j] = Solution[j-1];
+      j--;
+    }
+    Solution[j] = t;
   }
 
   return nSolutions;
@@ -192,68 +194,102 @@ int cubicsolve(const double a, const double b, const double c,
 void mexFunction(int nlhs, mxArray *plhs[], int nrhs, const mxArray *prhs[])
 {
   /* input parameters */
-  double *Coeffs;
+  const mwSize *dims;
+  double *C, *u, *v, mwFreq;
   bool LoopFields;
-  /* output parameters */
-  double *Solution, *roots, *deri1, *deri2, t;
-  int nSolutions, i, j;
+  mwSize nLevels, nSegments, nTransitions;
+  /* output buffers */
+  double *tBuf, *trBuf, *segBuf;
+  mwSize nRoots = 0, capacity;
+  /* work variables */
+  double Roots[3];
+  const double *Cu, *Cv;
+  mwSize iTrans, s, iu, iv;
+  int i, nSolutions;
 
-  /* Argument checks. */
-  /*
+  /* Check and get input arguments */
+  if (nrhs!=5)
+    mexErrMsgTxt("Five input arguments expected: C, u, v, mwFreq, LoopFields.");
   if (nlhs>3)
-    mexErrMsgTxt("Wrong number of output parameters!");
-  if (nrhs<1 || nrhs>2)
-    mexErrMsgTxt("Wrong number of input parameters!");
-  if (mxGetNumberOfElements(prhs[0])!=4 || mxIsComplex(prhs[0]))
-    mexErrMsgTxt("Coefficient vector must contain 4 real elements!");
-  */
-  /* Get all input arguments.   */
-  Coeffs = mxGetPr(prhs[0]);
-  if (nrhs==2) {
-    if (mxGetNumberOfElements(prhs[1])!=1)
-      mexErrMsgTxt("LoopFields must be a scalar (boolean)!");
-    LoopFields = mxGetScalar(prhs[1])!=0;
+    mexErrMsgTxt("At most three output arguments.");
+  if (!mxIsDouble(prhs[0]) || mxIsComplex(prhs[0]) || mxIsSparse(prhs[0]))
+    mexErrMsgTxt("C must be a full real double array.");
+  if (!mxIsDouble(prhs[1]) || !mxIsDouble(prhs[2]))
+    mexErrMsgTxt("u and v must be double arrays.");
+
+  dims = mxGetDimensions(prhs[0]);
+  if (dims[0]!=4)
+    mexErrMsgTxt("C must have 4 rows.");
+  nLevels = dims[1];
+  nSegments = mxGetNumberOfDimensions(prhs[0])>2 ? dims[2] : 1;
+  C = mxGetPr(prhs[0]);
+
+  nTransitions = mxGetNumberOfElements(prhs[1]);
+  if (mxGetNumberOfElements(prhs[2])!=nTransitions)
+    mexErrMsgTxt("u and v must have the same number of elements.");
+  u = mxGetPr(prhs[1]);
+  v = mxGetPr(prhs[2]);
+  for (iTrans=0;iTrans<nTransitions;iTrans++) {
+    if (u[iTrans]<1 || u[iTrans]>nLevels || v[iTrans]<1 || v[iTrans]>nLevels)
+      mexErrMsgTxt("Level indices in u and v must be between 1 and the number of levels.");
   }
-  else {
-    LoopFields = true;
-  }
 
-  /* Allocate result array. */
-  Solution = (double *)mxMalloc(sizeof(double)*9);
+  mwFreq = mxGetScalar(prhs[3]);
+  if (mxGetNumberOfElements(prhs[4])!=1)
+    mexErrMsgTxt("LoopFields must be a scalar (boolean).");
+  LoopFields = mxGetScalar(prhs[4])!=0;
 
-  /* Call solver  */
-  nSolutions = cubicsolve(Coeffs[0],Coeffs[1],Coeffs[2],Coeffs[3],!LoopFields,Solution);
+  /* Allocate output buffers, grown as needed */
+  capacity = 3*nTransitions + 16;
+  tBuf = (double*)mxMalloc(capacity*sizeof(double));
+  trBuf = (double*)mxMalloc(capacity*sizeof(double));
+  segBuf = (double*)mxMalloc(capacity*sizeof(double));
 
-  /* Sort solutions (bubble sorting)  */
-  for (i=0;i<nSolutions;i++) {
-    t = Solution[i];
-    j = i;
-    while (j>0 && Solution[j-1]>t) {
-      Solution[j] = Solution[j-1];
-      j--;
+  /* Loop over all transitions and segments */
+  for (iTrans=0;iTrans<nTransitions;iTrans++) {
+    iu = (mwSize)u[iTrans] - 1;
+    iv = (mwSize)v[iTrans] - 1;
+    for (s=0;s<nSegments;s++) {
+
+      /* Coefficients of E(v)-E(u)-mwFreq */
+      Cu = C + 4*(iu + nLevels*s);
+      Cv = C + 4*(iv + nLevels*s);
+      nSolutions = cubicsolve(Cv[0]-Cu[0],Cv[1]-Cu[1],Cv[2]-Cu[2],
+                              (Cv[3]-Cu[3])-mwFreq,!LoopFields,Roots);
+      if (nSolutions==0) continue;
+
+      if (nRoots+nSolutions>capacity) {
+        capacity *= 2;
+        tBuf = (double*)mxRealloc(tBuf,capacity*sizeof(double));
+        trBuf = (double*)mxRealloc(trBuf,capacity*sizeof(double));
+        segBuf = (double*)mxRealloc(segBuf,capacity*sizeof(double));
+      }
+      for (i=0;i<nSolutions;i++) {
+        tBuf[nRoots] = Roots[i];
+        trBuf[nRoots] = (double)(iTrans+1);
+        segBuf[nRoots] = (double)(s+1);
+        nRoots++;
+      }
+
+      /* Without looping fields, use only the first segment with roots */
+      if (!LoopFields) break;
     }
-    Solution[j] = t;
   }
 
-  /* Allocate and assign output   */
-  plhs[0] = mxCreateDoubleMatrix(1,nSolutions,mxREAL);
-  
-  roots = mxGetPr(plhs[0]);
-  for (i=0;i<nSolutions;i++) {
-    roots[i] = Solution[i];
-  }
-  
+  /* Assign outputs */
+  plhs[0] = mxCreateDoubleMatrix(nRoots,1,mxREAL);
+  memcpy(mxGetPr(plhs[0]),tBuf,nRoots*sizeof(double));
   if (nlhs>1) {
-    plhs[1] = mxCreateDoubleMatrix(1,nSolutions,mxREAL);
-    deri1 = mxGetPr(plhs[1]);
-    plhs[2] = mxCreateDoubleMatrix(1,nSolutions,mxREAL);
-    deri2 = mxGetPr(plhs[2]);
-    for (i=0;i<nSolutions;i++) {
-      deri1[i] = Solution[i+3];
-      deri2[i] = Solution[i+6];
-    }
+    plhs[1] = mxCreateDoubleMatrix(nRoots,1,mxREAL);
+    memcpy(mxGetPr(plhs[1]),trBuf,nRoots*sizeof(double));
+  }
+  if (nlhs>2) {
+    plhs[2] = mxCreateDoubleMatrix(nRoots,1,mxREAL);
+    memcpy(mxGetPr(plhs[2]),segBuf,nRoots*sizeof(double));
   }
 
-  mxFree(Solution);
+  mxFree(tBuf);
+  mxFree(trBuf);
+  mxFree(segBuf);
 
 } /* void mexFunction  */

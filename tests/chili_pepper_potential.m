@@ -1,4 +1,4 @@
-function ok = test(opt)
+function ok = test(opt) %#ok<FNDEF>
 
 % Compare rigid-limit simulation with orientational potential
 % using chili and pepper
@@ -8,7 +8,7 @@ Sys.logtcorr = -6;
 Sys.lw = [0 10];
 
 Exp.Field = 334;
-Exp.mwRange = [9 11];
+Exp.mwFreq = [9 11];
 
 Opt.LLMK = [100 0 0 0];
 Opt.Verbosity = 0;

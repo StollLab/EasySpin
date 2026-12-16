@@ -1,4 +1,4 @@
-function ok = test(opt)
+function ok = test(opt) %#ok<FNDEF>
 
 % Check harmonic, detection phase and field modulation against chili
 
@@ -18,7 +18,7 @@ Opt.Method = 'fast';
 
 ExpB.mwFreq = 9.4;
 ExpF.Field = 340;
-ExpF.mwRange = [9.3 9.8];
+ExpF.mwFreq = [9.3 9.8];
 
 Exps = {ExpB,ExpB,ExpB,ExpF};
 Exps{1}.Harmonic = 0;

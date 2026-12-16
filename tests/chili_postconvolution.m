@@ -1,4 +1,4 @@
-function ok = test(opt)
+function ok = test(opt) %#ok<FNDEF>
 
 % Simple test of post-convolution vs full treatment
 
@@ -8,7 +8,7 @@ Sys.A = [20 20 100; 5 5 8];
 Sys.tcorr = 0.02e-9;
 
 Exp.mwFreq = 9.5;
-Exp.Range = [330 338];
+Exp.Field = [330 338];
 Exp.nPoints = 1e4;
 
 Opt.LLMK = [6 0 2 2];

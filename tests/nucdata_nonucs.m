@@ -1,9 +1,11 @@
-function ok = test()
+function ok = test() %#ok<FNDEF>
 
-Isotopes = '';
-[I] = nucdata(Isotopes);
-[I,gn] = nucdata(Isotopes);
-[I,gn,qm] = nucdata(Isotopes);
-[I,gn,qm,ab] = nucdata(Isotopes);
+% Empty isotope lists give empty outputs
 
-ok = isempty(I) && isempty(gn) && isempty(qm) && isempty(ab);
+emptyInputs = {'', "", ' ', ',', ' , ', {}, {''}, []};
+for k = 1:numel(emptyInputs)
+  Isotopes = emptyInputs{k};
+  I = nucdata(Isotopes); %#ok<NASGU>
+  [I,gn,qm,ab] = nucdata(Isotopes);
+  ok(k) = isempty(I) && isempty(gn) && isempty(qm) && isempty(ab); %#ok<AGROW>
+end

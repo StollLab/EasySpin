@@ -1,4 +1,4 @@
-function ok = test()
+function ok = test() %#ok<FNDEF>
 
 % Opt.Freq2Field=0 omits the 1/g factor from intensities and returns widths
 % in MHz instead of mT
@@ -8,7 +8,7 @@ Sys.Nucs = '1H';
 Sys.A = [10 20 30];
 Sys.lwAnisoG = [5 10 15];
 Exp.mwFreq = 9.5;
-Exp.Range = [280 360];
+Exp.Field = [280 360];
 Exp.SampleFrame = [0 0 0; 0 pi/2 0];  % field along z(Mol) and x(Mol)
 
 [P1,I1,W1] = resfields_perturb(Sys,Exp);

@@ -19,6 +19,6 @@ Naphthalene.D = unitconvert([0.1003 0.0137],'cm^-1->MHz'); % cm^-1 -> MHz
 Naphthalene.lwpp = 6;
 
 Xband.mwFreq = 9.5;
-Xband.Range = [0 500];
+Xband.Field = [0 500];
 
 pepper(Naphthalene,Xband);

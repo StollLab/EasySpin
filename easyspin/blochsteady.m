@@ -61,6 +61,7 @@ if ~isfield(Opt,'Verbosity'), Opt.Verbosity = 0; end
 logmsg(Opt.Verbosity);
 
 if logmsg>=1, logmsg(1,'=begin=blochsteady======%s=================',char(datetime)); end
+startTime = tic;  % for performance report at the end
 
 if ~isfield(Opt,'nPoints')
   Opt.nPoints = [];
@@ -293,7 +294,8 @@ switch nargout
     plotresults;
 end
 
-if logmsg>=1, logmsg(1,'=end=blochsteady========%s=================\n',char(datetime)); end
+% Report performance
+logmsg(1,'=end=blochsteady========%s=================\n',elapsedtime(toc(startTime)));
 
   function plotresults()
 

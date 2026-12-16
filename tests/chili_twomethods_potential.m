@@ -1,11 +1,11 @@
-function ok = test(opt)
+function ok = test(opt) %#ok<FNDEF>
 
 Sys.g = [2 2.05 2.1];
 Sys.tcorr = 1e-9;
 Sys.Potential = [2 0 0 +1];
 
 Exp.Field = 350;
-Exp.mwRange = [9.4 10.6];
+Exp.mwFreq = [9.4 10.6];
 
 Opt.LLMK = [6 0 2 2];
 Opt.LiouvMethod = 'fast';

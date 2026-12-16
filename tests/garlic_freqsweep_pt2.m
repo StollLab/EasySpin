@@ -1,4 +1,4 @@
-function [ok,data] = test(opt,olddata)
+function [ok,data] = test(opt,olddata) %#ok<FNDEF>
 
 Sys.g = 2;
 Sys.Nucs = '1H';
@@ -7,7 +7,7 @@ Sys.lw = 10;
 
 Exp.Harmonic = 0;
 Exp.Field = 330;
-Exp.mwRange = [9.1 9.4];
+Exp.mwFreq = [9.1 9.4];
 
 Opt.Method = 'perturb2';
 [x,y] = garlic(Sys,Exp,Opt);

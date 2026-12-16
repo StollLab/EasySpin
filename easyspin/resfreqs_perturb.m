@@ -160,9 +160,18 @@ if isfield(Exp,'Mode')
   error('Exp.Mode is no longer supported. Use Exp.mwMode instead.');
 end
 
+% Exp.mwFreq is not used. A single mw frequency is rejected, as in
+% resfreqs_matrix: it would mean a field sweep.
+if isfield(Exp,'mwFreq') && isnumeric(Exp.mwFreq) && isscalar(Exp.mwFreq)
+  error(['Exp.mwFreq cannot be a single value. resfreqs_perturb computes resonance frequencies ',...
+    'at the fixed field Exp.Field. Omit Exp.mwFreq.']);
+end
+
 err = '';
-if ~isnumeric(Exp.Field) || numel(Exp.Field)~=1 || isnan(Exp.Field)
-  err = 'Exp.Field (in mT) is missing or not a single number.';
+if ~isnumeric(Exp.Field) || numel(Exp.Field)~=1
+  err = 'Exp.Field must be a single value, in mT. resfreqs_perturb computes resonance frequencies at a fixed field.';
+elseif isnan(Exp.Field)
+  err = 'Exp.Field (in mT) is missing.';
 elseif Exp.Field<0
   err = 'Exp.Field cannot be negative. Negative fields are only supported for field sweeps.';
 end

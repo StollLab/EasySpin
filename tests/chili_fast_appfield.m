@@ -1,4 +1,4 @@
-function [ok,data] = test(opt,olddata)
+function [ok,data] = test(opt,olddata) %#ok<FNDEF>
 
 % Approximate field-sweep doublet, fast method
 
@@ -9,7 +9,7 @@ Sys.A = [20 20 100];
 Sys.tcorr = 10e-9;
 
 Exp.mwFreq = 9.5;
-Exp.Range = [332 346];
+Exp.Field = [332 346];
 Exp.Harmonic = 0;
 
 Opt.LiouvMethod = 'fast';

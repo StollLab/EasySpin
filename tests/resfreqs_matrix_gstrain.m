@@ -1,4 +1,4 @@
-function [ok,data] = test(opt,olddata)
+function [ok,data] = test(opt,olddata) %#ok<FNDEF>
 
 % Check whether resfreqs_matrix handles g strain correctly.
 
@@ -9,7 +9,7 @@ Sys.StrainPars = {'g'};
 Sys.StrainFWHM = 0.01;
 
 Exp.Field = 350;
-Exp.mwRange = [9.4 10];
+Exp.mwFreq = [9.4 10];
 
 [x,y] = pepper(Sys,Exp);
 y = y/max(y);

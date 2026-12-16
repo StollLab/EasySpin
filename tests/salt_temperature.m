@@ -1,4 +1,4 @@
-function [ok,data] = test(opt,olddata)
+function [ok,data] = test(opt,olddata) %#ok<FNDEF>
 
 Sys.g = 1.75;
 Sys.Nucs = '1H';
@@ -6,7 +6,7 @@ Sys.lwEndor = 0.055; % in MHz
 
 Exp.mwFreq = 94.26;
 Exp.Field = 3850;
-Exp.Range = [161.5 166.5];
+Exp.rfFreq = [161.5 166.5];
 Exp.ExciteWidth = 222.7;
 Exp.Temperature = 10;
 

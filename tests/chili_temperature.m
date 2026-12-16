@@ -1,4 +1,4 @@
-function ok = test()
+function ok = test() %#ok<FNDEF>
 
 % Correct temperature dependence of spectral intensity
 
@@ -8,7 +8,7 @@ Sys.g = [2 2.02];
 Sys.lwpp = [0.1];
 Sys.tcorr = 20e-9;
 Exp.mwFreq = 9.5;
-Exp.Range = [335 341];
+Exp.Field = [335 341];
 for t = 1:numel(T)
   Exp.Temperature = T(t);
   y = chili(Sys,Exp);

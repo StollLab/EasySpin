@@ -1,9 +1,9 @@
-function ok = test(opt)
+function ok = test(opt) %#ok<FNDEF>
 
 % Test various computation methods (perturbation, fixed-point)
 
 Sys = struct('g',2,'Nucs','1H','A',600,'n',3,'lw',[0 0.1]);
-Exp = struct('mwFreq',9.7,'nPoints',10000,'Range',[310 380]);
+Exp = struct('mwFreq',9.7,'nPoints',10000,'Field',[310 380]);
 Sim.Method = 'perturb1';
 [x,y(1,:)] = garlic(Sys,Exp,Sim);
 Sim.Method = 'perturb2';

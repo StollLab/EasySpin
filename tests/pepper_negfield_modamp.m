@@ -1,4 +1,4 @@
-function ok = test()
+function ok = test() %#ok<FNDEF>
 
 % Field modulation at negative fields: first-harmonic spectrum is the
 % inverted mirror image of the spectrum at positive fields
@@ -8,9 +8,9 @@ Sys.lw = 1;
 Exp.mwFreq = 9.5;
 Exp.ModAmp = 0.5;
 
-Exp.Range = [290 350];
+Exp.Field = [290 350];
 [~,yp] = pepper(Sys,Exp);
-Exp.Range = [-350 -290];
+Exp.Field = [-350 -290];
 [~,yn] = pepper(Sys,Exp);
 
 % Each spectral point contains the integral up to the next point, so the

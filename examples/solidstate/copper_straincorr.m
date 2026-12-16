@@ -25,6 +25,6 @@ Cu.StrainCorr = -1;  % g-A correlation coefficient, between -1 and 1
 Cu.lwAnisoG = [90 60];
 
 Exp.mwFreq = 9.6;  % GHz
-Exp.Range = [260 350];  % mT
+Exp.Field = [260 350];  % mT
 
 pepper(Cu,Exp);

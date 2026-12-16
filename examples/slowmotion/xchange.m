@@ -11,7 +11,7 @@ Nx.tcorr = 0.2e-9;   % ns
 Nx.lw = 0.3;         % mT
 
 Exp.mwFreq = 9.5;  % GHz
-Exp.CenterSweep = [338, 10];  % mT
+Exp.Field = [333 343];  % mT
 
 % Loop over range of exchange frequencies, simulation
 %-------------------------------------------------------------------------------

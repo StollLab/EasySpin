@@ -1,9 +1,9 @@
-function ok = test()
+function ok = test() %#ok<FNDEF>
 
 Sys.S = 1/2;
 Sys.g = [2.0 2.1 2.2];
 Exp.Field = 0.35;
-Exp.mwRange = [0 500];
+Exp.mwFreq = [0 500];
 Exp.SampleFrame = [0 0 0];
 
 % Rotate sample such that zM, yM and xM end up along zL

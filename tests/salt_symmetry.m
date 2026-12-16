@@ -1,10 +1,10 @@
-function [ok,data] = test(opt,olddata)
+function [ok,data] = test(opt,olddata) %#ok<FNDEF>
 
 % Symmetry test
   
 Sy = struct('S',1/2,'Nucs','14N','g',[2.3 2.3 2],...
   'A',[44,49,54],'Q',-1*[-1,-1,2],'lwEndor',0);
-Ex = struct('Range',[17 31],'Field',326.5,'nPoints',2^10,'mwFreq',9.7);
+Ex = struct('rfFreq',[17 31],'Field',326.5,'nPoints',2^10,'mwFreq',9.7);
 Si = struct('Threshold',1e-5,'GridSize',[20 5],'Intensity','on',...
   'Enhancement','off','Verbosity',opt.Verbosity,...
   'GridSymmetry','Ci','GridFrame',[0 0 0],'separate','transitions');

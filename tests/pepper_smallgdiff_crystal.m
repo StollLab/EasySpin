@@ -1,4 +1,4 @@
-function ok = test(opt)
+function ok = test(opt) %#ok<FNDEF>
 
 % Make sure simulations are accurate enough that differences between spectra
 % differing minimally in their g values are accurate.
@@ -10,7 +10,7 @@ SysA.lw = lwGL;
 SysB.lw = lwGL;
 
 Exp.mwFreq = 9.5;
-Exp.Range = [320 360];
+Exp.Field = [320 360];
 Exp.Harmonic = 0;
 Exp.SampleFrame = [0 0 0];
 

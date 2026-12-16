@@ -1,4 +1,4 @@
-function [ok,data] = test(opt,olddata)
+function [ok,data] = test(opt,olddata) %#ok<FNDEF>
 
 % Frequency-sweep triplet, general solver
 
@@ -8,7 +8,7 @@ Sys.D = 100;
 Sys.tcorr = 10e-9;
 
 Exp.Field = 350;
-Exp.mwRange = [9.6 10];
+Exp.mwFreq = [9.6 10];
 Opt.LiouvMethod = 'general';
 
 [x,y] = chili(Sys,Exp,Opt);

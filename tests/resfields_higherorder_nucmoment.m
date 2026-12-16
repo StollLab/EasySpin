@@ -1,4 +1,4 @@
-function ok = test()
+function ok = test() %#ok<FNDEF>
 
 % Assert that intensities with a higher-order Zeeman term are the same as
 % without, when the term is negligible (electron and nuclear moments combined
@@ -12,7 +12,7 @@ SysHo = Sys;
 SysHo.Ham312 = [0 0 1e-12 0 0];
 
 Exp.mwFreq = 9.5;
-Exp.Range = [300 380];
+Exp.Field = [300 380];
 Exp.MolFrame = [0.3 0.7 0.2];
 Exp.CrystalSymmetry = 1;
 

@@ -1,4 +1,4 @@
-function ok = test(opt)
+function ok = test(opt) %#ok<FNDEF>
 
 % Sys.initState with the hybrid method (perturbational nuclei, electron-only
 % core system) agrees with the matrix method, for field and frequency sweeps
@@ -8,7 +8,7 @@ Sys.initState = {[0.1 0.5 0.4],'zerofield'};
 
 % Field sweep (resfields)
 Sys.lwpp = 0.5;  % mT
-Exp = struct('mwFreq',9.5,'Range',[250 400],'Harmonic',0,'SampleFrame',[0.2 0.7 0.1]);
+Exp = struct('mwFreq',9.5,'Field',[250 400],'Harmonic',0,'SampleFrame',[0.2 0.7 0.1]);
 Opt.Method = 'matrix';
 [B,spcM] = pepper(Sys,Exp,Opt);
 Opt.Method = 'hybrid';
@@ -19,7 +19,7 @@ ok(1) = areequal(spcH,spcM,1e-2,'abs');
 
 % Frequency sweep (resfreqs_matrix)
 Sys.lwpp = 14;  % MHz
-Expf = struct('Field',340,'mwRange',[8 11],'Harmonic',0,'SampleFrame',[0.2 0.7 0.1]);
+Expf = struct('Field',340,'mwFreq',[8 11],'Harmonic',0,'SampleFrame',[0.2 0.7 0.1]);
 Opt.Method = 'matrix';
 [nu,spcfM] = pepper(Sys,Expf,Opt);
 Opt.Method = 'hybrid';

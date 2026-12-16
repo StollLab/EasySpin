@@ -1,4 +1,4 @@
-function [ok,data] = test(opt,olddata)
+function [ok,data] = test(opt,olddata) %#ok<FNDEF>
 
 % Assert that mw phasing is working in chili
 
@@ -6,7 +6,7 @@ Sys.g = [2.01 2.00];
 Sys.tcorr = 1e-9;
 Exp.mwFreq = 9.8;
 Exp.Harmonic = 0;
-Exp.Range = [345 353];
+Exp.Field = [345 353];
 
 Exp.mwPhase = 90*pi/180;
 [x,y] = chili(Sys,Exp);

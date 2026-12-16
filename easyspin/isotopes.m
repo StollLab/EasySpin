@@ -29,8 +29,8 @@ if ~isempty(hFig)
   return
 end
 
-% Read isotope data
-data = readIsotopeDataFile;
+% Get isotope data
+data = isotopeTable;
 
 figdata.fullData = data;
 
@@ -278,51 +278,24 @@ end
 
 
 %-------------------------------------------------------------------------------
-function data = readIsotopeDataFile
+function data = isotopeTable
 
-% Determine full data file name
-esPath = fileparts(which(mfilename));
-DataFile = [esPath filesep 'private' filesep 'isotopedata.txt'];
+% Get isotope database
+L = nucdata;
 
-% Load data
-fh = fopen(DataFile);
-if fh<0
-  error('Could not open nuclear isotopes data file %s',DataFile);
-end
-C = textscan(fh,'%f %f %s %s %s %f %f %f %f','commentstyle','%');
-fclose(fh);
+% Gyromagnetic ratios (MHz/T)
+gamma = L.gns*nmagn/planck/1e6;
 
-% Calculate gyromagnetic ratios (MHz/T)
-magmom = C{7};
-% Nuclear g factors: Infer from the 1H entry whether gn or gn*I is listed in
-% the data file. If gn*I is listed, then divide out I.
-gn = magmom;
-spin = C{6};
-if magmom(1)<5
-  nzidx = spin~=0;
-  gn(nzidx) = magmom(nzidx)./spin(nzidx);
-end
-C{7} = gn;
-C{10} = gn*nmagn/planck/1e6;
+% Isotope symbols, with * marking radioactive isotopes
+isoSymbols = L.Symbols;
+radioactive = strcmp(L.Radioactive,'*');
+isoSymbols(radioactive) = strcat(isoSymbols(radioactive),'*');
 
-% Assemble isotope symbols
-N = C{2};
-element = C{4};
-radioactive = C{3};
-for k = numel(N):-1:1
-  isostr = sprintf('%d%s',N(k),element{k});
-  if radioactive{k}=='*'
-    isoSymbols{k} = [isostr '*'];
-  else
-    isoSymbols{k} = isostr;
-  end
-end
-C{11} = isoSymbols(:);
-
-% Construct table
+% Construct table (abundance in percent)
 vnames = {'Z','N','radioactive','element','name','spin',...
   'gn','abundance','qm','gamma','isotope'};
-data = table(C{:},'VariableNames',vnames);
+data = table(L.Protons,L.Nucleons,L.Radioactive,L.Element,L.Name,L.Spins,...
+  L.gns,100*L.Abundances,L.qms,gamma,isoSymbols,'VariableNames',vnames);
 
 end
 

@@ -1,10 +1,10 @@
-function ok = test()
+function ok = test() %#ok<FNDEF>
 
 % Without temperature, integrated intensities follow the high-temperature
 % limit: proportional to sum of S(S+1) over all electrons
 
 Exp.mwFreq = 9.5;
-Exp.Range = [320 360];
+Exp.Field = [320 360];
 Exp.Harmonic = 0;
 
 Sys.g = 2;

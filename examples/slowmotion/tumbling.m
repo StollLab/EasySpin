@@ -7,7 +7,7 @@ clear, clf, clc
 Sys.g = [2.008 2.008 2.003];
 Sys.lw = 0.05;  % Gaussian broadening, mT
 Exp.mwFreq = 9.5;  % GHz
-Exp.Range = [337 340];  % mT
+Exp.Field = [337 340];  % mT
 
 Opt.LLMK = [14 3 6 6];  % use a larger basis for slow tumbling
 

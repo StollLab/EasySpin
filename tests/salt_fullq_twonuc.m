@@ -1,4 +1,4 @@
-function ok = test(opt)
+function ok = test(opt) %#ok<FNDEF>
 
 % full Q tensor, two nuclei
 
@@ -21,7 +21,7 @@ Sys2.QFrame = [QFrame1; QFrame2];
 Sys1.lwEndor = 0.05;
 Sys2.lwEndor = 0.05;
 
-Exp.Range = [0 7];
+Exp.rfFreq = [0 7];
 Exp.Field = 1200;
 
 Opt.Method = 'matrix';

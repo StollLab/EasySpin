@@ -17,7 +17,7 @@
 %     Sys.logDiff     log10 of diffusion rate (s^-1)
 %
 %         All fields can have 1 (isotropic), 2 (axial) or 3 (rhombic) elements.
-%         Precedence: logtcorr > tcorr > logDiff > Diff.
+%         Give only one of them.
 %
 %     Sys.DiffFrame   Euler angles describing the orientation of the
 %                     diffusion tensor in the molecular frame (default [0 0 0])
@@ -31,12 +31,13 @@
 %                       [L1 M1 K1 lambda1; L2 M2 K2 lambda2; ...]
 %
 %    Exp: experimental parameter settings
-%      mwFreq         microwave frequency, in GHz (for field sweeps)
-%      Range          sweep range, [sweepmin sweepmax], in mT (for field sweeps)
-%      CenterSweep    sweep range, [center sweep], in mT (for field sweeps)
-%      Field          static field, in mT (for frequency sweeps)
-%      mwRange        sweep range, [sweepmin sweepmax], in GHz (for frequency sweeps)
-%      mwCenterSweep  sweep range, [center sweep], in GHz (for frequency sweeps)
+%      mwFreq         microwave frequency, in GHz
+%                       field sweep: mwFreq (single value)
+%                       frequency sweep: [min max] or vector of values
+%      Field          magnetic field, in mT
+%                       field sweep: [min max] or vector of values, omit
+%                         for automatic range
+%                       frequency sweep: Field (single value)
 %      nPoints        number of points
 %      Harmonic       detection harmonic: 0, 1, 2
 %      ModAmp         peak-to-peak modulation amplitude, in mT (field sweeps only)
@@ -50,7 +51,7 @@
 %      pImax          maximum nuclear coherence order for basis
 %      GridSize       grid size for powder simulation
 %      PostConvNucs   nuclei to include perturbationally via post-convolution
-%      Verbosity      0: no display, 1: show info
+%      Verbosity      0: no display, 1: show info, 2: show more details
 %      GridSymmetry   grid symmetry to use for powder simulation
 %      separate       subspectra output, '' (default) or 'components'
 %
@@ -72,6 +73,9 @@ error(eschecker('internal'));
 % Check Matlab version
 warning(chkmlver);
 
+% Get time for performance report at the end
+startTime = tic;
+
 if nargin<2 || nargin>3, error('Wrong number of input arguments!'); end
 if nargout<0, error('Not enough output arguments.'); end
 if nargout>3, error('Too many output arguments.'); end
@@ -88,7 +92,7 @@ if ~isfield(Opt,'Verbosity')
 end
 logmsg(Opt.Verbosity);
 
-logmsg(1,'-- slow motion regime simulation ----------------------------------');
+if logmsg>=1, logmsg(1,'=begin=chili======%s=================',char(datetime)); end
 
 % Experimental settings
 %-------------------------------------------------------------------------------
@@ -105,31 +109,30 @@ DefaultExp.SampleRotation = [];
 DefaultExp.MolFrame = [];
 DefaultExp.CrystalSymmetry = '';
 
+% Field or frequency sweep, sweep range ([] for automatic range, which is
+% available for field sweeps only), number of points
+% (before adding defaults, since a vector of axis values sets Exp.nPoints)
+[SweepAxis,SweepRange,Exp,xValues] = p_sweepaxis(Exp,{'Field','mwFreq'},true);
 Exp = adddefaults(Exp,DefaultExp);
 
 logmsg(1,'Experiment:');
-
-% Field or frequency sweep, mw frequency, field, number of points
-allowZeroField = false;
-FieldSweep = p_sweeptype(Exp,allowZeroField);
-Exp.FrequencySweep = ~FieldSweep;
-logmsg(1,'  %d points',Exp.nPoints);
-
-% Sweep range from CenterSweep or Range (CenterSweep has precedence),
-% stored in Exp.Range or Exp.mwRange ([] for automatic range, which is
-% available for field sweeps only)
+FieldSweep = strcmp(SweepAxis,'Field');
 if FieldSweep
-  Exp.Range = p_sweeprange(Exp,false,false);
-  Exp.CenterSweep = [];
-  SweepAutoRange = isempty(Exp.Range);
-else
-  Exp.mwRange = p_sweeprange(Exp,true,false);
-  Exp.mwCenterSweep = [];
-  if isempty(Exp.mwRange)
-    error('Either Exp.mwRange or Exp.mwCenterSweep need to be given.');
+  if any(SweepRange<0)
+    error('Negative fields in Exp.Field are not supported.');
   end
-  SweepAutoRange = false;
+else
+  if isempty(SweepRange)
+    error('Give the frequency range in Exp.mwFreq = [min max] (GHz).');
+  end
+  if Exp.Field==0
+    error('Exp.Field cannot be zero.');
+  end
 end
+Exp.FrequencySweep = ~FieldSweep;
+Exp.(SweepAxis) = SweepRange;
+SweepAutoRange = isempty(SweepRange);
+logmsg(1,'  %d points',Exp.nPoints);
 
 % Microwave phase: unlike pepper and garlic, Exp.mwPhase is not flipped for
 % frequency sweeps, since chili_single applies it to the complex spectrum,
@@ -357,6 +360,12 @@ end
 thirdOutput = nargout>=3;
 [xAxis,spec,info] = compisoloop(@chili_single,Sys,Exp,Opt,SweepAutoRange,thirdOutput,separateComponentSpectra);
 
+% Interpolate onto the axis values given as a vector
+if ~isempty(xValues)
+  spec = interp1(xAxis,spec.',xValues(:),'spline').';
+  xAxis = xValues;
+end
+
 % Output and plotting
 switch nargout
   case 0
@@ -369,14 +378,18 @@ switch nargout
     varargout = {xAxis,spec,info};
 end
 
+% Report performance
+logmsg(1,'=end=chili========%s=================\n',elapsedtime(toc(startTime)));
+
 end
 
 
 %===============================================================================
 % Single-isotopologue spectrum
 %===============================================================================
-% Exp and Opt have been parsed by chili(); Exp.Range is empty for automatic
-% range determination.
+% Exp and Opt have been parsed by chili(). The swept quantity (Exp.Field
+% for field sweeps, Exp.mwFreq for frequency sweeps) holds the sweep range.
+% Exp.Field is empty for automatic range determination.
 function [xAxis,outspec,info] = chili_single(Sys,Exp,Opt)
 
 FieldSweep = ~Exp.FrequencySweep;
@@ -420,20 +433,9 @@ if ~isfield(Sys,'Exchange'), Sys.Exchange = 0; end
 Dynamics.Exchange = Sys.Exchange;
 Dynamics.Exchange = Dynamics.Exchange*2*pi*1e6; % microseconds^-1 -> rad s^-1
 
-% Check and parse diffusion rate information
+% Rotational diffusion tensor
 %-------------------------------------------------------------------------------
-DiffFields = {'logtcorr','tcorr','Diff','logDiff'};
-hasDiffFields = isfield(Sys,DiffFields);
-if sum(hasDiffFields)>1
-  error('Only one of Sys.tcorr, Sys.logtcorr, Sys.Diff, and Sys.logDiff is allowed.');
-elseif ~any(hasDiffFields)
-  error('One of Sys.tcorr, Sys.logtcorr, Sys.Diff, and Sys.logDiff is required.');
-end
-for k = 1:numel(DiffFields)
-  if hasDiffFields(k)
-    Dynamics.(DiffFields{k}) = Sys.(DiffFields{k});
-  end
-end
+Dynamics.R = p_rotdiffusion(Sys,true);  % principal values, s^-1
 
 % Orientational potential
 %-------------------------------------------------------------------------------
@@ -513,29 +515,22 @@ end
 % Sweep range
 %-------------------------------------------------------------------------------
 if FieldSweep
-  Range = Exp.Range;
-  if isempty(Range)
+  if isempty(Exp.Field)
     logmsg(1,'  automatic estimation of sweep range');
     [minB,maxB] = p_resfieldspan(Sys,Exp.mwFreq);
     Stretch = 1.25;
-    Range = (maxB+minB)/2 + [-1 1]/2*Stretch*max(maxB-minB,5);
+    Exp.Field = (maxB+minB)/2 + [-1 1]/2*Stretch*max(maxB-minB,5);
   end
-  CenterField = mean(Range);
-  SweepWidth = diff(Range);
-  Exp.Range = CenterField + [-1 1]/2*SweepWidth;
-else
-  CenterFreq = mean(Exp.mwRange);
-  SweepWidth = diff(Exp.mwRange);
-  Exp.mwRange = CenterFreq + [-1 1]/2*SweepWidth;
-  CenterField = Exp.Field;
-end
-
-if FieldSweep
+  CenterField = mean(Exp.Field);
+  SweepWidth = diff(Exp.Field);
   logmsg(1,'  field range (mT): min %g, max %g, center %g, width %g',...
-    Exp.Range(1),Exp.Range(2),CenterField,SweepWidth);
+    Exp.Field(1),Exp.Field(2),CenterField,SweepWidth);
 else
+  CenterFreq = mean(Exp.mwFreq);
+  SweepWidth = diff(Exp.mwFreq);
+  CenterField = Exp.Field;
   logmsg(1,'  frequency range (GHz): min %g, max %g, center %g, width %g',...
-    Exp.mwRange(1),Exp.mwRange(2),CenterFreq,SweepWidth);
+    Exp.mwFreq(1),Exp.mwFreq(2),CenterFreq,SweepWidth);
 end
 
 % Detection harmonic and field modulation amplitude
@@ -695,10 +690,9 @@ if noAnisotropiesPresent
   error('This is an isotropic spin system. chili cannot calculate a slow-motion spectrum.');
 end
 
-% Process diffusion tensor and linewidth
+% Process linewidth
 %-------------------------------------------------------------------------------
-[Dynamics,err] = processdynamics(Dynamics,FieldSweep);
-error(err);
+Dynamics = processlinewidth(Dynamics,FieldSweep);
 
 
 % Basis
@@ -724,7 +718,7 @@ end
 %-------------------------------------------------------------------------------
 % Determine B0 and nu based on sweep domain and method
 if FieldSweep
-  B_ = linspace(Exp.Range(1),Exp.Range(2),Exp.nPoints);
+  B_ = linspace(Exp.Field(1),Exp.Field(2),Exp.nPoints);
   switch Opt.FieldSweepMethod
     case 'explicit'
       B0 = B_;
@@ -740,7 +734,7 @@ if FieldSweep
   end
 else % frequency sweep
   B0 = CenterField;
-  nu = linspace(Exp.mwRange(1),Exp.mwRange(2),Exp.nPoints);
+  nu = linspace(Exp.mwFreq(1),Exp.mwFreq(2),Exp.nPoints);
 end
 
 % Adjust units
@@ -749,7 +743,7 @@ omega0 = complex(2*pi*nu*1e9,1/Dynamics.T2); % GHz -> rad s^-1
 
 % Set x axis
 if FieldSweep
-  xAxis = linspace(Exp.Range(1),Exp.Range(2),Exp.nPoints);  % field axis, mT
+  xAxis = linspace(Exp.Field(1),Exp.Field(2),Exp.nPoints);  % field axis, mT
 else
   xAxis = nu; % frequency axis, GHz
 end
@@ -906,7 +900,7 @@ if generalLiouvillian
   % Calculate diffusion superoperator in spatial basis
   Gamma = diffsuperop(Basis,Dynamics.R,XLMK,Potential);
   % Expand to full product basis
-  Gamma = kroneye(Gamma,Sys.nStates^2);
+  Gamma = kron(Gamma,speye(Sys.nStates^2));
   Gamma = Gamma(keep,keep); % prune
   
   maxerr = @(x) full(max(abs(x(:))));
@@ -990,12 +984,12 @@ end
 spec = 0;
 for iOri = 1:nOrientations
   
-  logmsg(1,'Orientation %d/%d: phi = %gdeg, theta = %gdeg (weight %g)',...
+  logmsg(2,'Orientation %d/%d: phi = %gdeg, theta = %gdeg (weight %g)',...
     iOri,nOrientations,phi(iOri)*180/pi,theta(iOri)*180/pi,Weights(iOri));
 
   % Liouvillian matrix
   %-----------------------------------------------------------------------------
-  logmsg(1,'Computing Liouvillian matrix...');
+  logmsg(2,'Computing Liouvillian matrix...');
   if generalLiouvillian
     [Q0B,Q1B,Q2B,Q0G,Q1G,Q2G] = rbos(T,F,[phi(iOri),theta(iOri),0],isFieldDep);
     
@@ -1068,7 +1062,12 @@ for iOri = 1:nOrientations
   % Loop over all field values
   %-----------------------------------------------------------------------------
   for iB = 1:numel(B0)
-    logmsg(1,'Field value %d/%d: %g mT',iB,numel(B0),B0(iB));
+    % Report progress, over all orientations and field values
+    iPoint = (iOri-1)*numel(B0) + iB;
+    nPoints = nOrientations*numel(B0);
+    if nPoints>1 && mod(iPoint,ceil(nPoints/10))==0
+      logmsg(1,'  orientation %d/%d, field value %d/%d',iOri,nOrientations,iB,numel(B0));
+    end
     
     if generalLiouvillian
       
@@ -1319,14 +1318,13 @@ if doPostConvolution
   pcSys.Nucs = nuclist2string(fullSys.Nucs(pcidx));
   
   % Experimental parameters for isotropic shf spectrum
+  pcExp.Field = Exp.Field;
+  pcExp.mwFreq = Exp.mwFreq;
   if FieldSweep
-    pcExp.Range = Exp.Range;
-    pcExp.mwFreq = unitconvert(mean(Exp.Range),'mT->MHz',pcSys.g)/1e3; % GHz
-    Range = Exp.Range;
+    pcExp.mwFreq = unitconvert(mean(Exp.Field),'mT->MHz',pcSys.g)/1e3; % GHz
+    Range = Exp.Field;
   else
-    pcExp.mwRange = Exp.mwRange;
-    pcExp.Field = Exp.Field;
-    Range = Exp.mwRange*1e3;
+    Range = Exp.mwFreq*1e3;
   end
   pcExp.Harmonic = 0;
   pcExp.nPoints = Exp.nPoints;
@@ -1500,52 +1498,9 @@ end
 
 
 %===============================================================================
-function [Dyn,err] = processdynamics(Dyn,FieldSweep)
+% Lorentzian linewidth: transverse relaxation time T2 from Sys.lw(2)
+function Dyn = processlinewidth(Dyn,FieldSweep)
 
-err = '';
-
-% Diffusion tensor, correlation time
-%-------------------------------------------------------------------------------
-% convert everything (tcorr, logcorr, logDiff, Diff) to R
-if isfield(Dyn,'Diff')
-  % Diff given
-  if any(Dyn.Diff<0)
-    error('Sys.Diff cannot be negative.');
-  end
-  Dyn.R = Dyn.Diff;
-elseif isfield(Dyn,'logDiff')
-  Dyn.R = 10.^Dyn.logDiff;
-elseif isfield(Dyn,'tcorr')
-  Dyn.R = 1/6./Dyn.tcorr;
-elseif isfield(Dyn,'logtcorr')
-  if Dyn.logtcorr>=0, error('Sys.logtcorr must be negative.'); end
-  Dyn.R = 1/6./10.^Dyn.logtcorr;
-else
-  err = sprintf('You must specify a rotational correlation time or a diffusion tensor\n(Sys.tcorr, Sys.logtcorr, Sys.Diff or Sys.logDiff).');
-  return
-end
-
-% check values
-if any(Dyn.R<0)
-  error('Negative diffusion rate or correlation times are not possible.');
-elseif any(Dyn.R>1e12)
-  fprintf('Diffusion rate very fast. Simulation might not converge.\n');
-elseif any(Dyn.R<1e3)
-  fprintf('Diffusion rate very slow. Simulation might not converge.\n');
-end
-
-% expand to rhombic tensor
-switch numel(Dyn.R)
-  case 1, Dyn.R = Dyn.R([1 1 1]);
-  case 2, Dyn.R= Dyn.R([1 1 2]);
-  case 3 % Diff already rhombic
-  otherwise
-    err = 'Sys.Diff must have 1, 2 or 3 elements (isotropic, axial, rhombic).';
-    return
-end
-
-% Linewidth
-%-------------------------------------------------------------------------------
 if isfield(Dyn,'lw')
   if numel(Dyn.lw)>1
     if FieldSweep

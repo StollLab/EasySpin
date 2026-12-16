@@ -19,19 +19,23 @@
 %                   2 elements: [GaussianFWHM LorentzianFWHM]
 %     lwpp         peak-to-peak line widths (mT), same format as Sys.lw
 %
-%     tcorr        correlation time for fast-motion linewidths (s)
-%                  If omitted or zero, the isotropic spectrum is computed.
-%     logtcorr     log10 of the correlation time for fast-motion linewidths (s)
-%                  If logtcorr is given, tcorr is ignored.
+%     tcorr        rotational correlation time for fast-motion linewidths (s)
+%     logtcorr     log10 of the rotational correlation time (s)
+%     Diff         rotational diffusion rate (s^-1), Diff = 1/(6*tcorr)
+%     logDiff      log10 of the rotational diffusion rate (s^-1)
+%                  Give only one of these four. If none is given or tcorr is
+%                  zero, the isotropic spectrum is computed.
 %
 %   Exp:  experimental parameter settings
-%      mwFreq              microwave frequency, in GHz (for field sweeps)
-%      Range               sweep range, [sweepmin sweepmax], in mT (for field sweeps)
-%      CenterSweep         sweep range, [center sweep], in mT (for field sweeps)
-%                            negative fields are possible (field along -z(Lab))
-%      Field               static field, in mT (for frequency sweeps)
-%      mwRange             sweep range, [sweepmin sweepmax], in GHz (for frequency sweeps)
-%      mwCenterSweep       sweep range, [center sweep], in GHz (for frequency sweeps)
+%      mwFreq              microwave frequency, in GHz
+%                            field sweep: mwFreq (single value)
+%                            frequency sweep: [min max] or vector of values
+%      Field               magnetic field, in mT
+%                            field sweep: [min max] or vector of values,
+%                              negative fields are possible (field
+%                              along -z(Lab))
+%                            frequency sweep: Field (single value)
+%                          Omit the swept one for an automatic range.
 %      nPoints             number of points
 %      Harmonic            detection harmonic: 0, 1 (default), 2
 %      ModAmp              peak-to-peak modulation amplitude, in mT (field sweeps only)
@@ -79,6 +83,9 @@ end
 error(eschecker('internal'));
 warning(chkmlver);
 
+% Get time for performance report at the end
+startTime = tic;
+
 if ~isstruct(Exp)
   error('The second input (Exp) must be a structure.');
 end
@@ -108,27 +115,17 @@ DefaultExp.SampleRotation = [];
 DefaultExp.MolFrame = [];
 DefaultExp.CrystalSymmetry = '';
 
+% Field or frequency sweep, sweep range ([] for automatic range), number of points
+% (before adding defaults, since a vector of axis values sets Exp.nPoints)
+[SweepAxis,SweepRange,Exp,xValues] = p_sweepaxis(Exp,{'Field','mwFreq'},true);
 Exp = adddefaults(Exp,DefaultExp);
-
-% Field or frequency sweep, mw frequency, field, number of points
-allowZeroField = false;
-FieldSweep = p_sweeptype(Exp,allowZeroField);
+FieldSweep = strcmp(SweepAxis,'Field');
+if ~FieldSweep && Exp.Field==0
+  error('Exp.Field cannot be zero.');
+end
 Exp.FrequencySweep = ~FieldSweep;
-
-% Sweep range from CenterSweep or Range (CenterSweep has precedence),
-% stored in Exp.Range or Exp.mwRange ([] for automatic range)
-if FieldSweep
-  Exp.Range = p_sweeprange(Exp,false,true);
-  Exp.CenterSweep = [];
-  SweepAutoRange = isempty(Exp.Range);
-else
-  Exp.mwRange = p_sweeprange(Exp,true,false);
-  Exp.mwCenterSweep = [];
-  SweepAutoRange = isempty(Exp.mwRange);
-end
-if SweepAutoRange
-  logmsg(1,'  automatic determination of sweep range');
-end
+Exp.(SweepAxis) = SweepRange;
+SweepAutoRange = isempty(SweepRange);
 
 % Microwave phase
 if ~FieldSweep
@@ -250,6 +247,12 @@ end
 thirdOutput = nargout>=3;
 [xAxis,spec,info] = compisoloop(@garlic_single,Sys,Exp,Opt,SweepAutoRange,thirdOutput,separateComponentSpectra);
 
+% Interpolate onto the axis values given as a vector
+if ~isempty(xValues)
+  spec = interp1(xAxis,spec.',xValues(:),'spline').';
+  xAxis = xValues;
+end
+
 % Output and plotting
 switch nargout
   case 0
@@ -262,7 +265,8 @@ switch nargout
     varargout = {xAxis,spec,info};
 end
 
-if logmsg>=1, logmsg(1,'=end=garlic=======%s=================\n',char(datetime)); end
+% Report performance
+logmsg(1,'=end=garlic=======%s=================\n',elapsedtime(toc(startTime)));
 
 end
 
@@ -270,15 +274,16 @@ end
 %==================================================================
 % Single-isotopologue spectrum
 %==================================================================
-% Exp and Opt have been parsed by garlic(); Exp.Range/Exp.mwRange are
-% empty for automatic range determination.
+% Exp and Opt have been parsed by garlic(). The swept quantity (Exp.Field
+% for field sweeps, Exp.mwFreq for frequency sweeps) holds the sweep range,
+% which is empty for automatic range determination.
 function [xAxis,spec,info] = garlic_single(Sys,Exp,Opt)
 
 FieldSweep = ~Exp.FrequencySweep;
 if FieldSweep
-  SweepAutoRange = isempty(Exp.Range);
+  SweepAutoRange = isempty(Exp.Field);
 else
-  SweepAutoRange = isempty(Exp.mwRange);
+  SweepAutoRange = isempty(Exp.mwFreq);
 end
 mwPhaseLeft = Exp.mwPhase;
 ParallelMode = strcmp(Exp.mwMode,'parallel');
@@ -306,22 +311,20 @@ if isfield(Sys,'nn') && any(Sys.nn(:)~=0)
   error('garlic does not support nuclear-nuclear couplings (Sys.nn).');
 end
 
-if isfield(Sys,'logtcorr'), Sys.tcorr = 10.^Sys.logtcorr; end
-if ~isfield(Sys,'tcorr'), Sys.tcorr = 0; end
-
-FastMotionRegime = ~isempty(Sys.tcorr) && (Sys.tcorr~=0);
+% Rotational dynamics: fast-motion regime if a finite diffusion rate is given,
+% isotropic limit otherwise
+Diff = p_rotdiffusion(Sys,false);
+FastMotionRegime = ~isempty(Diff) && ~all(isinf(Diff));
 if FastMotionRegime
-  if ~isreal(Sys.tcorr)
-    error('Problem with System.tcorr: must be a number!');
+  if any(Diff~=Diff(1))
+    error('garlic supports only isotropic rotational diffusion. Give a single value in Sys.tcorr, Sys.logtcorr, Sys.Diff or Sys.logDiff.');
   end
-  if ~isscalar(Sys.tcorr)
-    error('Problem with System.tcorr: must be a single number!');
+  if Diff(1)==0
+    error('The rotational diffusion rate is zero. garlic needs a non-zero rate for fast-motion spectra.');
   end
-  if Sys.tcorr<=0
-    error('Problem with System.tcorr: must be positive!');
-  end
-  if Sys.tcorr<1e-13
-    error('Correlation time too small (%f seconds).',Sys.tcorr);
+  tcorr = 1/(6*Diff(1));  % s
+  if tcorr<1e-13
+    error('Correlation time too small (%g seconds).',tcorr);
   end
   if isfield(Sys,'n')
     if any(Sys.n>1)
@@ -368,9 +371,9 @@ end
 
 if FastMotionRegime
   if FieldSweep
-    FastMotionLw = fastmotion(Sys,CentralResonance,Sys.tcorr,'field'); % mT
+    FastMotionLw = fastmotion(Sys,CentralResonance,tcorr,'field'); % mT
   else
-    FastMotionLw = fastmotion(Sys,Exp.Field,Sys.tcorr,'freq'); % MHz
+    FastMotionLw = fastmotion(Sys,Exp.Field,tcorr,'freq'); % MHz
   end
   if all(FastMotionLw==0)
     error('All calculated fast-motion linewidths for rotational diffusion are zero. Please provide full tensors, and not just isotropic averages.');
@@ -607,16 +610,16 @@ if SweepAutoRange
   if FieldSweep
     posrange = (posmax-posmin)*Opt.Stretch; % mT
     minrange = 1; % mT
-    Exp.Range = [posmin,posmax] + [-1 1]*max([5*maxLw,posrange,minrange]);
-    Exp.Range(1) = max(Exp.Range(1),0);
-    logmsg(1,'  automatic field range from %g mT to %g mT',Exp.Range(1),Exp.Range(2));
+    Exp.Field = [posmin,posmax] + [-1 1]*max([5*maxLw,posrange,minrange]);
+    Exp.Field(1) = max(Exp.Field(1),0);
+    logmsg(1,'  automatic field range from %g mT to %g mT',Exp.Field(1),Exp.Field(2));
   else
     posrange = (posmax-posmin)*Opt.Stretch; % Hz
     minrange = 1e6; % Hz
-    Exp.mwRange = [posmin,posmax] + [-1 1]*max([5*maxLw*1e6,posrange,minrange]);
-    Exp.mwRange(1) = max(Exp.mwRange(1),0);
-    Exp.mwRange = Exp.mwRange/1e9; % Hz -> GHz
-    logmsg(1,'  automatic frequency range from %g GHz to %g GHz',Exp.mwRange(1),Exp.mwRange(2));
+    Exp.mwFreq = [posmin,posmax] + [-1 1]*max([5*maxLw*1e6,posrange,minrange]);
+    Exp.mwFreq(1) = max(Exp.mwFreq(1),0);
+    Exp.mwFreq = Exp.mwFreq/1e9; % Hz -> GHz
+    logmsg(1,'  automatic frequency range from %g GHz to %g GHz',Exp.mwFreq(1),Exp.mwFreq(2));
   end
 end
 
@@ -641,8 +644,8 @@ if ~FieldSweep
 end
 
 % Negative fields: add mirrored lines at -B (time reversal symmetry)
-if FieldSweep && Exp.Range(1)<0
-  if Exp.Range(2)>0
+if FieldSweep && Exp.Field(1)<0
+  if Exp.Field(2)>0
     Positions = [Positions(:); -Positions(:)];
     Intensities = [Intensities(:); Intensities(:)];
     if ~isscalar(LorentzianLw)
@@ -704,10 +707,10 @@ end
 %-------------------------------------------------------------------
 fwhmG = Sys.lw(1);
 if FieldSweep
-  SweepRange = Exp.Range;
+  SweepRange = Exp.Field;
   unitstr = 'mT';
 else
-  SweepRange = Exp.mwRange;
+  SweepRange = Exp.mwFreq;
   unitstr = 'GHz';
   fwhmG = fwhmG/1e3; % MHz -> GHz
   LorentzianLw = LorentzianLw/1e3; % MHz -> GHz

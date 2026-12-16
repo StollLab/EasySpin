@@ -14,7 +14,7 @@ Sys.lwEndor = 0.1;
 
 % Experiment
 Exp.Field = 3280;
-Exp.CenterSweep = [140 20];
+Exp.rfFreq = [130 150];
 Exp.mwFreq = 94;
 Exp.ExciteWidth = 200;
 

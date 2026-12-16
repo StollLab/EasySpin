@@ -57,7 +57,7 @@ to simulate the orientational trajectories required to calculate a cw EPR spectr
 </p>
 
 <ul>
-<li><code>Sys</code>: static and dynamic properties of the spin system
+<li><code>Sys</code>: static and dynamic properties of the spin system (at most one nucleus; equivalent nuclei in <code>Sys.n</code> and nuclear quadrupole couplings in <code>Sys.Q</code> are not supported)
 <li><code>Exp</code>: EPR experimental parameters, see <a href="cwepr_exp.html">cw EPR experimental parameters</a> (<code>Exp.Temperature</code>, parallel mode, photoselection, partial ordering, and sample orientations are not supported)
 <li><code>Par</code>: simulation parameters for quantum propagation
 <li><code>Opt</code>: other simulation options
@@ -99,7 +99,7 @@ The first two output arguments <code>B</code> and <code>spc</code> are mandatory
 
 <p>
 A Brownian diffusion model of rotational motion can be used for local dynamics by declaring <code>Par.Model='diffusion'</code>.
-For the timescale(s) of motion, one of the fields <code>tcorr</code>, <code>logtcorr</code>, <code>Diff</code> or <code>logDiff</code> should be given. If more than one of these is given, the first in the list <code>logtcorr</code>, <code>tcorr</code>, <code>logDiff</code>, <code>Diff</code> takes precedence over the other(s).
+For the timescale(s) of motion, one of the fields <code>tcorr</code>, <code>logtcorr</code>, <code>Diff</code> or <code>logDiff</code> should be given. Giving more than one of them is an error.
 </p>
 
 <div class="optionfield"><code>Sys.tcorr</code></div>
@@ -119,14 +119,14 @@ Sys.tcorr = [5 4 1]*1e-9; % rhombic anisotropic diffusion
 </pre>
   
 <p>
-Instead of <code>tcorr</code>, <code>Diff</code> can be used, see below. If <code>tcorr</code> is given, <code>Diff</code> is ignored. The correlation time <code>tcorr</code> and the diffusion rate <code>Diff</code> are related by <code>tcorr = 1/(6*Diff)</code>.
+Instead of <code>tcorr</code>, <code>Diff</code> can be used, see below. The correlation time <code>tcorr</code> and the diffusion rate <code>Diff</code> are related by <code>tcorr = 1/(6*Diff)</code>.
 </p>
 <br>
 </div>
 
 <div class="optionfield"><code>Sys.logtcorr</code></div>
 <div class="optiondescr">
-Base-10 logarithm of the correlation time, offering an alternative way to input the correlation time. If given, <code>tcorr</code>, <code>logDiff</code> and <code>Diff</code> are ignored.<br>
+Base-10 logarithm of the correlation time, offering an alternative way to input the correlation time.<br>
 Use this instead of <code>tcorr</code> for least-squares fitting with <a class="esf" href="esfit.html">esfit</a>.
 </div>
 
@@ -138,12 +138,11 @@ Rotational diffusion rates (principal values of the rotational diffusion tensor)
   <li>two numbers: input <code>[Dxy Dzz]</code> gives axial tensor <code>[Dxy Dxy Dzz]</code>
   <li>three numbers: rhombic tensor <code>[Dxx Dyy Dzz]</code>
   </ul>
-  <code>Diff</code> is ignored if <code>logtcorr</code>, <code>tcorr</code> or <code>logDiff</code> is given.
 </div>
   
 <div class="optionfield"><code>Sys.logDiff</code></div>
 <div class="optiondescr">
-Base-10 logarithm of <code>Diff</code>. If given, <code>Diff</code> is ignored.
+Base-10 logarithm of <code>Diff</code>.
   <br>
   Use this instead of <code>Diff</code> for least-squares fitting
   with <a class="esf" href="esfit.html">esfit</a>.
@@ -244,7 +243,7 @@ Transition probability matrix of size (nStates,nStates). The elements of <code>S
 
 <div class="optionfield"><code>Sys.Orientations</code></div>
 <div class="optiondescr">
-An array of Euler angles representing the orientation of each state, size (3,nStates) or (nStates,3).
+An array of Euler angles representing the orientation of each state, size (3,nStates) or (nStates,3). For three states, where the array is 3x3, each column is taken as one state.
 </div>
 
 <!-- ============================================================= -->
@@ -325,12 +324,12 @@ The total number of trajectories to simulate.
 <div class="optionfield"><code>Par.Orients</code></div>
 <div class="optiondescr">
 <p>
-Orientations of the system in the lab frame (powder-like summation).
+Orientations of the system in the lab frame (powder-like summation), as angles (&phi;,&theta;) in radians. Give either a 2-element vector, for one orientation that is used <code>Par.nOrients</code> times, or a 2&times;N array with one orientation per column. For an array, the number of orientations is N, and <code>Par.nOrients</code> is not needed.
 </div>
 
 <div class="optionfield"><code>Par.nOrients</code></div>
 <div class="optiondescr">
-<p>The total number of orientations in the lab frame.
+<p>The total number of orientations in the lab frame. The default is 100.
 </div>
 
 <p>
@@ -338,7 +337,7 @@ If only one set of starting orientations <code>OriStart</code> is given and <cod
 </p>
 
 <p>
-For the lab orientations <code>Orients</code>, if these are not specified but <code>nOrients</code> is declared, then <code>nOrients</code> orientations will be chosen using a spiral grid on the unit sphere. If neither is provided, then the number of lab orientations to sum over will be set equal to <code>Par.nTraj</code> and they will be chosen from a spiral grid.
+For the lab orientations <code>Orients</code>, if these are not specified but <code>nOrients</code> is declared, then <code>nOrients</code> orientations will be chosen using a spiral grid on the unit sphere. If neither is provided, 100 orientations are chosen from a spiral grid.
 </p>
 
 <!-- ============================================================= -->
@@ -361,7 +360,7 @@ Determines how much information <code>cardamom</code> prints to the screen. If <
 <p>
 Determines the method with which the time-dependent spin Hamiltonian is constructed and the spin density matrix propagated. The two possible values are <code>'fast'</code> and <code>'ISTOs'</code>.
 <ul>
-<li>If set to <code>'fast'</code> (default for spin systems with S=1/2 and at most one nucleus), <code>cardamom</code> will construct a nuclear sub-Hamiltonian restricted to the electron spin S=-1/2 subspace and propagate it within this subspace, allowing for a very efficient analytical calculation of the propagator at each time step.
+<li>If set to <code>'fast'</code> (default for spin systems with S=1/2 and at most one nucleus), <code>cardamom</code> treats the hyperfine interaction as a magnetic field that rotates the nuclear spin, and calculates this rotation at each time step with a simple analytical expression. This is very efficient and works for any nuclear spin.
 <li>If set to <code>'ISTOs'</code>, <code>cardamom</code> will construct a spin Hamiltonian using irreducible spherical tensor operators and calculate the full propagator using a matrix exponential, which is very general but much less efficient than the specialized <code>'fast'</code> method.
 </ul>
 </div>
@@ -369,7 +368,9 @@ Determines the method with which the time-dependent spin Hamiltonian is construc
 <div class="optionfield"><code>Opt.specCon</code></div>
 <div class="optiondescr">
 <p>
-Termination tolerance for simulating spectra at different lab orientations. If true, <code>cardamom</code> will keep doubling the number of lab orientations in the spectral summation until the RMSD between the last sum and the new sum, say N vs. 2N orientations, changes by less than 10%.
+<code>true</code> or <code>false</code> (default). If <code>true</code>, <code>cardamom</code> keeps doubling the number of lab orientations in the powder summation until the spectrum stops changing appreciably. Use this when you don't know how many orientations are needed.
+<p>
+If <code>Par.Orients</code> is not given, the simulation starts with half of <code>Par.nOrients</code> orientations, and each round adds new orientations. If <code>Par.Orients</code> is given, each round repeats these orientations with new random trajectories. This has no effect for <code>'MD-direct'</code>, whose trajectories don't change. In both cases, the final number of orientations can exceed <code>Par.nOrients</code>.
 </div>
 
 <div class="optionfield"><code>Opt.FFTWindow</code></div>

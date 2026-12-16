@@ -21,7 +21,7 @@ Exp.SampleRotation = {rotaxis,rho};
 
 % Field and frequency settings
 Exp.mwFreq = 9.8;  % GHz
-Exp.Range = [310 360];  % mT
+Exp.Field = [310 360];  % mT
 
 % Calculate resonance fields
 Bres = resfields(Sys,Exp);

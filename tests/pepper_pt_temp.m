@@ -1,4 +1,4 @@
-function ok = test(opt)
+function ok = test(opt) %#ok<FNDEF>
 
 % temperature effects perturbation <-> matrix diagonalization
 
@@ -8,7 +8,7 @@ Sys.D = 400;
 Sys.lwpp = 0.5;
 
 Exp.mwFreq = 9.5;
-Exp.CenterSweep = [330 60];
+Exp.Field = [300 360];
 Exp.Temperature = 0.5;
 Exp.Harmonic = 0;
 

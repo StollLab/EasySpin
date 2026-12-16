@@ -1,4 +1,4 @@
-function ok = test()
+function ok = test() %#ok<FNDEF>
 
 % Test correct sign of emission/absorption for spin-correlated radical pair
 % EAEA polarization for a singlet-born radical pair with J<0 in field-swept spectrum
@@ -11,7 +11,7 @@ S = 1/sqrt(2)*[0; 1; -1; 0];
 Sys.initState = S*S';
 
 % Field sweep
-Exp = struct('mwFreq',9.75,'Range',[345 353]);
+Exp = struct('mwFreq',9.75,'Field',[345 353]);
 Exp.Harmonic = 0;
 
 [B,A1] = resfields(Sys,Exp);

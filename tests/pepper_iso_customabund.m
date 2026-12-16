@@ -1,4 +1,4 @@
-function [ok,data] = test(opt,olddata)
+function [ok,data] = test(opt,olddata) %#ok<FNDEF>
 
 % Cu natural abundance mixture
 
@@ -10,7 +10,7 @@ Sys.Abund = [1 1];
 Sys.lwpp = 0.3;
 
 Exp.mwFreq = 9.5;
-Exp.Range = [280 350];
+Exp.Field = [280 350];
 Exp.nPoints = 1e4;
 
 Opt.GridSize = 61;

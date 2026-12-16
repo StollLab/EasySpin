@@ -12,7 +12,7 @@ clear
 Sys.S = 1/2;
 Sys.g = 2.002;
 
-% It's symmetry is O3, meaning that the
+% Its symmetry is O3, meaning that the
 % spectrum of the associated spin Hamiltonian
 % is independent of the magnetic field
 % orientation
@@ -20,8 +20,8 @@ disp(['Point group:  ', hamsymm(Sys)])
 
 % For an axial spin system, the point group
 % is Dinfh. The spectrum depends only on
-% theta (angle between northpole and magnetic
-% field direction.
+% theta (angle between the symmetry axis and the
+% magnetic field direction).
 
 Sys.g = [2 2 2.1];
 disp(['Point group:  ', hamsymm(Sys)])
@@ -36,13 +36,15 @@ Sys.g = [2.1 2 2];
 disp(['Point group:  ',PG])
 
 % The second output argument describes the frame
-% in which this symmetry holds.
+% in which this symmetry holds. Its rows are the
+% axes of the symmetry frame, given in the molecular
+% frame.
 
 R
 
-% The z axis of the symmtry frame is 
+% The z axis of the symmetry frame is
 
-R(:,3)
+R(3,:)
 
 % the original x axis.
 
@@ -56,7 +58,7 @@ hamsymm(Sys)
 % depends on both polar angles of the magnetic
 % field, but there is a symmetry relationship
 % between all 8 octants. In powder simulations,
-% only one octant
+% only one octant has to be integrated.
 
 % Now we look at some cases with
 % an additional nucleus. First we take an isotropic
@@ -78,10 +80,10 @@ Sys.AFrame = [12 23 34]*pi/180;
 
 % The rotation axis is along
 
-R(:,3)
+R(3,:)
 
 % which corresponds to the angles [in radians]
-[phi,theta] = vec2ang(R(:,3))
+[phi,theta] = vec2ang(R(3,:).')
 
 % When both g and A are axial and collinear,
 % the symmetry is axial
@@ -137,14 +139,14 @@ Sys.A = [-0.5 -1.5 2]*5 + 6;
 Sys.AFrame = [0 0 0];
 fprintf('Collinear frames: %s\n',hamsymm(Sys));
 
-Sys.AFrame = [0 0 12];
+Sys.AFrame = [0 0 12]*pi/180;
 fprintf('Third Euler angle non-zero: %s\n',hamsymm(Sys));
 
-Sys.AFrame = [0 61 0];
+Sys.AFrame = [0 61 0]*pi/180;
 fprintf('Second Euler angle non-zero: %s\n',hamsymm(Sys));
 
-Sys.AFrame = [0 -73 14];
+Sys.AFrame = [0 -73 14]*pi/180;
 fprintf('Last two Euler angle non-zero: %s\n',hamsymm(Sys));
 
-Sys.AFrame = [-12 -52 5];
+Sys.AFrame = [-12 -52 5]*pi/180;
 fprintf('Three Euler angle non-zero: %s\n',hamsymm(Sys));

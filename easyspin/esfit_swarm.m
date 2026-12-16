@@ -70,7 +70,6 @@ bestF = Inf(1,nParticles);
 F = Inf(1,nParticles);
 globalbestF = Inf;
 startTime = tic;
-elapsedTime = 0;
 nStalledIterations = 0; % counts the number of iterations globalbestF hasn't changed
 
 if FitOpt.Verbosity
@@ -116,8 +115,7 @@ while stopCode==0
     FitOpt.IterationPrintFunction(str);
   end
   
-  elapsedTime = toc(startTime)/60;
-  if elapsedTime>FitOpt.maxTime, stopCode = 1; end
+  if toc(startTime)/60>FitOpt.maxTime, stopCode = 1; end
   if globalbestF<FitOpt.TolFun, stopCode = 3; end
   if nStalledIterations==FitOpt.TolStallIter, stopCode = 4; end
   if ~isempty(FitOpt.IterFcn)
@@ -141,6 +139,5 @@ if FitOpt.Verbosity>0
 end
 
 info.nIterations = iIteration;
-info.elapsedTime = elapsedTime;
 info.newbest = newbest;
 end

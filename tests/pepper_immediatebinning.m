@@ -1,4 +1,4 @@
-function ok = test(opt)
+function ok = test(opt) %#ok<FNDEF>
 
 % Opt.ImmediateBinning (binning inside resfields_perturb) must give the same
 % spectrum as the default interpolation/projection path.
@@ -9,7 +9,7 @@ Sys.A = [50 60 500];
 Sys.lwpp = 2;
 
 Exp.mwFreq = 9.5;
-Exp.Range = [270 350];
+Exp.Field = [270 350];
 
 Opt.Method = 'perturb';
 Opt.GridSize = 91;

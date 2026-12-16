@@ -247,8 +247,6 @@ end
 %-------------------------------------------------------------------------------
 logmsg(1,'-- extracting data from MD trajectory files -----------------------------------------');
 
-if Opt.Verbosity==1, tic; end
-
 MD.nSteps = 0;
 MD.ProtCAxyz = [];
 MD.Labelxyz = [];
@@ -256,15 +254,16 @@ MD.dt = [];
 
 % Parse through list of trajectory output files
 ExtCombo = [TrajFileExt, ',', TopFileExt];
-updateuser(0);
 for iTrajFile = 1:nTrajFiles
-  logmsg(1,'trajectory %d',iTrajFile);
+  logmsg(1,'trajectory %d/%d',iTrajFile,nTrajFiles);
   
   [Traj_,psf] = processMDfiles(TrajFile{iTrajFile}, TopFile, SegName, ResName, ...
     LabelName, AtomNames, ExtCombo);
   
+  % Time steps are compared with a tolerance, since trajectory files often
+  % store times in single precision
   if ~isempty(MD.dt)
-    if MD.dt~=Traj_.dt
+    if abs(MD.dt-Traj_.dt)>1e-4*MD.dt
       error('Time steps of trajectory files %s and %s are not equal.',TrajFile{iTrajFile},TrajFile{iTrajFile-1})
     end
   end
@@ -274,11 +273,6 @@ for iTrajFile = 1:nTrajFiles
   MD.ProtCAxyz = cat(1,MD.ProtCAxyz,Traj_.ProtCAxyz);
   MD.Labelxyz = cat(1,MD.Labelxyz,Traj_.Labelxyz);
   MD.nSteps = MD.nSteps + Traj_.nFrames;
-  
-  % this could take a long time, so notify the user of progress
-  if Opt.Verbosity
-    updateuser(iTrajFile,nTrajFiles)
-  end
 end
 
 clear temp
@@ -403,12 +397,14 @@ MD.FrameTrajwrtProt(:,:,:,1) = MD.FrameTraj(:,:,:,1);
 
 
 % Find optimal rotation matrices and quaternions
-tic % toc is used in updateuser()
 firstFrameReference = true;
 if firstFrameReference
   refFrame = MD.ProtCAxyz(:,:,1);
-  updateuser(0);
   for iStep = 2:MD.nSteps
+    
+    if mod(iStep,ceil(MD.nSteps/10))==0
+      logmsg(1,'  step %d/%d',iStep,MD.nSteps);
+    end
     
     thisFrame = MD.ProtCAxyz(:,:,iStep);
     
@@ -420,10 +416,6 @@ if firstFrameReference
     
     MD.RProtDiff(:,:,iStep) = R*MD.RProtDiff(:,:,iStep-1);
     qTraj(:,iStep) = quatmult(q, qTraj(:,iStep-1));
-    
-    if Opt.Verbosity
-      updateuser(iStep, MD.nSteps);
-    end
   end
 else
 % % Determine frame-to-frame rotations
@@ -442,8 +434,6 @@ else
 % 
 %   MD.RProtDiff(:,:,iStep) = R*MD.RProtDiff(:,:,iStep-1);
 %   qTraj(:,iStep) = quatmult(q, qTraj(:,iStep-1));
-% 
-%   updateuser(iStep, MD.nSteps)
 % end
 end
 
@@ -530,32 +520,6 @@ switch ExtCombo
           'not supported or not properly entered.'], ...
           ExtCombo)
 end
-
-end
-
-%-------------------------------------------------------------------------------
-function updateuser(iter,totN)
-% Update user on progress
-
-persistent reverseStr
-
-if iter==0, reverseStr = ''; return; end
-
-avg_time = toc/iter;
-secs_left = (totN - iter)*avg_time;
-mins_left = floor(secs_left/60);
-
-msg1 = sprintf('Iteration %d/%d  ', iter, totN);
-if avg_time<1.0
-  msg2 = sprintf('%2.1f it/s  ', 1/avg_time);
-else
-  msg2 = sprintf('%2.1f s/it   ', avg_time);
-end
-msg3 = sprintf('estimated time left: %02d:%02d\n', mins_left, round(mod(secs_left,60)));
-msg = [msg1, msg2, msg3];
-
-fprintf([reverseStr, msg]);
-reverseStr = repmat(sprintf('\b'), 1, length(msg));
 
 end
 

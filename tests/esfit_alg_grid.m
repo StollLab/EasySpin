@@ -1,4 +1,4 @@
-function ok = test()
+function ok = test() %#ok<FNDEF>
 
 % Assure that running esfit and pepper using grid algorithm is successful 
 % and yields the correct fit.
@@ -7,7 +7,7 @@ Sys.g = [2 2.1];
 Sys.lw = 10;
 
 Exp.Field = 350;
-Exp.mwRange = [9.5 10.5];
+Exp.mwFreq = [9.5 10.5];
 
 spc = pepper(Sys,Exp);
 

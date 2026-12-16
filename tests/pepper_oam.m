@@ -1,4 +1,4 @@
-function ok = test()
+function ok = test() %#ok<FNDEF>
 %orbital angular momenta can also be defined as spins, therefore the two
 %Hamiltonians should be identical
 
@@ -45,7 +45,7 @@ ok(1) = areequal(fd1,fd2,1e-12,'rel');
 % Build field-sweep experimet based on FD sim, always a transition in spectral window 
 [~, ind] = max(fd1);
 Exp.mwFreq = nu(ind);
-Exp.CenterSweep = FDExp.Field*[1 0.5];
+Exp.Field = FDExp.Field*[0.75 1.25];
 Exp.Temperature = FDExp.Temperature;
 Exp.MolFrame = FDExp.MolFrame;
 Exp.SampleFrame = FDExp.SampleFrame;

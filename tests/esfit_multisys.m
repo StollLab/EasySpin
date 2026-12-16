@@ -1,4 +1,4 @@
-function ok = test(opt)
+function ok = test(opt) %#ok<FNDEF>
 
 % Assure that esfit runs using multiple systems.
 
@@ -8,7 +8,7 @@ Sys2.g = [1.98 2.03];
 Sys2.lw = 5;
 
 Exp.Field = 350;
-Exp.mwRange = [9.5 10.5];
+Exp.mwFreq = [9.5 10.5];
 
 [nu,spc] = pepper({Sys1,Sys2},Exp);
 rng(1)

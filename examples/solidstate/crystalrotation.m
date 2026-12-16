@@ -11,7 +11,7 @@ P1.lwpp = 0.03;              % mT
 
 % Spectrometer settings
 Exp.mwFreq = 9.5;            % GHz
-Exp.CenterSweep = [339 10];  % mT
+Exp.Field = [334 344];  % mT
 
 % P1 orientation, crystal orientation, crystal spacegroup
 ma = 54.7356;                       % magic angle (deg), = atan(sqrt(2)) in rad

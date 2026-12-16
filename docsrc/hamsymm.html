@@ -47,7 +47,7 @@ PointGroup = hamsymm(SpinSystem)
 This function determines the point group symmetry of the spin system
 given in <code>SpinSystem</code> (more correctly, of its Hamiltonian's eigenvalues)
 and returns its Sch&ouml;nflies symbol in
-<code>PointGroup</code> and the orientation of the principal axes system in
+<code>PointGroup</code> and the orientation of the symmetry frame in
 <code>RMatrix</code>.
 </p>
 
@@ -64,7 +64,7 @@ is inverted. Consequently, only the 13 centrosymmetric point groups C<sub>i</sub
 C<sub>2h</sub>, D<sub>2h</sub>, C<sub>4h</sub>, D<sub>4h</sub>, S<sub>6</sub>,
 D<sub>3d</sub>, C<sub>6h</sub>,
 D<sub>6h</sub>, T<sub>h</sub>, O<sub>h</sub>, D<sub>infh</sub>
-and O<sub>3</sub> are possible.
+and O<sub>3</sub> are possible. The only exception are spin systems with a transition dipole moment for photoselection (<code>tdm</code>). For these, <code>hamsymm</code> always returns <code>'C1'</code>.
 </p>
 
 <p>
@@ -75,11 +75,23 @@ and C<sub>i</sub>.
 
 <p>
 <code>RMatrix</code> describes the orientation of the symmetry frame axes in the
-molecular frame of the spin system.
-<code>RMatrix(:,1)</code> is the x axis of the symmetry frame,
-<code>RMatrix(:,2)</code> the y axis, and
-<code>RMatrix(:,3)</code> the z axis,
-which is by definition the axis with the highest rotational symmetry.
+molecular frame of the spin system. It is the transformation matrix from the molecular frame to the symmetry frame.
+<code>RMatrix(1,:)</code> is the x axis of the symmetry frame,
+<code>RMatrix(2,:)</code> the y axis, and
+<code>RMatrix(3,:)</code> the z axis.
+The z axis is along the rotation axis of highest order. The only exception is T<sub>h</sub>, where it is along one of the two-fold axes. For C<sub>i</sub>, the orientation of the frame is arbitrary.
+</p>
+
+<p>
+<code>PointGroup</code> and <code>RMatrix</code> can be used as <code>Opt.GridSymmetry</code> and <code>Opt.GridFrame</code> in <a class="esf" href="pepper.html">pepper</a> and <a class="esf" href="salt.html">salt</a>.
+</p>
+
+<p>
+In some cases, <code>hamsymm</code> returns a lower symmetry than the actual one, for example for several identical tensors with different orientations. Simulated powder spectra are still correct in this case, but take longer to calculate.
+</p>
+
+<p>
+<code>hamsymm</code> does not consider line widths. If <code>lwAnisoG</code> or strains (see <a href="broadenings.html">broadenings</a>) have a lower symmetry than the spin Hamiltonian, a powder simulation with the symmetry from <code>hamsymm</code> is inaccurate. In this case, use <code>Opt.GridSymmetry = 'Ci'</code> and <code>Opt.GridFrame = [0 0 0]</code>.
 </p>
 
 <div class="subtitle">Examples</div>
@@ -118,14 +130,13 @@ Gr =
 <div class="subtitle">Algorithm</div>
 
 <p>
-If no high-order terms are present in the spin system,
-<code>hamsymm</code> determines the symmetry of all tensors and
-interaction matrices and uses simple geometrical
+If all interaction tensors in the spin system are given by their principal values and Euler angles, and there are no other orientation-dependent terms,
+<code>hamsymm</code> determines the symmetry of each tensor and uses simple geometrical
 comparisons to determine the total symmetry.
 </p>
 
 <p>
-Otherwise, the symmetry of the spin Hamiltonian is determined by diagonalizing
+Otherwise (full 3x3 matrices, Stevens operator terms, crystal-field terms, or higher-order Zeeman terms), the symmetry of the spin Hamiltonian is determined by diagonalizing
 it for a few selected orientations and by comparing the resulting sets of eigenvalues.
 </p>
 

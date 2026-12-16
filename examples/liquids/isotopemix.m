@@ -10,7 +10,7 @@ Sys.n = [1 1];    % number of equivalent nuclei
 Sys.lwpp = 0.05; % mT
 
 Exp.mwFreq = 9.5;  % GHz
-Exp.Range = [330 348];  % mT
+Exp.Field = [330 348];  % mT
 Exp.nPoints = 1e4;
 
 % Natural-abundance C, pure 11B

@@ -1,4 +1,4 @@
-function ok = test(opt)
+function ok = test(opt) %#ok<FNDEF>
 
 %====================================================
 % orisel with C2h symmetry
@@ -9,7 +9,7 @@ function ok = test(opt)
 System = struct('S',1/2,'g',[2.1 2.111 2.219],'Nucs','13C','A',[0.3 19.68 24.2],'AFrame',[0 -20 0]);
 
 % Definition of the experiment
-Experiment = struct('Range',[-1 1]*5+13.3,'mwFreq',9.5,'ExciteWidth',50);
+Experiment = struct('rfFreq',[-1 1]*5+13.3,'mwFreq',9.5,'ExciteWidth',50);
 Experiment.Field = 310;
 
 GridSize = 5;

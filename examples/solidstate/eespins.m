@@ -13,7 +13,7 @@ Sys.dip = 100;  % axial dipolar coupling, in MHz
 
 % X band conditions
 Exp.mwFreq = 9.5;  % GHz
-Exp.Range = [280 350];  % mT
+Exp.Field = [280 350];  % mT
 
 pepper(Sys,Exp);
 

@@ -24,7 +24,7 @@ Sys.lwpp = [0,0.01];  % Lorentzian line shape
 % Experimental parameters
 %--------------------------------------------------------------------------
 Exp.mwFreq = 9.5;
-Exp.Range = [336.5 342.5];
+Exp.Field = [336.5 342.5];
 Exp.nPoints = 10000;
 
 % Simulations

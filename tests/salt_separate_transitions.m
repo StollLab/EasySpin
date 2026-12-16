@@ -1,4 +1,4 @@
-function ok = test()
+function ok = test() %#ok<FNDEF>
 
 % Test whether salt returns the correct number of subspectra
 % when Opt.separate='transitions'. This only works for powders.
@@ -18,7 +18,7 @@ Sys3.lwEndor = 0.2;
 
 % Experimental settings
 Exp.Field = 3400;  % mT
-Exp.Range = [0 40];
+Exp.rfFreq = [0 40];
 
 Opt.separate = 'transitions';
 Opt.Method = 'perturb2';

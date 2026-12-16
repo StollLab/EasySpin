@@ -15,8 +15,10 @@
 %      ExciteWidth   FWHM excitation bandwidth [MHz], combined with Sys.lwAnisoG
 %      Orientations  [phi;theta]
 %   - Opt    options structure
-%      GridSize      grid dsize
-%      GridSymmetry   grid symmetry: C1, Ci, D2h, or Dinfh
+%      GridSize      grid size
+%      GridSymmetry  grid symmetry, e.g. C1, Ci, D2h, or Dinfh
+%      GridFrame     grid frame orientation in the molecular frame, as Euler
+%                    angles (in radians) or as rotation matrix (as from hamsymm)
 %
 %   Output:
 %   - Weights   vector of selectivity weights, one per orientation
@@ -63,6 +65,7 @@ mwFreq = Exp.mwFreq*1e3; % GHz -> MHz
 %-----------------------------------------------------------------------
 DefaultOptions.GridSize = 46; % same as in salt and nucfrq2d
 DefaultOptions.GridSymmetry = '';
+DefaultOptions.GridFrame = [];
 DefaultOptions.Display = (nargout==0);
 
 DefaultOptions.AveragedIntensity = true;
@@ -75,9 +78,16 @@ if ~isempty(Exp.Orientations)
   theta = Orientations(2,:);
 else
   if isempty(Options.GridSymmetry)
+    if ~isempty(Options.GridFrame)
+      error('If Opt.GridFrame is given, Opt.GridSymmetry must be given as well.');
+    end
     [Options.GridSymmetry,GridFrame] = hamsymm(Sys);
-  else
+  elseif isempty(Options.GridFrame)
     GridFrame = eye(3);
+  elseif numel(Options.GridFrame)==3
+    GridFrame = erot(Options.GridFrame);
+  else
+    GridFrame = Options.GridFrame;
   end
   SymmGroup = Options.GridSymmetry;
   if Options.Display
@@ -88,7 +98,7 @@ else
   end
   [grid,tri] = sphgrid(SymmGroup,Options.GridSize,gridopt);
   Vectors = grid.vecs;
-  [phi,theta] = vec2ang(GridFrame*Vectors);
+  [phi,theta] = vec2ang(GridFrame.'*Vectors);  % transform to molecular frame
   Orientations = [phi; theta];
 end
 

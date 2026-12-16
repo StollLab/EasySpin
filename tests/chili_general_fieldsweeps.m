@@ -1,4 +1,4 @@
-function ok = test(opt)
+function ok = test(opt) %#ok<FNDEF>
 
 % Compare approximate and explicit field-swept spectra (general)
 
@@ -9,7 +9,7 @@ Sys.tcorr = 1e-9;
 Exp.mwFreq = 9.5;
 Exp.Harmonic = 0;
 Exp.nPoints = 200;
-Exp.Range = [337 339];
+Exp.Field = [337 339];
 
 Opt.LiouvMethod = 'general';
 

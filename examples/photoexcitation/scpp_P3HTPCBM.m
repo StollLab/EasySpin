@@ -27,12 +27,12 @@ Sys.lwAnisoG = 5; % MHz
 Sys.initState = 'singlet';
 
 % X-band
-Exp(1).Range = [343 350]; % mT
+Exp(1).Field = [343 350]; % mT
 Exp(1).mwFreq = 9.7; % GHz
 Exp(1).Harmonic = 0;
 
 % Q-band
-Exp(2).Range = [1210 1218]; % mT
+Exp(2).Field = [1210 1218]; % mT
 Exp(2).mwFreq = 34; % GHz
 Exp(2).Harmonic = 0;
 

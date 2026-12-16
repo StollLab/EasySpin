@@ -1,4 +1,4 @@
-function ok = test(opt)
+function ok = test(opt) %#ok<FNDEF>
 
 Sys.S = 1;
 Sys.g = 2;
@@ -8,7 +8,7 @@ Sys.D = 2000;
 Sys.lwpp = 2;
 
 Exp.mwFreq = 9.5;
-Exp.Range = [100 440];
+Exp.Field = [100 440];
 Exp.nPoints = 10000;
 Exp.Harmonic = 0;
 

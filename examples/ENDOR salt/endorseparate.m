@@ -12,7 +12,7 @@ Spins.lwEndor = 0.1;
 
 % Experimental parameters
 Experiment.Field = 308.46;
-Experiment.Range = [6 20];
+Experiment.rfFreq = [6 20];
 Experiment.mwFreq = 9.681;
 
 % return subspectra for all transitions separately

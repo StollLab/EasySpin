@@ -137,7 +137,7 @@ Populations are computed for all energy levels assuming thermal (Boltzmann) equi
 <div class="optionfield"><code>Field</code></div>
 <div class="optiondescr">
 <p>
-<code>Field</code> gives the magnetic field strength, in mT, for which magnetization data should be calculated. If an array of values is given, data are calculated for each field value in the array.
+<code>Field</code> gives the magnetic field strength, in mT, for which magnetization data should be calculated. If an array of values is given, data are calculated for each field value in the array. Unlike in the EPR simulation functions, a 2-element array such as <code>Exp.Field = [300 400]</code> is not a range: it gives the two field values 300 mT and 400 mT.
 </p>
 <p>
 If <code>Field</code> is missing, EasySpin assumes that no field is applied (equivalent to <code>Exp.Field = 0</code>).

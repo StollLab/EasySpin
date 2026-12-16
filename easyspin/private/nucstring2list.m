@@ -2,7 +2,7 @@
 
 % Input
 %  NucString: string or character array containing comma-separated list
-%             of nuclear spins
+%             of nuclear spins, or a cell array of these
 %    Syntax: 'X,Y,Z' where X, Y, Z can be either
 %    - single isotopes: 13C, 14N, 1H, 63Cu
 %    - natural mixtures: C, N, H, Cu
@@ -11,22 +11,26 @@
 %    - 's' for single isotope per list entry
 %    - 'm' for multiple isotopes per list entry
 %
-% Output: cell array of nuclear spin list, size (1,nNuclei); empty entries
-% are dropped, and an empty or all-whitespace input gives an empty list
+% Output: cell array of nuclear spin list (character arrays), size
+% (1,nNuclei); whitespace is removed, empty entries are dropped, and an empty
+% or all-whitespace input gives an empty list
 %
 % Splits list of nuclei into a cell array of strings,
 % e.g. '63Cu,14N,14N,1H'  -> {'63Cu','14N','14N','1H'}
 %      '(63,65)Cu,N,35Cl' -> {'(63,65)Cu','N','35Cl'}
+%      {' 1H','14N,63Cu'} -> {'1H','14N','63Cu'}
 
 function Nucs = nucstring2list(NucString,ParseMode)
 
-if iscell(NucString)
-  Nucs = NucString;
-  return
-end
-
 if nargin<2
   ParseMode = 's';
+end
+
+if iscell(NucString)
+  % Parse each entry and join the resulting lists
+  Nucs = cellfun(@(s)nucstring2list(s,ParseMode),NucString,'UniformOutput',false);
+  Nucs = [cell(1,0) Nucs{:}];
+  return
 end
 
 if ParseMode=='s'

@@ -87,7 +87,7 @@ Sys.Nucs = '1H';
 Sys.A = [-1 2]*3+1;
 Sys.lwEndor = 0.1;
 Exp.Field = 350.1;
-Exp.Range = [0 30];
+Exp.rfFreq = [0 30];
 salt(Sys,Exp);
 </pre>
 
@@ -165,15 +165,13 @@ Exp.mwFreq = 9.612;     % in GHz
 </pre>
 
 <p>
-The radiofrequency range, in MHz, is taken from either <code>Range</code> or
-<code>CenterSweep</code> (which are used by <code>pepper</code> for the <em>magnetic field</em> range).
-If both are given, <code>CenterSweep</code> has precedence. If you omit both of them,
-EasySpin automatically determines a suitable frequency range.
+The radiofrequency range, in MHz, is given in <code>Exp.rfFreq</code> as <code>[min max]</code>.
+If you omit it, EasySpin automatically determines a suitable frequency range.
 </p>
 
 <pre class="matlab">
-Exp.Range = [40 60];          % rf sweep range [start end], in MHz
-Exp.CenterSweep = [50 10];    % the same range, given as [center sweep], in MHz
+Exp.rfFreq = [40 60];           % rf sweep range [min max], in MHz
+Exp.rfFreq = 50 + [-1 1]*10/2;  % the same range, given as center frequency and sweep width
 </pre>
 
 <p>

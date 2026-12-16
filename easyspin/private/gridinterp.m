@@ -128,7 +128,12 @@ otherwise
   if ~cubicInterpolation
     yi = interp2(z,iphi,ithe,'linear');
   elseif globalInterpolation
-    yi = esspline2d(z,ithe,iphi);
+    if periodic
+      EndCon = [0 2];  % not-a-knot along theta, periodic along phi
+    else
+      EndCon = [0 0];  % not-a-knot along theta and phi
+    end
+    yi = esspline2d(z,ithe,iphi,EndCon);
   else
     error('Local cubic interpolator for %d (oct) not available!',nOctants);
   end
@@ -185,7 +190,7 @@ for ir = 2:GridSize-1
     end
   else
     if periodic
-      z(ir,:) = fastlinearinterp1d(y([idx:idx+len-1 idx]),linspace(1,len,nc));
+      z(ir,:) = fastlinearinterp1d(y([idx:idx+len-1 idx]),linspace(1,len+1,nc));
     else
       z(ir,:) = fastlinearinterp1d(y(idx:idx+len-1),linspace(1,len,nc));
     end
@@ -206,17 +211,18 @@ if fullSphere
   idx = idx + len;
   len = len - dlen;
   for ir = GridSize+1:2*GridSize-2
+    yrow = y(idx+len-1:-1:idx);  % sphgrid stores these rows with decreasing phi
     if cubicInterp
       if periodic
-        z(ir,:) = esspline1d(y([idx:idx+len-1 idx]),2,nc);
+        z(ir,:) = esspline1d(yrow([1:end 1]),2,nc);
       else
-        z(ir,:) = esspline1d(y(idx:idx+len-1),1,nc);
+        z(ir,:) = esspline1d(yrow,1,nc);
       end
     else
       if periodic
-        z(ir,:) = fastlinearinterp1d(y([idx:idx+len-1 idx]),linspace(1,len,nc));
+        z(ir,:) = fastlinearinterp1d(yrow([1:end 1]),linspace(1,len+1,nc));
       else
-        z(ir,:) = fastlinearinterp1d(y(idx:idx+len-1),linspace(1,len,nc));
+        z(ir,:) = fastlinearinterp1d(yrow,linspace(1,len,nc));
       end
     end
     idx = idx + len;

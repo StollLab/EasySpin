@@ -33,7 +33,7 @@ Sys.ee = J + dip*[1 1 -2];
 % Experimental settings
 % ==========================================================
 Exp.mwFreq = 34.75; % GHz
-Exp.Range = [1235 1243.5]; % mT
+Exp.Field = [1235 1243.5]; % mT
 Exp.Harmonic = 0; % direct detection
 
 
@@ -67,5 +67,5 @@ end
 
 colororder(parula(numel(CISSpercentage)+2))
 legend('Location','SouthEast')
-xlim(Exp.Range)
+xlim(Exp.Field)
 xlabel('magnetic field (mT)')

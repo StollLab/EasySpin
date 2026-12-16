@@ -1,11 +1,11 @@
-function ok = test()
+function ok = test() %#ok<FNDEF>
 
 % Test whether the space group information provided in Exp.CrystalSymmetry
 % yield the expected resonance fields for a crystal by comparing to a
 % explicit calculation that manually transforms all the frames involved.
 
 Exp.mwFreq = 9.5;  % GHz
-Exp.Range = [300 400];  % mT
+Exp.Field = [300 400];  % mT
 
 Sys.g = [2 2.1 2.2];
 

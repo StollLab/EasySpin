@@ -1,4 +1,4 @@
-function ok = test(opt)
+function ok = test(opt) %#ok<FNDEF>
 
 %===============================================================================
 % Test whether fast and general code are internally and among them consistent
@@ -8,7 +8,7 @@ function ok = test(opt)
 % Set up experiments, system, options
 %-------------------------------------------------------------------------------
 Exp.mwFreq = 9.5;
-Exp.Range = [326 344];
+Exp.Field = [326 344];
 
 Sys.g = [2.05 2.03 2.00];
 Sys.tcorr = [1 2 3]*1e-9; % rhombic diffusion

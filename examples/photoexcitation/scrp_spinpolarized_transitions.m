@@ -25,7 +25,7 @@ Sys.lwpp = 0.04; % mT
 S = cgmatrix(Sys.S(1),Sys.S(2),0).';  % singlet state
 Sys.initState = S*S';
 
-Exp.Range = [346.5 349.5]; % mT
+Exp.Field = [346.5 349.5]; % mT
 Exp.mwFreq = 9.75; % GHz
 Exp.nPoints = 4096;
 Exp.Harmonic = 0;
@@ -45,7 +45,7 @@ for i = 1:numel(J)
   title(sprintf('J = %1.0f MHz, D = %1.0f MHz',J(i),d(i)))
   plot(B,spc,'--')
   plot(B,sum(spc),'k','LineWidth',1)
-  xlim(Exp.Range)
+  xlim(Exp.Field)
   xlabel('{\itB} (mT)')
   
   if i==1

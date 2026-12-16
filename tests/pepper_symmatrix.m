@@ -1,4 +1,4 @@
-function ok = test(opt)
+function ok = test(opt) %#ok<FNDEF>
 
 % Symmetric matrices [xx yy zz xy xz yz] vs. full 3x3 matrices
 
@@ -20,7 +20,7 @@ Sys2.A = mat2sym(AM);
 Sys2.lwpp = 1;
 
 Exp.mwFreq = 9.5;
-Exp.Range = [295 345];
+Exp.Field = [295 345];
 
 [x,y1] = pepper(Sys1,Exp);
 [x,y2] = pepper(Sys2,Exp);

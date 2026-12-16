@@ -1,9 +1,9 @@
-function ok = test()
+function ok = test() %#ok<FNDEF>
 
 % Calling syntax
 
 Sys = struct('S',1/2,'g',[2 2 2.2],'lw',3);
-Exp = struct('mwFreq',9.5,'Range',[280 350]);
+Exp = struct('mwFreq',9.5,'Field',[280 350]);
 Opt = struct('Verbosity',0);
 
 spc = pepper(Sys,Exp);

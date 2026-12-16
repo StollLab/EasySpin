@@ -1,9 +1,9 @@
-function [ok,data] = test(opt,olddata)
+function [ok,data] = test(opt,olddata) %#ok<FNDEF>
 
 % S=3/2 regression test
 
 Sys = struct('S',3/2,'g',[2 2 2],'D',[-1 -1 2]*3e3);
-Exp = struct('mwFreq',9.5,'Range',[0 2000]);
+Exp = struct('mwFreq',9.5,'Field',[0 2000]);
 
 grid = sphgrid('Dinfh',31);
 chi = zeros(size(grid.phi));

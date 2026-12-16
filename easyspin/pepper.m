@@ -17,13 +17,15 @@
 %      StrainPars, StrainFWHM, StrainCorr, StrainModes
 %      B2, B4, B6 etc.
 %    Exp: experimental parameters
-%      mwFreq              microwave frequency, in GHz (for field sweeps)
-%      Range               sweep range, [sweepmin sweepmax], in mT (for field sweeps)
-%      CenterSweep         sweep range, [center sweep], in mT (for field sweeps)
-%                            negative fields are possible (field along -z(Lab))
-%      Field               static field, in mT (for frequency sweeps)
-%      mwRange             sweep range, [sweepmin sweepmax], in GHz (for frequency sweeps)
-%      mwCenterSweep       sweep range, [center sweep], in GHz (for frequency sweeps)
+%      mwFreq              microwave frequency, in GHz
+%                            field sweep: mwFreq (single value)
+%                            frequency sweep: [min max] or vector of values
+%      Field               magnetic field, in mT
+%                            field sweep: [min max] or vector of values,
+%                              negative fields are possible (field
+%                              along -z(Lab))
+%                            frequency sweep: Field (single value)
+%                          Omit the swept one for an automatic range.
 %      nPoints             number of points
 %      Harmonic            detection harmonic: 0, 1 (default), 2
 %      ModAmp              peak-to-peak modulation amplitude, in mT (field sweeps only)
@@ -62,7 +64,7 @@ error(eschecker('internal'));
 warning(chkmlver);
 
 % Get time for performance report at the end.
-StartTime = clock;
+startTime = tic;
 
 % Input argument scanning, get display level and prompt
 %=======================================================================
@@ -101,12 +103,6 @@ logmsg(1,'-general-----------------------------------------------');
 %=======================================================================
 
 % Documented fields and their defaults (mandatory parameters are set to NaN)
-%DefaultExp.mwFreq = NaN; % for field sweeps
-%DefaultExp.Field = NaN; % for frequency sweeps
-DefaultExp.CenterSweep = NaN;
-DefaultExp.Range = NaN;
-DefaultExp.mwCenterSweep = NaN;
-DefaultExp.mwRange = NaN;
 DefaultExp.nPoints = 1024;
 DefaultExp.Harmonic = [];
 DefaultExp.ModAmp = 0;
@@ -120,24 +116,14 @@ DefaultExp.SampleRotation = [];
 DefaultExp.MolFrame = [];
 DefaultExp.CrystalSymmetry = '';
 
+% Field or frequency sweep, sweep range ([] for automatic range), number of points
+% (before adding defaults, since a vector of axis values sets Exp.nPoints)
+[SweepAxis,SweepRange,Exp,xValues] = p_sweepaxis(Exp,{'Field','mwFreq'},true);
 Exp = adddefaults(Exp,DefaultExp);
-
-% Field or frequency sweep, mw frequency, field, number of points
-allowZeroField = true;
-FieldSweep = p_sweeptype(Exp,allowZeroField);
+FieldSweep = strcmp(SweepAxis,'Field');
 Exp.FrequencySweep = ~FieldSweep;
-
-% Sweep range from CenterSweep or Range (CenterSweep has precedence),
-% stored in Exp.Range or Exp.mwRange ([] for automatic range)
-if FieldSweep
-  Exp.Range = p_sweeprange(Exp,false,true);
-  Exp.CenterSweep = [];
-  SweepAutoRange = isempty(Exp.Range);
-else
-  Exp.mwRange = p_sweeprange(Exp,true,false);
-  Exp.mwCenterSweep = [];
-  SweepAutoRange = isempty(Exp.mwRange);
-end
+Exp.(SweepAxis) = SweepRange;
+SweepAutoRange = isempty(SweepRange);
 
 % Microwave phase
 if ~FieldSweep
@@ -291,6 +277,12 @@ Opt.Intensity = anisotropicIntensities;
 thirdOutput = nargout>=3;
 [xAxis,spec,info] = compisoloop(@pepper_single,Sys,Exp,Opt,SweepAutoRange,thirdOutput,separateSpectra);
 
+% Interpolate onto the axis values given as a vector
+if ~isempty(xValues)
+  spec = interp1(xAxis,spec.',xValues(:),'spline').';
+  xAxis = xValues;
+end
+
 % Output and plotting
 switch nargout
   case 0
@@ -304,10 +296,7 @@ switch nargout
 end
 
 % Report performance
-hmsString = elapsedtime(StartTime,clock);
-logmsg(1,'pepper took %s',hmsString);
-
-if logmsg>=1, logmsg(1,'=end=pepper=======%s=================\n',char(datetime)); end
+logmsg(1,'=end=pepper=======%s=================\n',elapsedtime(toc(startTime)));
 
 end
 
@@ -315,15 +304,16 @@ end
 %==================================================================
 % Single-isotopologue spectrum
 %==================================================================
-% Exp and Opt have been parsed by pepper(); Exp.Range/Exp.mwRange are
-% empty for automatic range determination.
+% Exp and Opt have been parsed by pepper(). The swept quantity (Exp.Field
+% for field sweeps, Exp.mwFreq for frequency sweeps) holds the sweep range,
+% which is empty for automatic range determination.
 function [xAxis,spec,info] = pepper_single(Sys,Exp,Opt)
 
 FieldSweep = ~Exp.FrequencySweep;
 if FieldSweep
-  SweepAutoRange = isempty(Exp.Range);
+  SweepAutoRange = isempty(Exp.Field);
 else
-  SweepAutoRange = isempty(Exp.mwRange);
+  SweepAutoRange = isempty(Exp.mwFreq);
 end
 mwPhaseLeft = Exp.mwPhase;
 useTemperature = ~isnan(Exp.Temperature);
@@ -333,12 +323,6 @@ anisotropicIntensities = Opt.Intensity;
 Method = Opt.methodID;
 useEigenFields = Method==1;
 usePerturbationTheory = any(Method==[3 4 5 12 13 14]);
-
-separateOutput = parseoption(Opt,'separate',{'','components','transitions','orientations','sites'});
-summedOutput = separateOutput==1;
-separateTransitionSpectra = separateOutput==3;
-separateOrientationSpectra = separateOutput==4;
-separateSiteSpectra = separateOutput==5;
 
 %=======================================================================
 % Spin system structure
@@ -372,18 +356,18 @@ if FieldSweep && SweepAutoRange
   if Sweep==0, Sweep = 5*max(Sys.lw); end
   if Sweep==0, Sweep = 10; end
   Stretch = 1.25;
-  Exp.Range = Center + [-1 1]*(Stretch*Sweep)/2;
+  Exp.Field = Center + [-1 1]*(Stretch*Sweep)/2;
 else
   % Automatic range for frequency sweep is done later.
 end
 
 if FieldSweep
   logmsg(1,'  frequency %g GHz, field range [%g %g] mT, %d points',...
-    Exp.mwFreq,Exp.Range(1),Exp.Range(2),Exp.nPoints);
+    Exp.mwFreq,Exp.Field(1),Exp.Field(2),Exp.nPoints);
 else
   if ~SweepAutoRange
     logmsg(1,'  field %g mT, frequency range [%g %g] GHz, %d points',...
-      Exp.Field,Exp.mwRange(1),Exp.mwRange(2),Exp.nPoints);
+      Exp.Field,Exp.mwFreq(1),Exp.mwFreq(2),Exp.nPoints);
   else
     logmsg(1,'  field %g mT, automatic frequency range, %d points',...
       Exp.Field,Exp.nPoints);
@@ -450,10 +434,10 @@ if FieldSweep
     end
     
     Exp1 = Exp;
-    if Exp.Range(1)<0
-      Exp1.Range = [-1e8 1e8];
+    if Exp.Field(1)<0
+      Exp1.Field = [-1e8 1e8];
     else
-      Exp1.Range = [0 1e8];
+      Exp1.Field = [0 1e8];
     end
     
     logmsg(2,'  -entering resfields_eig----------------------------------');
@@ -484,9 +468,9 @@ if FieldSweep
     
     % Set search range larger than requested field range
     Exp1 = Exp;
-    Exp1.SearchRange = Exp1.Range + 0.2*diff(Exp.Range)*[-1 1];
-    if Exp.Range(1)>=0
-      Exp1.SearchRange(Exp1.SearchRange<0) = 0;
+    Opt.SearchRange = Exp.Field + 0.2*diff(Exp.Field)*[-1 1];
+    if Exp.Field(1)>=0
+      Opt.SearchRange(Opt.SearchRange<0) = 0;
     end
     
     Exp1.AccumWeights = Exp.OriWeights;
@@ -523,7 +507,8 @@ else
     %if ~isfield(Opt,'Perturb'), Opt.Perturb = 0; end
   end
   
-  Exp1 = Exp;  
+  Exp1 = Exp;
+  Exp1.mwFreq = [];  % no frequency window: keep resonances outside the sweep range
   Exp1.AccumWeights = Exp.OriWeights;
   
   logmsg(2,'  -entering resfreqs*----------------------------------');
@@ -550,8 +535,7 @@ else
 end
 
 if ~anisotropicIntensities
-  logmsg(1,'  neglecting amplitude anisotropy, taking amplitude average');
-  if ~useEigenFields, Idat = mean(Idat(:))*ones(size(Idat)); end
+  logmsg(1,'  neglecting amplitudes, using equal intensities for all lines');
 end
 
 nTransitions = size(Pdat,1);
@@ -574,9 +558,9 @@ if ~FieldSweep && SweepAutoRange
   padding = max(padding,5*sum(Sys.lw));
   minRange = max(0,minFreq-padding);
   maxRange = maxFreq + padding;
-  Exp.mwRange = [minRange maxRange]; % GHz
+  Exp.mwFreq = [minRange maxRange]; % GHz
   logmsg(1,'  automatic frequency range [%g %g] GHz',...
-    Exp.mwRange(1),Exp.mwRange(2));
+    Exp.mwFreq(1),Exp.mwFreq(2));
 end
 
 %=======================================================================
@@ -585,14 +569,6 @@ end
 
 % Analysis of the resonance data
 %------------------------------------------------------------------------
-% If looping fields or out-of-range fields are encountered,
-% skip interpolation and projection.
-if ~useEigenFields
-  NaN_in_Pdat = any(isnan(Pdat),2);
-else
-  NaN_in_Pdat = 0;
-end
-
 if FieldSweep
   if Method~=6
     % Transitions can appear more than once: looping transitions, and
@@ -616,9 +592,9 @@ else
 end
 
 if FieldSweep
-  SweepRange = Exp.Range;
+  SweepRange = Exp.Field;
 else
-  SweepRange = Exp.mwRange;
+  SweepRange = Exp.mwFreq;
 end
 xAxis = linspace(SweepRange(1),SweepRange(2),Exp.nPoints);
 Exp.deltaX = xAxis(2)-xAxis(1);
@@ -626,354 +602,54 @@ Exp.deltaX = xAxis(2)-xAxis(1);
 
 %=======================================================================
 %=======================================================================
-%    SPECTRUM CONSTRUCTION (incl. INTERPOLATION and PROJECTION)
+%    SPECTRUM CONSTRUCTION
 %=======================================================================
 %=======================================================================
-% The position/amplitude/width data from above are
-%     (1) interpolated to get more of them, and then
-%     (2) projected to obtain the spectrum
-% The interpolation and projection algorithms depend
-% on the symmetry of the grid.
 
 logmsg(1,'-absorption spectrum construction----------------------');
 
-BruteForceSum = useEigenFields | Opt.BruteForce;
-
-axialGrid = Opt.nOctants==0;
-anisotropicSpectrum = Opt.nOctants>=0;
-
 % Line broadening present before convolution (otherwise stick spectrum)
-isBroadened = anisotropicWidths;
+isBroadened = false;
 
 if Opt.ImmediateBinning
 
   % Lines have already been binned into the spectral vector on the fly during
   % calculation (without anisotropic widths, which gives a stick spectrum)
-  isBroadened = false;
 
-elseif ~BruteForceSum
-  
-  % Preparations for interpolation
-  %-----------------------------------------------------------------------
-  doInterpolation = anisotropicSpectrum && Opt.GridSize(2)>1;
-  if doInterpolation
-    % Set an option for the sparse tridiagonal matrix \ solver in global cubic
-    % spline interpolation. This function needs some time, so it was taken
-    % out of Matlab's original spline() function, which is called many times.
-    spparms('autommd',0);
-    % Interpolation parameters. 1st char: g global, l linear. 2nd char: order.
-    if axialGrid % axial symmetry: 1D interpolation
-      if any(NaN_in_Pdat)
-        InterpMode = {'L3','L3','L3'};
-      else
-        InterpMode = {'G3','L3','L3'};
-      end
-    else % 2D interpolation (no L3 method available)
-      if any(NaN_in_Pdat)
-        InterpMode = {'L1','L1','L1'};
-      else
-        InterpMode = {'G3','L1','L1'};
-      end
-    end
-    msg = sprintf('  interpolation (factor %d, method %s/%s/%s)',Opt.GridSize(2),InterpMode{1},InterpMode{2},InterpMode{3});
+elseif ~useEigenFields && ~Opt.BruteForce
+
+  % Lines have individual widths, or all the same width (crystal or isotropic
+  % spectrum). Widths narrower than 2 increments are not resolved. They stay in
+  % Sys.lw and are handled by p_lineshape as for convolution.
+  Template = [];  % Gaussian
+  isBroadened = true;
+  if anisotropicWidths
+    % Individual widths are already in Wdat
+  elseif Opt.nOctants<0 && Sys.lw(1)>2*Exp.deltaX
+    Wdat = Sys.lw(1)*ones(size(Pdat));
+    Sys.lw(1) = 0;
+  elseif Opt.nOctants<0 && Sys.lw(2)>2*Exp.deltaX
+    % Lorentzian template, includes the phase. With the Gaussian template,
+    % p_lineshape applies the phase.
+    Wdat = Sys.lw(2)*ones(size(Pdat));
+    Sys.lw(2) = 0;
+    Template.x = 1e5;
+    Template.lw = Template.x/20;  % 0.0025 at borders for the integral and mwPhase==0
+    Template.y = lorentzian(0:2*Template.x-1,Template.x,Template.lw,-1,mwPhaseLeft);
+    mwPhaseLeft = 0;
   else
-    Opt.GridSize(2) = 1;
-    msg = '  interpolation off';
-  end
-  nfKnots = (Opt.GridSize(1)-1)*Opt.GridSize(2) + 1;
-  logmsg(1,msg);
-  
-  % Preparations for summation/projection
-  %-----------------------------------------------------------------------
-  doProjection = anisotropicSpectrum && ~anisotropicWidths;
-  doSummation = ~doProjection;
-  % Use summation of individual lines if the spectrum is isotropic (no
-  % orientational grid) or the linewidth is anisotropic
-  if doSummation
-    useGaussianTemplate = true;
-    if ~anisotropicWidths
-      % Widths narrower than 2 increments are not resolved. They stay in
-      % Sys.lw and are handled by p_lineshape as for convolution.
-      if Sys.lw(1)>2*Exp.deltaX
-        % Gaussian broadening: use Gaussian template
-        thisWid = Sys.lw(1);
-        Sys.lw(1) = 0;
-      elseif Sys.lw(2)>2*Exp.deltaX
-        % Lorentzian broadening only: use Lorentzian template
-        useGaussianTemplate = false;
-        thisWid = Sys.lw(2);
-        Sys.lw(2) = 0;
-      else
-        % No resolved broadening: delta-like lines
-        useGaussianTemplate = false;
-        thisWid = 0;
-      end
-      isBroadened = thisWid>0;
-      if crystalSample
-        thisWid = repmat(thisWid,nTransitions,1);
-      end
-    else
-      % thisWid is assigned inside the transition/orientation/site loop
-    end
-
-    % Construct lineshape template
-    [Template,x0T,wT,mwPhaseLeft] = linetemplate(useGaussianTemplate,mwPhaseLeft,isBroadened);
+    Wdat = [];  % no line broadening
+    isBroadened = false;
   end
 
-  if doProjection
-    msg = 'triangle/segment projection';
-  else
-    if useGaussianTemplate
-      msg = 'summation using Gaussian template';
-    else
-      msg = 'summation using Lorentzian template';
-    end
-  end
-  logmsg(1,'  %s',msg);
+  if ~anisotropicIntensities, Idat = []; end
+  Opt.allowNegIntensities = nonEquiPops;
 
-  % Pre-allocation of spectral array
-  %-----------------------------------------------------------------------
-  if separateOrientationSpectra
-    nSpectra = nOrientations;
-    msg = '(separate orientations)';
-  elseif separateSiteSpectra
-    nSpectra = nSites;
-    msg = '(separate sites)';
-  elseif separateTransitionSpectra
-    nSpectra = nTransitions;
-    msg = '(separate transitions)';
-  else
-    nSpectra = 1;
-    msg = '';
-  end
-  spec = zeros(nSpectra,Exp.nPoints);
-  logmsg(1,'  spectrum array size: %dx%d %s',size(spec,1),size(spec,2),msg);  
-  
-  % Spectrum construction
-  %-----------------------------------------------------------------------
-  if crystalSample
-    %=======================================================================
-    % Single-crystal spectra
-    %=======================================================================
-    
-    if nTransitions>0
-      if ~anisotropicIntensities, thisInt = ones(nTransitions,1); end
-      %if ~anisotropicWidths, thisWid = zeros(nTransitions,1); end
-      
-      iOriSite = 1;  % index into Pdat/Idat/Wdat
-      spcidx = 0;  % index into spectral output array
-      for iOri = 1:nOrientations
-        if separateSiteSpectra
-          spcidx = 0;
-        elseif separateOrientationSpectra
-          spcidx = spcidx+1;
-        else
-          spcidx = 1;
-        end
-        for iSite = 1:nSites
-          if separateSiteSpectra
-            spcidx = spcidx + 1;
-          end
-          %logmsg(3,'  orientation %d of %d, site %d of %d',iOri,nOrientations,iSite,nSites);
+  spec = p_buildspectrum(Pdat,Idat,Wdat,Template,xAxis,Exp,Opt);
 
-          thisPos = Pdat(:,iOriSite);
-          if anisotropicIntensities, thisInt = Idat(:,iOriSite); end
-          if anisotropicWidths, thisWid = Wdat(:,iOriSite); end
-          
-          thisspec = lisum1i(Template,x0T,wT,thisPos,thisInt,thisWid,xAxis);
-          thisspec = thisspec/nSites/nOrientations;
-          thisspec = (2*pi)*thisspec; % for consistency with powder spectra (factor from integral over chi)
-          thisspec = Exp.OriWeights(iOri)*thisspec; % integral over (phi,theta)
-          
-          if ~separateSiteSpectra && ~separateOrientationSpectra
-            spec = spec + thisspec;
-          else
-            spec(spcidx,:) = spec(spcidx,:) + thisspec;
-          end
-          
-          iOriSite = iOriSite + 1;
-        end
-      end
-    end
-    
-  elseif ~anisotropicSpectrum
-    
-    %=======================================================================
-    % Isotropic disordered spectra
-    %=======================================================================
-    
-    if ~anisotropicIntensities, thisInt = 1; end
-    %if ~anisotropicWidths, thisWid = 0; end
-    
-    spcidx = 0;
-    for iTrans = 1:nTransitions
-      %logmsg(3,'  transition %d of %d',iTrans,nTransitions);
-
-      thisPos = Pdat(iTrans,:);
-      if anisotropicIntensities, thisInt = Idat(iTrans,:); end
-      if anisotropicWidths, thisWid = Wdat(iTrans,:); end
-      
-      thisspec = lisum1i(Template,x0T,wT,thisPos,thisInt,thisWid,xAxis);
-      thisspec = (2*pi)*thisspec; % integral over chi (0..2*pi)
-      thisspec = Exp.OriWeights*thisspec; % integral over (phi,theta)
-      
-      if ~separateTransitionSpectra
-        spec = spec + thisspec;
-      else
-        spcidx = spcidx + 1;
-        spec(spcidx,:) = thisspec;
-      end
-      
-    end
-    
-  else
-    
-    %=======================================================================
-    % Anisotropic disordered spectra: interpolation and accumulation/projection
-    %=======================================================================
-    if axialGrid
-      if doInterpolation
-        % set up fine interpolation grid
-        fgrid = sphgrid(0,nfKnots);
-        fphi = fgrid.phi;
-        fthe = fgrid.theta;
-      else
-        fthe = Exp.theta;
-      end
-      fWeights = -diff(cos(fthe))*4*pi; % sum is 4*pi
-      
-      % Obtain user-supplied orientational distribution weights
-      if Opt.partiallyOrderedSample
-        error('Cannot use axial grid for partially ordered samples.');
-      end
-
-      logmsg(1,'  total %d segments, %d transitions',numel(fthe)-1,nTransitions);
-      
-    else % nonaxial grid symmetry
-      if doInterpolation
-        % set up fine interpolation grid
-        [fgrid,tri] = sphgrid(Opt.GridSymmetry,nfKnots);
-        fphi = fgrid.phi;
-        fthe = fgrid.theta;
-      else
-        tri = Exp.tri;
-        fthe = Exp.theta;
-        fphi = Exp.phi;
-      end
-      idxTri = tri.idx.';
-      fWeights = tri.areas;
-
-      % Obtain user-supplied orientational distribution weights
-     if Opt.partiallyOrderedSample
-        centerPhi = mean(fphi(idxTri));
-        centerTheta = mean(fthe(idxTri));
-        orderingWeights = orifun_M2L(Exp.Ordering,Opt.R_L2S{1},centerPhi,centerTheta);
-        if any(orderingWeights<0), error('User-supplied orientation distribution gives negative values.'); end
-        if all(orderingWeights==0), error('User-supplied orientation distribution is all-zero.'); end
-        fWeights = fWeights(:).*orderingWeights(:)/sum(orderingWeights);
-     end
-     fWeights = 4*pi*fWeights/sum(fWeights);
-
-      logmsg(1,'  total %d triangles (%d orientations), %d transitions',size(idxTri,2),numel(fthe),nTransitions);
-    end
-    
-    if ~anisotropicIntensities, fInt = ones(size(fthe)); end
-    if ~anisotropicWidths, fWid = zeros(size(fthe)); end
-    
-    minBroadening = Inf;
-    nBroadenings = 0;
-    sumBroadenings = 0;
-    spcidx = 0;
-    
-    for iTrans = 1:nTransitions
-      
-      % Interpolation
-      %------------------------------------------------------
-      %LoopTransition = any(isnan(Pdat(iTrans,:)));
-      LoopTransition = false;
-      interpolateThis = doInterpolation && ~LoopTransition;
-      if interpolateThis
-        fPos = gridinterp(Pdat(iTrans,:),Opt.GridParams,fphi,fthe,InterpMode{1});
-        if anisotropicIntensities
-          fInt = gridinterp(Idat(iTrans,:),Opt.GridParams,fphi,fthe,InterpMode{2});
-        end
-        if anisotropicWidths
-          fWid = gridinterp(Wdat(iTrans,:),Opt.GridParams,fphi,fthe,InterpMode{3});
-        end
-      else
-        fPos = Pdat(iTrans,:);
-        if anisotropicIntensities, fInt = Idat(iTrans,:); end
-        if anisotropicWidths, fWid = Wdat(iTrans,:); end
-      end
-      
-      msg1 = '';
-      if ~nonEquiPops && any(fInt(:)<0), msg1 = 'intensities'; end
-      if any(fWid(:)<0), msg1 = 'widths'; end
-      if ~isempty(msg1)
-        error('Negative %s encountered! Please report!',msg1);
-      end
-      
-      % Summation or projection
-      %------------------------------------------------------
-      projectThis = doProjection && ~LoopTransition;
-      if projectThis
-        if axialGrid
-          thisspec = projectzones(fPos,fInt,fWeights,xAxis);
-        else
-          thisspec = projecttriangles(idxTri,fWeights,fPos,fInt,xAxis);
-        end
-        % minBroadening = ?
-      else % do summation
-        if axialGrid
-          fPosC = (fPos(1:end-1) + fPos(2:end))/2;
-          fIntC = fWeights(:).'.*(fInt(1:end-1) + fInt(2:end))/2;
-          fSpread = abs(fPos(1:end-1) - fPos(2:end));
-          fWidM  = (fWid(1:end-1) + fWid(2:end))/2;
-          c1 = 1.57246; c2 = 18.6348;
-        else
-          fPosSorted = sort(fPos(idxTri),1);
-          fPosC = mean(fPosSorted,1);
-          fIntC = fWeights(:).'.*mean(fInt(idxTri),1);
-          fSpread = fPosSorted(3,:) - fPosSorted(1,:);
-          fWidM = mean(fWid(idxTri),1);
-          c1 = 2.8269; c2 = 42.6843;
-        end
-        Lambda = fWidM./fSpread;
-        gam = 1./sqrt(c1*Lambda.^2 + c2*Lambda.^4);
-        gam(isinf(gam)) = 0;
-        fWidC = fWidM.*(1 + Opt.Smoothing*gam);
-        
-        thisspec = lisum1i(Template,x0T,wT,fPosC,fIntC,fWidC,xAxis);
-        
-        minBroadening = min(minBroadening,min(Lambda));
-        sumBroadenings = sumBroadenings + sum(Lambda);
-        nBroadenings = nBroadenings + numel(Lambda);
-      end
-      
-      thisspec = thisspec*(2*pi); % integral over chi (0..2*pi)
-      
-      % Accumulate subspectra
-      %----------------------------------------------------------
-      if ~separateTransitionSpectra
-        spec = spec + thisspec;
-      else
-        spcidx = spcidx + 1;
-        spec(spcidx,:) = thisspec;
-      end
-      
-    end % for iTrans
-    
-    if doSummation
-      logmsg(1,'  Smoothness: overall %0.4g, worst %0.4g\n   (<0.5: probably bad, 0.5-3: ok, >3: overdone)',sumBroadenings/nBroadenings,minBroadening);
-    end
-    
-  end
-  %=======================================================================
-  
-else % if Opt.ImmediateBinning elseif ~BruteForceSum ...
+else % stick spectrum
   
   logmsg(1,'  constructing stick spectrum (no interpolation)');
-  isBroadened = false;  % anisotropic widths are not used here
   logmsg(1,'  summation over %d orientations',nOrientations);
 
   if ~isempty(Opt.separate)
@@ -1017,7 +693,7 @@ logmsg(1,'-final-------------------------------------------------');
 % negative fields if separate output
 %-----------------------------------------------------------------------
 if FieldSweep && ~crystalSample
-  if ~summedOutput && duplicateTransitionsPresent
+  if strcmpi(Opt.separate,'transitions') && duplicateTransitionsPresent
     [Transitions,~,idx] = unique(Transitions,'rows');
     nTransitions = size(Transitions,1);
     newspec = zeros(nTransitions,Exp.nPoints);
@@ -1041,29 +717,4 @@ info.Transitions = Transitions;
 info.nSites = nSites;
 info.nOrientations = nOrientations;
 
-end
-
-
-%===============================================================================
-% Line shape integral template for lisum1i. The Lorentzian template includes
-% the phase if the lines have a width. The Gaussian template does not; there,
-% p_lineshape applies the phase by convolution or Hilbert transform.
-function [Template,x0T,wT,mwPhaseLeft] = linetemplate(useGaussianTemplate,mwPhaseLeft,isBroadened)
-if useGaussianTemplate
-  x0T = 5e4;  % center
-  wT = x0T/2.5;  % width; results in <2e-9 at borders
-  xT = 0:2*x0T-1;  % needs to be zero-based and with increment 1 (for lisum1i)
-  Template = gaussian(xT,x0T,wT,-1);
-else
-  x0T = 1e5;
-  wT = x0T/20;  % 0.0025 at borders for the integral and mwPhase==0
-  xT = 0:2*x0T-1;
-  if isBroadened
-    Template = lorentzian(xT,x0T,wT,-1,mwPhaseLeft);
-    mwPhaseLeft = 0;
-  else
-    % Delta-like lines: leave the phase to p_lineshape, which rejects it
-    Template = lorentzian(xT,x0T,wT,-1);
-  end
-end
 end

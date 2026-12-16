@@ -4,11 +4,11 @@ function ok = test() %#ok<FNDEF>
 % isotropic spectra (line templates) as for powder spectra (convolution)
 
 Exp.mwFreq = 9.5;
-Exp.Range = [330 350];
+Exp.Field = [330 350];
 Exp.nPoints = 1001;
 Exp.Harmonic = 1;
 
-dx = diff(Exp.Range)/(Exp.nPoints-1);
+dx = diff(Exp.Field)/(Exp.nPoints-1);
 
 lw = {[dx/2 0], [0 dx/2], [dx/2 dx/2]};
 for k = 1:numel(lw)

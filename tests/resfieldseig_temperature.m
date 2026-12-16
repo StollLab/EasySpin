@@ -1,4 +1,4 @@
-function ok = test()
+function ok = test() %#ok<FNDEF>
 
 % resfields_eig should give the same thermal intensities as resfields
 % (S=1 with large zero-field splitting at low temperature)
@@ -8,7 +8,7 @@ Sys.g = 2;
 Sys.D = [3000 500];  % MHz
 
 Exp.mwFreq = 95;  % GHz
-Exp.Range = [0 6000];  % mT
+Exp.Field = [0 6000];  % mT
 Exp.SampleFrame = [0 pi/5 pi/7];
 Exp.Temperature = 2;  % K
 

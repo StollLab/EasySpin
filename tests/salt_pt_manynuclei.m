@@ -1,4 +1,4 @@
-function ok = test(opt)
+function ok = test(opt) %#ok<FNDEF>
 
 % Crash test of perturbation theory with many high-spin nuclei
 
@@ -9,7 +9,7 @@ KerneM.A = [150 160 230; 185 190 265; 220 230 280; 335 326 275];
 %noch sind x und z vertauscht - welche Drehung muss man bei der Erzeugung der Orientierungen einfuehren, um das entsprechend auszugleichen?
 KerneM.lwEndor = 5;
 
-ExpLsg.Range = [40 250];
+ExpLsg.rfFreq = [40 250];
 ExpLsg.mwFreq = 33.936;
 ExpLsg.nPoints = 421;
 ExpLsg.ExciteWidth = 200;

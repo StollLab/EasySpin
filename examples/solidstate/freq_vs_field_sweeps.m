@@ -14,7 +14,7 @@ Nx.A = [20 20 90]; % MHz
 % For frequency sweeps, the convolutional width should be given in MHz.
 Nx.lwpp = 5; % MHz
 Exp1.Field = 3300; % static magnetic field, mT
-Exp1.mwRange = [92 93]; % frequency sweep range, GHz
+Exp1.mwFreq = [92 93]; % frequency sweep range, GHz
 
 % Simulate frequency-sweep spectrum
 [nu,specnu] = pepper(Nx,Exp1);
@@ -24,7 +24,7 @@ Exp1.mwRange = [92 93]; % frequency sweep range, GHz
 % For field sweeps, the convolutional width should be given in mT.
 Nx.lwpp = 0.2; % mT
 Exp2.mwFreq = 92.6; % constant microwave frequency, GHz
-Exp2.Range = [3285 3315]; % field sweep range, mT
+Exp2.Field = [3285 3315]; % field sweep range, mT
 Exp2.Harmonic = 0;
 
 % Simulate field-sweep spectrum

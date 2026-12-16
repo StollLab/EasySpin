@@ -1,4 +1,4 @@
-function [ok,data] = test(opt,olddata)
+function [ok,data] = test(opt,olddata) %#ok<FNDEF>
 
 % Check whether resfreqs_matrix handles lwAnisoG correctly.
 
@@ -8,7 +8,7 @@ Sys.g = [2 2.05 2.1];
 Sys.lwAnisoG = [10 40 100];
 
 Exp.Field = 350;
-Exp.mwRange = [9.5 10.5];
+Exp.mwFreq = [9.5 10.5];
 
 y = pepper(Sys,Exp);
 y = y/max(y);

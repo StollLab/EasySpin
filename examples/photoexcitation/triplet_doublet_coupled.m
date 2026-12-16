@@ -41,7 +41,7 @@ Sys.initState = {initState,'uncoupled'};
 % Experimental parameters
 % ---------------------------------------------------------------
 Exp.mwFreq = 9.75; % GHz
-Exp.Range = [270 430]; % mT
+Exp.Field = [270 430]; % mT
 Exp.Harmonic = 0;
 
 % Calculate and plot spectrum

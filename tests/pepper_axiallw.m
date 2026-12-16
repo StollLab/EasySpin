@@ -1,9 +1,9 @@
-function [ok,data] = test(opt,olddata)
+function [ok,data] = test(opt,olddata) %#ok<FNDEF>
 
 % Regression test: Powder, axial system, isotropic lw
 
 Sys = struct('S',1/2,'g',[2 2 2.2],'lw',1);
-Exp = struct('mwFreq',9.5,'Range',[300 350]);
+Exp = struct('mwFreq',9.5,'Field',[300 350]);
 Opt = struct('Verbosity',opt.Verbosity);
 [x,spc] = pepper(Sys,Exp,Opt);
 

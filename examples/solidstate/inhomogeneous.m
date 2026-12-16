@@ -18,7 +18,7 @@ weights = gaussian(gx,gx0,gxlw);  % associated probabilities
 % System and experiment parameters
 %--------------------------------------------------------------------------
 Exp.mwFreq = 9.5;  % GHz
-Exp.Range = [300 360];  % mT
+Exp.Field = [300 360];  % mT
 Sys.lw = 0.8;  % mT
 Sys.g = [2, 2.1];
 

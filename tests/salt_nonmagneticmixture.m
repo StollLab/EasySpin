@@ -1,4 +1,4 @@
-function [ok,data] = test(opt,olddata)
+function [ok,data] = test(opt,olddata) %#ok<FNDEF>
 
 % Test whether salt() can handle systems
 % with a mixture of magnetic and non-magnetic isotopes
@@ -8,7 +8,7 @@ Sys.A = 10;
 Sys.lwEndor = 1;
 
 Exp.Field = 350;
-Exp.Range = [0 50];
+Exp.rfFreq = [0 50];
 
 [rf,spec] = salt(Sys,Exp);
 

@@ -1,4 +1,4 @@
-function ok = test()
+function ok = test() %#ok<FNDEF>
 
 % Check whether resfreqs_matrix returns the microwave frequency if
 % supplied with resonance fields determined by resfreqs.
@@ -9,7 +9,7 @@ Sys.Nucs = '1H';
 Sys.A = [100 150 -200];
 
 Exp1.mwFreq = 10;
-Exp1.Range = [150 400];
+Exp1.Field = [150 400];
 
 Exp1.SampleFrame = [0.7 0.43 0.1231]*pi;
 Exp2.SampleFrame = Exp1.SampleFrame;

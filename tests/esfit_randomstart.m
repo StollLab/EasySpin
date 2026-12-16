@@ -1,11 +1,11 @@
-function ok = test(opt)
+function ok = test(opt) %#ok<FNDEF>
 
 % Test whether FitOpt.RandomStart works
 
 Sys.g = 2;
 Sys.lw = 10;
 Exp.mwFreq = 9.5;
-Exp.Range = [300 380];
+Exp.Field = [300 380];
 [B,spc] = pepper(Sys,Exp);
 
 Vary.lw = 2;

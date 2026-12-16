@@ -1,4 +1,4 @@
-function ok = test()
+function ok = test() %#ok<FNDEF>
 
 % Thermal polarization for S>1/2 agrees with resfreqs_matrix
 
@@ -7,7 +7,7 @@ Sys.g = 2;
 Sys.D = 30;  % MHz
 
 Exp.Field = 350;  % mT
-Exp.Range = [9 10.5];  % GHz
+Exp.mwFreq = [9 10.5];  % GHz
 Exp.SampleFrame = [0 0 0];
 Exp.Temperature = 2;  % K
 

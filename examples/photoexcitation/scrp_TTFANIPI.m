@@ -21,7 +21,7 @@ Sys.dip = 2*unitconvert(-125e-3,'mT->MHz'); % MHz
 Sys.lwpp = 0.38; % mT
 
 % Experimental parameters
-Exp.Range = [335 340]; % mT
+Exp.Field = [335 340]; % mT
 Exp.mwFreq = 9.5; % GHz
 Exp.nPoints = 4096;
 Exp.Harmonic = 0;

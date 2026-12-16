@@ -1,4 +1,4 @@
-function ok = test(opt)
+function ok = test(opt) %#ok<FNDEF>
 
 % Assure that esfit runs.
 
@@ -6,7 +6,7 @@ Sys.g = [2 2.1];
 Sys.lw = 10;
 
 Exp.Field = 350;
-Exp.mwRange = [9.5 10.5];
+Exp.mwFreq = [9.5 10.5];
 
 [nu,spc] = pepper(Sys,Exp);
 rng(1)

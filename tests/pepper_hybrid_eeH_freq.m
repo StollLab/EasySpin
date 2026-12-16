@@ -1,4 +1,4 @@
-function ok = test(opt)
+function ok = test(opt) %#ok<FNDEF>
 
 % Frequency sweeps: Hybrid vs. full matrix diagonalization
 %--------------------------------------------------------------
@@ -12,7 +12,7 @@ Sys.ee = 2*1.5*30e3;
 Sys.lwpp = 20;
 
 Exp.Field = 350;
-Exp.mwRange = [7 11];
+Exp.mwFreq = [7 11];
 Exp.nPoints = 40000;
 Exp.SampleFrame = [0 0 0] ;
 Exp.Temperature = 8;

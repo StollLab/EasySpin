@@ -12,7 +12,7 @@ Sys.StrainFWHM = [200 50];  % MHz
 Sys.lwpp = 1;
 
 Exp.mwFreq = 9.5;
-Exp.CenterSweep = [340 160];
+Exp.Field = [260 420];
 
 Opt.GridSize = 50;
 

@@ -1,4 +1,4 @@
-function ok = test(opt)
+function ok = test(opt) %#ok<FNDEF>
 
 % Compare powder simulation of isotropic system to crystal simulation
 
@@ -9,7 +9,7 @@ Sys.lw = 30;
 
 Exp.Field = 350;
 Exp.Harmonic = 0;
-Exp.mwRange = [9.2 11];
+Exp.mwFreq = [9.2 11];
 Exp.nPoints = 50000;
 
 % (1) Powder averaging (zone projection)

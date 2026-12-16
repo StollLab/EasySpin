@@ -90,7 +90,7 @@ For simulating a multi-component mixture, <code>Sys</code> should be a cell arra
 
 <div class="subtitle2">Input: Experimental parameters</div>
 <p>
-<code>Exp</code> contains standard experimental parameters such as the microwave frequency (<code>Exp.mwFreq</code>), the magnetic field range (<code>Exp.Range</code>) and the temperature (<code>Exp.Temperature</code>). See <a href="cwepr_exp.html">here</a> for a full list. Beyond these standard fields, <code>pepper</code> supports the following additional fields.
+<code>Exp</code> contains standard experimental parameters such as the microwave frequency (<code>Exp.mwFreq</code>), the magnetic field range (<code>Exp.Field</code>) and the temperature (<code>Exp.Temperature</code>). See <a href="cwepr_exp.html">here</a> for a full list. Beyond these standard fields, <code>pepper</code> supports the following additional fields.
 </p>
 
 
@@ -296,7 +296,7 @@ Contribution of isotropically scattered light to photoexcitation (see <code>ligh
 </div>
 
 <p>
-<code>mwFreq</code> (for field sweeps) and <code>Field</code> (for frequency sweeps) have to be provided by the user. All other fields are optional and have default values. In many cases, EasySpin can determine the sweep ranges automatically from the given spin system and fixed microwave frequency or static field.
+<code>mwFreq</code> (for field sweeps) and <code>Field</code> (for frequency sweeps) have to be provided by the user. All other fields are optional and have default values. In many cases, EasySpin can determine the sweep ranges automatically from the given spin system and fixed microwave frequency or static field (field ranges only for a single electron spin S=1/2).
 </p>
 
 <div class="subtitle2">Input: Simulation options</div>
@@ -515,7 +515,7 @@ As an illustration, we explore the influence of various <code>pepper</code> opti
 
 <pre class="matlab">
 Sys = struct('S',1/2,'g',[1.9 2 2.3]);
-Exp = struct('CenterSweep',[325 80],'mwFreq',9.5,'Harmonic',0);
+Exp = struct('Field',[285 365],'mwFreq',9.5,'Harmonic',0);
 Opt = struct('Verbosity',1);
 </pre>
 

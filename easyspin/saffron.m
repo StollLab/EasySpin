@@ -106,7 +106,7 @@ error(eschecker('internal'));
 warning(chkmlver);
 
 % Get time for performance report at the end
-startTime = datetime;
+startTime = tic;
 
 % Input argument scanning, get display level and prompt
 %===============================================================================
@@ -515,12 +515,7 @@ end
 %===============================================================
 % Report performance
 %===============================================================
-endTime = datetime;
-elapsedtime = endTime-startTime;
-elapsedtime.Format = 'hh:mm:ss.SSS';
-logmsg(1,'saffron took %s',elapsedtime);
-
-if logmsg>=1, logmsg(1,'=end=saffron======%s=================\n',datetime); end
+logmsg(1,'=end=saffron======%s=================\n',elapsedtime(toc(startTime)));
 
 end
 

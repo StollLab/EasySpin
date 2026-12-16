@@ -1,4 +1,4 @@
-function ok = test()
+function ok = test() %#ok<FNDEF>
 
 % Resonance fields at negative fields are the mirror images of those at
 % positive fields (perturbation theory)
@@ -9,11 +9,11 @@ Sys.A = [10 20 30];
 Exp.mwFreq = 9.5;
 Exp.SampleFrame = [0 0.3 0.1];
 
-Exp.Range = [300 400];
+Exp.Field = [300 400];
 [Ppos,Ipos] = resfields_perturb(Sys,Exp);
-Exp.Range = [-400 -300];
+Exp.Field = [-400 -300];
 [Pneg,Ineg] = resfields_perturb(Sys,Exp);
-Exp.Range = [-400 400];
+Exp.Field = [-400 400];
 [Pboth,Iboth] = resfields_perturb(Sys,Exp);
 
 ok = areequal(Pneg,-Ppos,1e-10,'abs') && areequal(Ineg,Ipos,1e-10,'rel') && ...

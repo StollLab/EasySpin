@@ -1,4 +1,4 @@
-function [ok,data] = test(opt,olddata)
+function [ok,data] = test(opt,olddata) %#ok<FNDEF>
 
 % regression test for pepper with photoselection
 % results of script have been verified against an independent program
@@ -8,7 +8,7 @@ Sys = struct( 'S',1,'g',2,'lw',1.5,'D',[800,-120] ) ;
 Sys.tdm = [ pi/2 0 ] ;
 Sys.initState = {[1 0 0],'zerofield'};
 
-Exp = struct( 'mwFreq',9.75,'Range',[ 300 400 ],'Harmonic',0 ) ;
+Exp = struct( 'mwFreq',9.75,'Field',[ 300 400 ],'Harmonic',0 ) ;
 Exp.lightBeam = 'parallel' ;
 Exp.lightScatter = 0.2 ;
 

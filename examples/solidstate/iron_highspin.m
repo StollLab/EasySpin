@@ -4,7 +4,7 @@ clear, clc
 
 % Experimental parameters
 Exp.mwFreq = 9.5;      % GHz
-Exp.Range = [0 700];   % mT - wide sweep
+Exp.Field = [0 700];   % mT - wide sweep
 Exp.Temperature = 10;  % K - don't forget to include the temperature!
 Exp.nPoints = 5e3;     % lots of points for a wide sweep
 

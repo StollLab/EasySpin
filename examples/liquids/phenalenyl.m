@@ -23,7 +23,7 @@ Sys.lwpp = [0, 0.01];  % Lorentzian line shape
 % Experimental parameters
 %--------------------------------------------------------------------------
 Exp.mwFreq = 9.5;  % GHz
-Exp.CenterSweep = [339.4 8];  % mT
+Exp.Field = [335.4 343.4];  % mT
 Exp.nPoints = 10000;
 
 % Simulations

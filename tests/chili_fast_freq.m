@@ -1,4 +1,4 @@
-function [ok,data] = test(opt,olddata)
+function [ok,data] = test(opt,olddata) %#ok<FNDEF>
 
 % Frequency-sweep doublet, fast method
 
@@ -8,7 +8,7 @@ Sys.A = [20 20 100];
 Sys.tcorr = 10e-9;
 
 Exp.Field = 350;
-Exp.mwRange = [9.6 10];
+Exp.mwFreq = [9.6 10];
 Opt.LiouvMethod = 'general';
 Opt.Solver = 'L';
 

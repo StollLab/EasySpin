@@ -1,10 +1,10 @@
-function ok = test()
+function ok = test() %#ok<FNDEF>
 
 % Rigid-limit chili matches pepper in integrated intensity for S>1/2 and
 % for two electrons, with and without temperature (frequency sweep)
 
 Exp.Field = 339;  % mT
-Exp.mwRange = [9.3 9.7];  % GHz
+Exp.mwFreq = [9.3 9.7];  % GHz
 Exp.nPoints = 4096;
 Exp.Harmonic = 0;
 

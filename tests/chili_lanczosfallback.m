@@ -1,4 +1,4 @@
-function ok = test()
+function ok = test() %#ok<FNDEF>
 
 % When Lanczos breaks down, chili falls back to Arnoldi
 % (see https://github.com/StollLab/EasySpin/issues/178)
@@ -7,7 +7,7 @@ Sys.g = [2 2 2.1];
 Sys.tcorr = 1e-9;
 
 Exp.Field = 350;
-Exp.mwRange = [9 11];
+Exp.mwFreq = [9 11];
 Exp.nPoints = 100;
 
 Opt.LLMK = [8 0 2 0];

@@ -9,7 +9,7 @@
 clear, clf, clc
 
 Exp.mwFreq = 9.4;
-Exp.Range = [270 400];
+Exp.Field = [270 400];
 Exp.nPoints = 2601;
 Exp.Harmonic = 0;
 

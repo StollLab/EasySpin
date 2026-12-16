@@ -1,4 +1,4 @@
-function ok = test()
+function ok = test() %#ok<FNDEF>
 
 % Test whether chili returns the correct number of subspectra
 % when Opt.Output='components'.
@@ -12,7 +12,7 @@ Sys2.g = [2 2.1 2.2];
 Sys2.tcorr = 0.3e-9;  % s
 
 Exp.mwFreq = 9.5;  % GHz
-Exp.Range = [280 360];  % mT
+Exp.Field = [280 360];  % mT
 
 Opt.separate = 'components';
 

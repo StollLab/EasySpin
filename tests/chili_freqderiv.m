@@ -1,11 +1,11 @@
-function ok = test(opt)
+function ok = test(opt) %#ok<FNDEF>
 
 Sys.S = 1;
 Sys.g = [2.01 2.005 2.002];
 Sys.D = 500;
 Sys.tcorr = 10e-9;
 Exp.Field = 339.4;
-Exp.mwRange = [8.4 10.5];
+Exp.mwFreq = [8.4 10.5];
 Exp.Harmonic = 1;
 
 % without additional broadening

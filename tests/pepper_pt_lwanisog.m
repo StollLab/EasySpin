@@ -1,4 +1,4 @@
-function ok = test(opt)
+function ok = test(opt) %#ok<FNDEF>
 
 % Compare lwAnisoG-broadened spectra for 'matrix' and 'perturb' methods
 
@@ -7,7 +7,7 @@ Sys.g = [2.0 2.1 2.2];
 Sys.lwAnisoG = [1 1 1]*200;
 
 Exp.mwFreq = 35;
-Exp.Range = [1000 1300];
+Exp.Field = [1000 1300];
 
 Opt.Method = 'matrix';
 [x,y0] = pepper(Sys,Exp,Opt);

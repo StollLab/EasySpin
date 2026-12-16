@@ -1,4 +1,4 @@
-function ok = test()
+function ok = test() %#ok<FNDEF>
 
 % Parallel-mode transitions match resfields
 
@@ -10,7 +10,7 @@ levelsplot(Sys,'z',[0 600],Exp);
 data = sortrows(vertcat(findobj(hFig,'Tag','transition').UserData),3);
 close(hFig);
 
-Exp.Range = [0 600];
+Exp.Field = [0 600];
 Exp.SampleFrame = [0 0 0];
 Opt = struct('Threshold',0,'Freq2Field',0);
 [B,Int,~,Tr] = resfields(Sys,Exp,Opt);

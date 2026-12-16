@@ -19,7 +19,7 @@ CuN4.AFrame = [0 0 0; 0 -1 0; -1 -1 0; -2 -1 0; -3 -1 0]*pi/2;
 CuN4.lwpp = [0 0.65];    % mT
 
 Exp.mwFreq = 9.05;      % GHz
-Exp.Range = [250 350];  % mT
+Exp.Field = [250 350];  % mT
 
 Opt.Method = 'perturb';
 Opt.GridSize = [61 0];

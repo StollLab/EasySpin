@@ -83,7 +83,7 @@ To store a simulated spectrum including a title and the microwave frequency
 Sys.g = 2;
 Sys.lwpp = 0.6;
 Exp.mwFreq = 9.56;
-Exp.Range = [330 350];
+Exp.Field = [330 350];
 [B,spc] = pepper(Sys,Exp);
 
 eprsave('mysim',B,spc,'simple simulation',Exp.mwFreq);

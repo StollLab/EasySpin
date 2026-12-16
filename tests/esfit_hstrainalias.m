@@ -1,4 +1,4 @@
-function ok = test()
+function ok = test() %#ok<FNDEF>
 
 % esfit renames Sys.HStrain (older name) to Sys.lwAnisoG once before fitting,
 % so the renaming warning is shown only once
@@ -7,7 +7,7 @@ Sys.g = [2 2.1];
 Sys.lwAnisoG = 15;
 
 Exp.Field = 350;
-Exp.mwRange = [9.5 10.5];
+Exp.mwFreq = [9.5 10.5];
 
 spc = pepper(Sys,Exp);
 

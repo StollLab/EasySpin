@@ -1,11 +1,11 @@
-function ok = test()
+function ok = test() %#ok<FNDEF>
 
 % Check that invalid detection harmonics raise errors
 
 Sys.g = 2;
 Sys.lw = 1;
 Exp.mwFreq = 9.5;
-Exp.Range = [330 350];
+Exp.Field = [330 350];
 
 harmonics = {-1, 3, 0.5, [1 2]};
 

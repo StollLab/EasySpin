@@ -5,21 +5,27 @@
 % Inputs:
 %   Sys: stucture with system's dynamical parameters
 %     g              3-array, principal values of the g-tensor
+%     gFrame         3-array, Euler angles for molecular frame -> g frame
 %     A              3-array, principal values of the A-tensor
+%     AFrame         3-array, Euler angles for molecular frame -> A frame
+%     I              nuclear spin quantum number
 %   Par: structure with simulation parameters
 %     dtSpin         spin dynamics propagation time step (in seconds)
 %     nSteps         number of steps
 %     BlockLength    block length for block averaging, no averaging if set to 1
 %     Model          'MD-HMM','MD-direct','MD-HBD','diffusion','jump'
-%     RTraj          rotation matrix trajectory
-%   Exp: experimental parameter settings
-%     B              center magnetic field
+%     RTraj          local rotation matrix trajectories (fast method)
+%     qTraj          local quaternion trajectories (ISTOs method)
+%                    (for MD-HMM, RTraj and qTraj are the MD frames)
+%     RLab, qLab     global trajectories, incl. starting orientations
+%     stateTraj      state trajectories (MD-HMM only)
 %   Opt: optional settings
-%     Method         'fast': propagate using the m_s=-1/2 subspace
-%                    'ISTOs': propagate using correlation functions
-%   MD:
-%     RTraj          numeric, size = (3,3,nTraj,nSteps)
-%                    externally provided rotation matrices
+%     Method         'fast': nuclear spin rotation about the hyperfine field
+%                    'ISTOs': propagators from Hamiltonians built with
+%                    irreducible spherical tensor operators
+%   MD: (MD-HMM only)
+%     viterbiTraj    state of each MD frame
+%     nStates        number of states
 %   omega            double
 %                    microwave frequency for CW field sweep, in Hz
 %   CenterField      double
@@ -38,7 +44,7 @@
 
 function TDSignal = cardamom_propagatedm(Sys, Par, Opt, MD, omega, CenterField)
 
-persistent cacheTensors cacheD2Traj cacheTensorTraj gTensorState ATensorState
+persistent cacheTensors cacheD2Traj cacheTensorTraj gTensorState ATensorState D2State
 
 if ~isfield(Opt,'Verbosity')
   Opt.Verbosity = 0;
@@ -62,20 +68,8 @@ switch PropagationMethod
     error('Unknown propagation method ''%s''.',PropagationMethod);
 end
 
-% Define a rotational dynamics time scale for integrating correlation functions
-useMD = ~isempty(MD);
-if useMD
-  tauR = MD.tauR;
-  isHMMfromMD = strcmp(Par.Model,'MD-HMM');
-  isMDdirect = strcmp(Par.Model,'MD-direct');
-else
-  isHMMfromMD = false;
-  isMDdirect = false;
-  if isfield(Sys,'Diff')       % TODO make this work for jumps and ISTOs
-    tauR = 1/6/mean(Sys.Diff);
-  end
-end
-
+isHMMfromMD = strcmp(Par.Model,'MD-HMM');
+isMDdirect = strcmp(Par.Model,'MD-direct');
 
 dtSpin = Par.dtSpin;  % spin dynamics propagation time step
 nSteps = Par.nSteps; % number of spin dynamics propagation steps
@@ -98,13 +92,17 @@ switch PropagationMethod
     if ~isequal(size(g),[1,3])
       error('g-tensor must be a 3-vector.')
     end
+    R_M2g = erot(Sys.gFrame);  % molecular frame -> g frame
+    g = R_M2g.'*diag(g)*R_M2g;  % g frame -> molecular frame
     
-    includeHF = isfield(Sys,'A');
+    includeHF = ~isempty(Sys.I);  % no nucleus, or only a spin-zero nucleus: I = []
     if includeHF
       A = Sys.A;
       if ~isequal(size(A),[1,3])
         error('A-tensor must be a 3-vector.')
       end
+      R_M2A = erot(Sys.AFrame);  % molecular frame -> A frame
+      A = R_M2A.'*diag(A)*R_M2A;  % A frame -> molecular frame
     end
         
     % Calculate tensor trajectories
@@ -139,45 +137,19 @@ switch PropagationMethod
             ATensorMD = cardamom_tensortraj(A,Par.RTraj,RTrajInv)*1e6*2*pi; % MHz (s^-1) -> Hz (rad s^-1)
           end
         
-          % Average over time axis
           logmsg(1,'  calculating state averages of tensors');
-          nVitTraj = size(MD.viterbiTraj,1);
-          gTensorState = zeros(3,3,MD.nStates,nVitTraj);
+          gTensorState = stateaverage(gTensorMD,MD.viterbiTraj,MD.nStates);
           if includeHF
-            ATensorState = zeros(3,3,MD.nStates,nVitTraj);
-          end
-          for iState = 1:MD.nStates
-            for iTraj = 1:nVitTraj
-              idxState = MD.viterbiTraj(iTraj,:) == iState;
-              gTensorState(:,:,iState,iTraj) = squeeze(mean(gTensorMD(:,:,idxState,iTraj),3));
-              if includeHF
-                ATensorState(:,:,iState,iTraj) = squeeze(mean(ATensorMD(:,:,idxState,iTraj),3));
-              end
-            end
-          end
-        
-          % Average over trajectories
-          gTensorState = mean(gTensorState,4,'omitnan');
-          if includeHF
-            ATensorState = mean(ATensorState,4,'omitnan');
+            ATensorState = stateaverage(ATensorMD,MD.viterbiTraj,MD.nStates);
           end
         end
       
         % Calculate new time-dependent tensors from state trajectories
         % generated using optimized HMM parameters
         logmsg(2,'  calculating tensor trajectories from state trajectories');
-        gTensor = zeros(3,3,nSteps,nTraj);
+        gTensor = reshape(gTensorState(:,:,Par.stateTraj),3,3,[],nTraj);
         if includeHF
-          ATensor = zeros(3,3,nSteps,nTraj);
-        end      
-        for iState = 1:MD.nStates
-          for iTraj = 1:nTraj
-            idxState = Par.stateTraj(:,iTraj)==iState;
-            gTensor(:,:,idxState,iTraj) = repmat(gTensorState(:,:,iState),[1,1,sum(idxState),1]);
-            if includeHF
-              ATensor(:,:,idxState,iTraj) = repmat(ATensorState(:,:,iState),[1,1,sum(idxState),1]);
-            end
-          end
+          ATensor = reshape(ATensorState(:,:,Par.stateTraj),3,3,[],nTraj);
         end
       
       end
@@ -237,70 +209,33 @@ switch PropagationMethod
     
     % Combine local and global dynamics
     %---------------------------------------------------------------------------
+    % The secular Hamiltonian H = dOmega*Sz + Sz*(a*I) contains only the
+    % components g_zz, A_xz, A_yz, A_zz of the tensors in the lab frame. To get
+    % them, only the lab z axis (field direction) is needed in the local frame.
     logmsg(2,'  combine local with global dynamics');
-    if ~isempty(Par.RLab)
-      RLabInv = permute(Par.RLab,[2,1,3,4]);
-      gTensor = pagemtimes(Par.RLab, pagemtimes(gTensor, RLabInv));
-      if includeHF
-        ATensor = pagemtimes(Par.RLab, pagemtimes(ATensor, RLabInv));
-      end
-    end
-    
-    % Prepare propagators
-    %---------------------------------------------------------------------------
-    gIso = sum(g)/3;
-    GpTensor = (gTensor - gIso)/gfree;    
-    Gp_zz = GpTensor(3,3,:,:);
+    zLab = permute(Par.RLab(3,:,:,:),[2,1,3,4]);  % (3,1,nSteps,nTraj)
+    g_zz = sum(zLab.*pagemtimes(gTensor,zLab),1);
 
-    if includeHF
-      % Norm of expression in Eq. 24 in [1]
-      a = sqrt(ATensor(1,3,:,:).*ATensor(1,3,:,:) ...
-        + ATensor(2,3,:,:).*ATensor(2,3,:,:) ...
-        + ATensor(3,3,:,:).*ATensor(3,3,:,:));
-      
-      % Rotation angle and unit vector parallel to axis of rotation
-      % refer to paragraph below Eq. 37 in [1]
-      theta = dtSpin*0.5*squeeze(a);
-      nx = squeeze(ATensor(1,3,:,:)./a);
-      ny = squeeze(ATensor(2,3,:,:)./a);
-      nz = squeeze(ATensor(3,3,:,:)./a);
-      
-      % Eqs. A1-A2 in [1]
-      ct = cos(theta) - 1;
-      st = -sin(theta);
-      
-      % Matrix exponential of hyperfine part
-      % Eqs. A1-A2 are used to construct Eq. 37 in [1]
-      expadotI = zeros(3,3,size(Gp_zz,3),size(Gp_zz,4));
-      expadotI(1,1,:,:) = 1 + ct.*(nz.*nz + 0.5*(nx.*nx + ny.*ny)) ...
-        + 1i*st.*nz;
-      expadotI(1,2,:,:) = sqrt(0.5)*(st.*ny + ct.*nz.*nx) ...
-        + 1i*sqrt(0.5)*(st.*nx - ct.*nz.*ny);
-      expadotI(1,3,:,:) = 0.5*ct.*(nx.*nx - ny.*ny) ...
-        - 1i*ct.*nx.*ny;
-      expadotI(2,1,:,:) = sqrt(0.5)*(-st.*ny + ct.*nz.*nx) ...
-        + 1i*sqrt(0.5)*(st.*nx + ct.*nz.*ny);
-      expadotI(2,2,:,:) = 1 + ct.*(nx.*nx + ny.*ny);
-      expadotI(2,3,:,:) = sqrt(0.5)*(st.*ny - ct.*nz.*nx) ...
-        + 1i*sqrt(0.5)*(st.*nx + ct.*nz.*ny);
-      expadotI(3,1,:,:) = 0.5*ct.*(nx.*nx - ny.*ny) ...
-        + 1i*ct.*nx.*ny;
-      expadotI(3,2,:,:) = sqrt(0.5)*(-st.*ny - ct.*nz.*nx) ...
-        + 1i*sqrt(0.5)*(st.*nx - ct.*nz.*ny);
-      expadotI(3,3,:,:) = 1 + ct.*(nz.*nz + 0.5*(nx.*nx + ny.*ny))  ...
-        - 1i*st.*nz;
-      
-      % Calculate propagator, Eq. 35 in [1]
-      U = exp(-1i*dtSpin*0.5*omega*Gp_zz).*expadotI;
-    else
-      U = exp(-1i*dtSpin*0.5*omega*Gp_zz);
-    end
-    
-    % Propagate density matrix, starting from S_x after pi/2 pulse, and
-    % calculate tr(S_{+}\rho(t))
+    % Electron spin: precession phase due to g_zz, accumulated over time
     %---------------------------------------------------------------------------
     logmsg(2,'  propagate density matrix');
-    TDSignal = propagate_fast(U,nSteps);
+    gIso = trace(g)/3;
+    dOmega = reshape((g_zz-gIso)/gfree*omega,nSteps,nTraj);
+    phase = dtSpin*[zeros(1,nTraj); cumsum(dOmega(1:nSteps-1,:),1)];
+
+    % Nuclear spin: rotation about the hyperfine field
+    %---------------------------------------------------------------------------
+    if includeHF
+      a = pagemtimes(Par.RLab,pagemtimes(ATensor,zLab));  % Eq. 24 in [1]
+      a = permute(a,[1,4,3,2]);  % -> (3,nTraj,nSteps), contiguous for each step
+      traceNuc = nuclearrotation(a,dtSpin,Sys.I);
+    else
+      traceNuc = 1;
+    end
+
+    % Signal, starting from S_x after pi/2 pulse, averaged over trajectories
+    %---------------------------------------------------------------------------
+    TDSignal = mean(0.5*traceNuc.*exp(-1i*phase),2);
 
 %%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
   case 'ISTOs'  % see Ref [2]
@@ -355,7 +290,16 @@ switch PropagationMethod
       D2Traj = cacheD2Traj;
     else % if not cached, process q trajectory to get D2 trajectories
       
-      D2Traj = wigD(Par.qTraj);
+      if ~isHMMfromMD
+        D2Traj = wigD(Par.qTraj);
+      else
+        % Average over the MD frames of each state, then follow the state
+        % trajectories generated using optimized HMM parameters
+        if isempty(D2State)
+          D2State = stateaverage(wigD(Par.qTraj),MD.viterbiTraj,MD.nStates);
+        end
+        D2Traj = reshape(D2State(:,:,Par.stateTraj),5,5,[],nTraj);
+      end
 
       % Average the Wigner D-matrices over time blocks
       if doBlockAveraging
@@ -383,8 +327,8 @@ switch PropagationMethod
       end
       
       % Cache processed trajectory if it is the same for all orientations
-      % (MD-HBD generates new trajectories for each orientation)
-      if isMDdirect || isHMMfromMD
+      % (all other models generate new trajectories for each orientation)
+      if isMDdirect
         cacheD2Traj = D2Traj;
       end
     end
@@ -408,7 +352,9 @@ switch PropagationMethod
 
     % Calculate propagators
     %---------------------------------------------------------------------------
-    algo = 'eig';
+    % Propagators are exponentiated via eigendecomposition. The Hamiltonians are
+    % symmetrized to remove roundoff, so that eig uses the Hermitian solver,
+    % which returns real eigenvalues and unitary eigenvectors.
     useSzonly = true;
     if useSzonly
       % filter to eliminate Sx and Sy terms from Hamiltonians
@@ -418,30 +364,32 @@ switch PropagationMethod
     else
       SzFilter = 1;
     end
-    U0 = expm_(-1i*dtSpin*SzFilter.*H0,algo);  % interaction frame transformation operator
-    U = zeros(size(H));
+    H0 = SzFilter.*H0;
+    H0 = (H0 + H0')/2;
+    H = SzFilter.*H;
+    H = (H + pagectranspose(H))/2;
+    
+    % interaction frame transformation operator
+    [V,E] = eig(H0,'vector');
+    U0 = V*diag(exp(-1i*dtSpin*E))*V';
+    
+    % H = V*diag(E)*V', therefore exp(1i*dt*H) = V*diag(exp(1i*dt*E))*V'
+    V = zeros(size(H));
+    E = zeros(1,Sys.nStates,size(H,3));
     for k = 1:size(H,3)
-      U(:,:,k) = U0*expm_(1i*dtSpin*SzFilter.*H(:,:,k),algo);
+      [V(:,:,k),E(1,:,k)] = eig(H(:,:,k),'vector');
     end
-    U = reshape(U(:,:,iAll),Sys.nStates,Sys.nStates,nSteps,[]);
+    clear H  % free memory before generating the propagators
+    U = pagemtimes(V.*exp(1i*dtSpin*E),'none',V,'ctranspose');
+    U = pagemtimes(U0,U);
     
-    % Set up starting state of density matrix after pi/2 pulse, S_x
+    % Propagate density matrix, starting from S_x after pi/2 pulse, and
+    % calculate tr(S_{+}\rho(t)), averaged over trajectories
     %---------------------------------------------------------------------------
-    rho = zeros(Sys.nStates,Sys.nStates,nSteps,nTraj);
     rho0 = sop(Sys.Spins,'x1');
-    rho(:,:,1,:) = repmat(rho0,[1,1,1,nTraj]);
-    
-    % Propagate density matrix
-    %---------------------------------------------------------------------------
-    rho = propagate_istos(rho,U,nSteps);
-
-    % Average over trajectories (4th dimension)
-    rho = mean(rho,4);
-
-    % Calculate tr(S_{+}\rho(t))
-    %---------------------------------------------------------------------------
     Splus = sop(Sys.Spins,'+1');
-    TDSignal = squeeze(sum(Splus.'.*rho,[1 2]));
+    idxU = reshape(iAll,nSteps,nTraj);  % propagator for each step and trajectory
+    TDSignal = propagate_istos(rho0,U,idxU,Splus);
 
 %%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
   otherwise
@@ -456,45 +404,90 @@ end
 
 
 %-------------------------------------------------------------------------------
-% Propagate the m_S=-1/2 subspace density matrix, starting from rho = 1/2, and
-% return its trace averaged over trajectories. Subspace propagation only
-% requires U, but not U adjoint.
-function TDSignal = propagate_fast(U,nSteps)
+% Average tensors or Wigner D-matrices over all MD frames that belong to the same
+% state, first over time, then over MD trajectories
+%
+%   T            size (n,n,nFrames,nMDTraj)
+%   viterbiTraj  state of each MD frame, size (nMDTraj,nFrames)
+%   TState       size (n,n,nStates)
+function TState = stateaverage(T,viterbiTraj,nStates)
 
-n = size(U,1);
-TDSignal = zeros(nSteps,1);
+nMDTraj = size(viterbiTraj,1);
+TState = zeros(size(T,1),size(T,2),nStates,nMDTraj);
+for iState = 1:nStates
+  for iTraj = 1:nMDTraj
+    idxState = viterbiTraj(iTraj,:) == iState;
+    TState(:,:,iState,iTraj) = mean(T(:,:,idxState,iTraj),3);
+  end
+end
+TState = mean(TState,4,'omitnan');  % NaN: state not visited in a trajectory
 
-if n==1 % S=1/2 without nuclei
-  rho = 0.5*cumprod(cat(3,ones(1,1,1,size(U,4)),U(1,1,1:nSteps-1,:).^2),3);
-  TDSignal(:) = mean(rho,4);
-  return
 end
 
-U = permute(U,[1 2 4 3]);  % -> (n,n,nTraj,nSteps), contiguous for each step
-rho = 0.5*repmat(eye(n),[1,1,size(U,3)]);
-TDSignal(1) = n/2;
-for iStep = 2:nSteps
-  U_ = U(:,:,:,iStep-1);
-  rho = pagemtimes(U_,pagemtimes(rho,U_));
-  trrho = 0;
-  for k = 1:n
-    trrho = trrho + rho(k,k,:);
-  end
-  TDSignal(iStep) = mean(trrho);
+%-------------------------------------------------------------------------------
+% Propagate the nuclear part of the m_S=-1/2 subspace density matrix under a
+% time-dependent hyperfine field, and return its trace.
+%
+%   a         hyperfine field in the lab frame, rad s^-1, size (3,nTraj,nSteps)
+%   dt        time step, s
+%   I         nuclear spin
+%   traceNuc  trace for each time step and trajectory, size (nSteps,nTraj)
+%
+% In each time step, rho -> U*rho*U with U = exp(-i*theta*(n*I)), see Eqs. 35
+% and 37 in [1]. U rotates the nuclear spin by theta = dt*|a|/2 about the
+% direction n of the hyperfine field. Since rho starts as the identity, it is a
+% rotation operator at all times, rho = exp(-i*w*(u*I)). Its angle w and axis u
+% are stored as the unit quaternion S = cos(w/2), V = sin(w/2)*u.
+% This holds for any I, but only without nuclear quadrupole interaction.
+function traceNuc = nuclearrotation(a,dt,I)
+
+[~,nTraj,nSteps] = size(a);
+
+aNorm = sqrt(sum(a.^2,1));
+n = a./max(aNorm,realmin);  % realmin: n = 0 (instead of NaN) for zero field
+cosTheta = cos(dt/2*aNorm);
+sinTheta = sin(dt/2*aNorm);
+
+S = ones(1,nTraj);
+V = zeros(3,nTraj);
+w = zeros(nSteps,nTraj);
+for iStep = 1:nSteps-1
+  n_ = n(:,:,iStep);
+  cos_ = cosTheta(:,:,iStep);
+  sin_ = sinTheta(:,:,iStep);
+  % U*rho*U mixes S and the component of V along n, and leaves the components
+  % of V perpendicular to n unchanged
+  Vpar = sum(n_.*V,1);
+  V = V + n_.*(S.*sin_ + Vpar.*cos_ - Vpar);
+  S = S.*cos_ - Vpar.*sin_;
+  w(iStep+1,:) = 2*atan2(sqrt(sum(V.^2,1)),S);
+end
+
+% Trace of a rotation operator: sum over its eigenvalues exp(-i*m*w), m = -I..I
+traceNuc = zeros(nSteps,nTraj);
+for m = -I:I
+  traceNuc = traceNuc + cos(m*w);
 end
 
 end
 
 %-------------------------------------------------------------------------------
-% Propagate full density matrix
-function rho = propagate_istos(rho,U,nSteps)
+% Propagate the full density matrix of all trajectories, and return the
+% expectation value tr(Det*rho), averaged over trajectories
+%
+%   rho0    initial density matrix, same for all trajectories
+%   U       distinct propagators, size (nStates,nStates,nPropagators)
+%   idxU    propagator to use at each time step, size (nSteps,nTraj)
+%   Det     detection operator
+function signal = propagate_istos(rho0,U,idxU,Det)
 
-Uadj = conj(permute(U,[2,1,3,4])); % adjoint of propagator
-for iStep = 2:nSteps
-  rho(:,:,iStep,:) = ...
-    pagemtimes( U(:,:,iStep-1,:),...
-    pagemtimes( rho(:,:,iStep-1,:),...
-    Uadj(:,:,iStep-1,:) ) );
+[nSteps,nTraj] = size(idxU);
+signal = zeros(nSteps,1);
+rho = repmat(rho0,1,1,nTraj);
+for iStep = 1:nSteps
+  signal(iStep) = sum(Det.'.*mean(rho,3),'all');
+  U_ = U(:,:,idxU(iStep,:));
+  rho = pagemtimes(U_,pagemtimes(rho,'none',U_,'ctranspose'));
 end
 
 end

@@ -1,4 +1,4 @@
-function ok = test(opt)
+function ok = test(opt) %#ok<FNDEF>
 
 % Simulate individual crystal sites
 
@@ -6,7 +6,7 @@ Sys.g = [2 2.1 2.2];
 Sys.lwpp = 1;
 
 Exp.mwFreq = 9.5;
-Exp.Range = [200 400];
+Exp.Field = [200 400];
 
 Exp.CrystalSymmetry = 34;
 Exp.SampleFrame = [63 15 148]*pi/180;

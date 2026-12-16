@@ -1,4 +1,4 @@
-function ok = test()
+function ok = test() %#ok<FNDEF>
 
 % For a high-spin system, compare line positions and intensities
 % as obtained by matrix diagonalization, eigenfields and perturbation theory.
@@ -9,7 +9,7 @@ Sys.D = 10;
 Sys.lwpp = 0.3;
 
 Exp.mwFreq = 9.5;
-Exp.Range = [300 380];
+Exp.Field = [300 380];
 Exp.SampleFrame = [pi/4 pi/4 0];
 
 [Ba,Ia] = resfields_perturb(Sys,Exp);

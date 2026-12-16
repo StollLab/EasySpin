@@ -1,4 +1,4 @@
-function ok = test()
+function ok = test() %#ok<FNDEF>
 
 % A powder spectrum must be independent of
 % whether D/E or the D diagonal is used to
@@ -12,7 +12,7 @@ Sys1.lw = 0.1;
 Sys2.lw = Sys1.lw;
 
 Exp.mwFreq = 9.5;
-Exp.Range = [333 345];
+Exp.Field = [333 345];
 
 spc1 = pepper(Sys1,Exp);
 spc2 = pepper(Sys2,Exp);

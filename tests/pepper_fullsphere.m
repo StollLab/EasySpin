@@ -1,4 +1,4 @@
-function ok = test(opt)
+function ok = test(opt) %#ok<FNDEF>
 
 % Simulations using D2h vs Ci vs C1 grid symmetries
 
@@ -7,7 +7,7 @@ Sys.lw = 1;
 
 Exp.mwFreq = 9.5;
 Exp.Harmonic = 0;
-Exp.Range = [305 345];
+Exp.Field = [305 345];
 
 Opt.GridSize = [10 2];
 

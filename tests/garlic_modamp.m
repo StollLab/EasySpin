@@ -1,8 +1,8 @@
-function [ok,data] = test(opt,olddata)
+function [ok,data] = test(opt,olddata) %#ok<FNDEF>
 
 Sys.lwpp = 0.5;
 Exp.mwFreq = 9.7;
-Exp.CenterSweep = [346 10];
+Exp.Field = [341 351];
 Exp.ModAmp = 5;
 Opt = struct('Verbosity',opt.Verbosity);
 [x,y] = garlic(Sys,Exp,Opt);

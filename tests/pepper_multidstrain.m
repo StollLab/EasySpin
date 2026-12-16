@@ -1,4 +1,4 @@
-function [ok,data] = test(opt,olddata)
+function [ok,data] = test(opt,olddata) %#ok<FNDEF>
 
 % Regression test: Two coupled electrons, two D strains
 %------------------------------------------------------
@@ -10,7 +10,7 @@ Sys.ee = 1;
 Sys.lwpp = 1;
 
 Exp.mwFreq = 9.5;
-Exp.Range = [200 400];
+Exp.Field = [200 400];
 
 Ds1 = [30 10];
 Ds2 = [100 20];

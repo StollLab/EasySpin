@@ -1,11 +1,11 @@
-function ok = test()
+function ok = test() %#ok<FNDEF>
 
 % Check that a dispersion signal without convolutional line width raises an
 % error instead of returning the absorption spectrum, for powder (projection)
 % and isotropic (template summation) spectra
 
 Exp.mwFreq = 9.5;
-Exp.Range = [315 345];
+Exp.Field = [315 345];
 Exp.Harmonic = 0;
 Exp.mwPhase = pi/2;
 

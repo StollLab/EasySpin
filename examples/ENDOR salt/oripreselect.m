@@ -16,7 +16,7 @@ Sys.lwEndor = 0.1;    % MHz
 
 % ENDOR simulations
 Exp.Field = 297;
-Exp.CenterSweep = [larmorfrq('1H',Exp.Field), 12]; % MHz
+Exp.rfFreq = larmorfrq('1H',Exp.Field) + [-6 6]; % MHz
 Exp.mwFreq = 9.5;
 Exp.ExciteWidth = 50;
 

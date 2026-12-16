@@ -1,244 +1,133 @@
-%  md_readdcd  Read a binary DCD file obtained from a molecular dynamics
-%                    simulation.
+% md_readdcd  Read MD trajectory file in CHARMM/NAMD .dcd format
 %
-%   traj = md_readdcd(FileName);
-%   traj = md_readdcd(FileName, idx);
+%   Traj = md_readdcd(FileName)
+%   Traj = md_readdcd(FileName,idx)
 %
-%   Input:
-%     FileName       character array
-%                    Name of DCD file to be read.
+% Input:
+%   FileName    name of trajectory file, including .dcd extension
+%   idx         indices (or logical mask) of the atoms to read; all if omitted
 %
-%     idx            numeric
-%                    Index or indices of atoms to be read.
+% Output:
+%   Traj        structure containing trajectory data
+%    .nAtoms    number of atoms in the file
+%    .nFrames   number of frames
+%    .xyz       coordinates of the selected atoms, size (nFrames,3,numel(idx))
+%    .dt        time step between frames, in seconds
 %
+% An incomplete last frame, for example from a simulation that is still
+% running, is ignored with a warning. Files with fixed atoms are not
+% supported.
 %
-%   Output:
-%     Traj           structure with trajectory data
-%        .nAtoms     number of atoms
-%        .nFrames    total number of frames
-%        .xyz        x,y,z coordinates, 3D-array, (nFrames,3,nAtoms)
-%        .dt         time step, in seconds
+% The file consists of Fortran unformatted records, each enclosed by its
+% length in bytes, in little- or big-endian byte order. The header records
+% are: 'CORD' and 20 control integers, the title lines, and the number of
+% atoms. Each frame consists of an optional unit-cell record (6 doubles),
+% the x, y and z coordinates (single precision), and an optional record with
+% a fourth coordinate. The layout follows the DCD reader of VMD,
+% https://www.ks.uiuc.edu/Research/vmd/plugins/molfile/dcdplugin.html
 
-% current code is based on 'readdcd' in MDToolbox:
-%  https://github.com/ymatsunaga/mdtoolbox
+function Traj = md_readdcd(FileName,idx)
 
-function Traj = md_readdcd(varargin)
+% Byte order, from the length of the first record (84 bytes)
+for byteOrder = {'ieee-le','ieee-be'}
+  fid = fopen(FileName,'r',byteOrder{1});
+  if fid<0
+    error('Could not open file ''%s''.',FileName);
+  end
+  if isequal(fread(fid,1,'int32'),84), break; end
+  fclose(fid);
+  fid = -1;
+end
+if fid<0
+  error('File ''%s'' is not a DCD file.',FileName);
+end
+closeFile = onCleanup(@()fclose(fid));
+fseek(fid,0,'eof');
+fileSize = ftell(fid);
 
-switch nargin
-  case 1
-    FileName = varargin{1};
-    idx = [];
-  case 2
-    FileName = varargin{1};
-    idx = varargin{2};
+% Header record 1: 'CORD' and 20 control integers
+fseek(fid,4,'bof');
+if ~strcmp(fread(fid,[1 4],'*char'),'CORD')
+  error('File ''%s'' does not contain coordinates.',FileName);
+end
+control = fread(fid,20,'int32');
+nSavc = control(3);  % number of MD steps between frames
+nFixedAtoms = control(9);
+isCHARMM = control(20)~=0;  % CHARMM and NAMD files have a version number
+hasUnitCell = isCHARMM && control(11)~=0;
+has4D = isCHARMM && control(12)~=0;
+% MD time step, in AKMA time units, single precision (CHARMM) or double
+% precision (X-PLOR)
+fseek(fid,44,'bof');
+if isCHARMM
+  delta = fread(fid,1,'float32');
+else
+  delta = fread(fid,1,'float64');
+end
+if nFixedAtoms>0
+  error('File ''%s'' contains fixed atoms, which are not supported.',FileName);
 end
 
-if ~ischar(FileName)
-  error('Filename must be given as a character array.')
+% Header record 2: title lines; header record 3: number of atoms. The length
+% at the end of each header record must match the one at its start.
+fseek(fid,88,'bof');
+validHeader = isequal(fread(fid,1,'int32'),84);  % end of record 1
+titleSize = fread(fid,1,'int32');
+validHeader = validHeader && isscalar(titleSize) && titleSize>=0 && ...
+  fseek(fid,titleSize,'cof')==0 && isequal(fread(fid,2,'int32'),[titleSize;4]);
+nAtoms = fread(fid,1,'int32');
+validHeader = validHeader && isscalar(nAtoms) && nAtoms>0 && ...
+  isequal(fread(fid,1,'int32'),4);
+if ~validHeader
+  error('The header of file ''%s'' is corrupted.',FileName);
 end
+headerSize = ftell(fid);
 
-if ~strcmpi(FileName(end-3:end),'.dcd')
-  error('Please give the full filename including the ".dcd" extension.')
-end
-
-if islogical(idx)
+if nargin<2 || isempty(idx)
+  idx = 1:nAtoms;
+elseif islogical(idx)
   idx = find(idx);
 end
-
-% obtain integer file identifier
-FileID = fopen(FileName, 'r');
-if FileID<1, error('File "%s" could not be opened.', FileName); end
-ensurefclose = onCleanup(@() fclose(FileID));
-
-% check size of file
-fseek(FileID, 0, 'eof');
-fileSize = ftell(FileID);
-fseek(FileID, 0, 'bof');
-
-% check endianness of binary file
-[FileName, ~, machineformat] = fopen(FileID);
-
-% block 1
-% -------------------------------------------------------------------------
-header.blocksize1 = fread(FileID, 1, 'int32');
-
-% TODO figure out why this needs to be 84
-if header.blocksize1 ~= 84
-  error('File "%s" does not have proper format.', FileName)
+if any(idx<1 | idx>nAtoms | idx~=round(idx))
+  error('Atom indices must be integers between 1 and %d.',nAtoms);
 end
 
-% CORD for coordinates or VELD for velocities
-header.HDR = fread(FileID, 4, 'char');
+% Frames, read one at a time as 4-byte words. Each coordinate record has
+% nAtoms words, preceded and followed by its length.
+nUnitCellWords = 14*hasUnitCell;  % 6 doubles and two record lengths
+nCoordRecords = 3 + has4D;
+frameSize = 4*nUnitCellWords + nCoordRecords*(4*nAtoms+8);
+nFrames = floor((fileSize-headerSize)/frameSize);
+if nFrames<1
+  error('File ''%s'' contains no complete frame.',FileName);
+end
+if headerSize+nFrames*frameSize<fileSize
+  warning('EasySpin:IncompleteFrame',...
+    'The last frame in file ''%s'' is incomplete and is ignored.',FileName);
+end
+recordStart = nUnitCellWords + (0:nCoordRecords-1).'*(nAtoms+2);
+coordWords = recordStart(1:3) + 1 + idx(:).';  % x, y, z; size (3,numel(idx))
+% Positions and values of the record lengths
+lengthWords = [recordStart+1; recordStart+nAtoms+2];
+recordLength = repmat(4*nAtoms,size(lengthWords));
+if hasUnitCell
+  lengthWords = [1; 14; lengthWords];
+  recordLength = [48; 48; recordLength];
+end
 
-% number of frames
-header.NSET = fread(FileID, 1, 'int32');
-
-% starting time step
-header.ISTRT = fread(FileID, 1, 'int32');
-
-% trajectory saving frequency
-header.NSAVC = fread(FileID, 1, 'int32');
-
-% total number of time steps
-header.NSTEP = fread(FileID, 1, 'int32');
-
-% null4 (int*4)
-header.NULL4 = fread(FileID, 4, 'int32');
-
-% number of free atoms
-header.NFREAT = fread(FileID, 1, 'int32');
-
-% size of time step
-header.DELTA = fread(FileID, 1, 'float32');
-
-% null9 (int*9)
-header.NULL9 = fread(FileID, 9, 'int32');
-
-% version
-header.VERSION = fread(FileID, 1, 'int32');
-
-% check for charmm format
-if header.VERSION > 0
-  header.isCHARMM = 1;
-  
-  cof = ftell(FileID);
-
-  % CHARMM extrablock
-  fseek(FileID, 48, 'bof');
-  if fread(FileID, 1, 'int32')==1
-    header.CHARMMextrablock = 1;
+Traj.xyz = zeros(nFrames,3,numel(idx));
+fseek(fid,headerSize,'bof');
+for iFrame = 1:nFrames
+  words = fread(fid,frameSize/4,'*single');
+  if any(typecast(words(lengthWords),'int32')~=recordLength)
+    error('Frame %d in file ''%s'' is corrupted.',iFrame,FileName);
   end
-  
-  % CHARMM 4dims
-  fseek(FileID, 52, 'bof');
-  if fread(FileID, 1, 'int32')==1
-    header.CHARMMextrablock = 1;
-  end
-
-  fseek(FileID, cof, 'bof');
-
-else
-  % xplor format
-  header.isCHARMM = 0;
-  
-  cof = ftell(FileID);
-  fseek(FileID, 44, 'bof');
-  header.DELTA = fread(FileID, 1, 'float64');
-  fseek(FileID, cof, 'bof');
+  Traj.xyz(iFrame,:,:) = words(coordWords);
 end
 
-% check consistency
-blocksize1 = fread(FileID, 1, 'int32');
-if header.blocksize1~=blocksize1
-  error('Inconsistent sizes for block 1.')
-end
-
-% block 2 (title)
-% -------------------------------------------------------------------------
-% blocksize2
-header.blocksize2 = fread(FileID, 1, 'int32');
-
-% # of title lines
-header.NTITLE = fread(FileID, 1, 'int32');
-
-% title
-header.TITLE = fread(FileID, 80*header.NTITLE, 'char');
-header.TITLE = char(reshape(header.TITLE, 80, [])');
-
-% check consistency
-blocksize2 = fread(FileID, 1, 'int32');
-if header.blocksize2~=blocksize2
-  error('Inconsistent sizes for block 2.')
-end
-
-% block 3 (natom)
-% -------------------------------------------------------------------------
-% blocksize3
-header.blocksize3 = fread(FileID, 1, 'int32');
-
-% # of atoms
-header.NATOM = fread(FileID, 1, 'int32');
-
-% check consistency
-blocksize3 = fread(FileID, 1, 'int32');
-if header.blocksize3~=blocksize3
-  error('Inconsistent sizes for block 3. Check the integrity of the DCD file.')
-end
-
-% coordinates
-% -------------------------------------------------------------------------
-headersize = ftell(FileID);
-
-if header.CHARMMextrablock
-  extrablocksize = 4*2 + 8*6;
-else
-  extrablocksize = 0;
-end
-
-coordblocksize = (4*2 + 4*header.NATOM)*3;
-
-nSnapShots = floor(fileSize - headersize) / (extrablocksize + coordblocksize);
-
-% if nSnapShots~=header.NSTEP-header.ISTRT  FIXME why doesn't this work?
-%   error('Number of snapshots is not equal to the number of time steps. Check the integrity of the DCD file.')
-% end
-
-if isempty(idx)
-  idx = 1:header.NATOM;
-end
-
-Traj.xyz = zeros(nSnapShots, numel(idx)*3);
-box = zeros(nSnapShots, 3);
-
-% read next frames
-for iFrame = 1:nSnapShots
-  % charmm extrablock (unitcell info)
-  if header.CHARMMextrablock
-    blocksize = fread(FileID, 1, 'int32');
-    dummy = fread(FileID, 6, 'float64');
-    blocksize = fread(FileID, 1, 'int32');
-  end
-
-  % x coordinates
-  blocksize = fread(FileID, 1, 'int32');
-  x = fread(FileID, blocksize/4, 'float32');
-  blocksize = fread(FileID, 1, 'int32');
-
-  % y coordinates 
-  blocksize = fread(FileID, 1, 'int32');
-  y = fread(FileID, blocksize/4, 'float32');
-  blocksize = fread(FileID, 1, 'int32');
-
-  % z coordinates 
-  blocksize = fread(FileID, 1, 'int32');
-  z = fread(FileID, blocksize/4, 'float32');
-  blocksize = fread(FileID, 1, 'int32');
-  
-%   % ignore charmm 4dims extension
-%   if header.CHARMM4dims
-%     blocksize = fread(fileID, 1, 'int32');
-%     fseek(fileID, blocksize, 0);
-%     blocksize = fread(fileID, 1, 'int32');
-%   end
-
-%   if header.CHARMMextrablock
-%     box(iFrame, :) = dummy([1 3 6])';
-%   end
-  Traj.xyz(iFrame, 1:3:end) = x(idx)';
-  Traj.xyz(iFrame, 2:3:end) = y(idx)';
-  Traj.xyz(iFrame, 3:3:end) = z(idx)';
-end
-Traj.xyz = reshape(Traj.xyz, [nSnapShots, 3, numel(idx)]);
-
-isNAMD = true;
-if isNAMD
-  timeunit = 48.88821; % NAMD internal time unit, in femtoseconds
-else
-  timeunit = 1; % femtoseconds
-end
-Traj.dt = header.NSAVC*header.DELTA*timeunit*1e-15; % femtoseconds -> seconds
-
-Traj.nAtoms = header.NATOM;
-Traj.nFrames = nSnapShots;
+Traj.nAtoms = nAtoms;
+Traj.nFrames = nFrames;
+akma = 48.88821;  % AKMA time unit, fs
+Traj.dt = nSavc*delta*akma*1e-15;  % fs -> s
 
 end

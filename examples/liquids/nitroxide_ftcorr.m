@@ -16,7 +16,7 @@ Sys.lw = [0 0.1]; % Lorentzian, mT
 logtcorr = [-10.5 -10 -9.5 -9]; % = log10(tcorr/seconds)
 
 Exp.mwFreq = 9.5;
-Exp.Range = [336 341];
+Exp.Field = [336 341];
 
 for k = 1:numel(logtcorr)
   Sys.logtcorr = logtcorr(k);

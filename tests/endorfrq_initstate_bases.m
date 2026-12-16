@@ -1,11 +1,11 @@
-function ok = test()
+function ok = test() %#ok<FNDEF>
 
 % Sys.initState: equivalent states given in different forms and bases give
 % the same ENDOR frequencies and intensities. Populations enter only with
 % orientation selection (Exp.mwFreq).
 
 Exp.Field = 340;
-Exp.Range = [0 60];
+Exp.rfFreq = [0 60];
 Exp.mwFreq = 9.9;
 Exp.ExciteWidth = 500;
 Opt.Threshold = 0;

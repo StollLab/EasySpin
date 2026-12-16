@@ -290,7 +290,7 @@ if computeResonances
   resfieldsOpt = struct('Threshold',0,'Freq2Field',0);
   Exp = ExpUser;
   Exp.mwFreq = mwFreq;
-  Exp.Range = B([1 end]);
+  Exp.Field = B([1 end]);
   Exp.SampleFrame = [-chi -theta -phi];
   [resonFields,intensity,~,Transitions] = resfields(Sys,Exp,resfieldsOpt);
 

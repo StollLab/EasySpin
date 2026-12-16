@@ -13,7 +13,7 @@ Sys.A = [50 50 400];  % MHz
 
 % Experimental parameters
 Exp.mwFreq = 9.5;  % GHz
-Exp.Range = [280 350];  % mT
+Exp.Field = [280 350];  % mT
 
 % (1) Isotropic orientational distribution
 [B,spc_iso] = pepper(Sys,Exp);

@@ -1,4 +1,4 @@
-function ok = test()
+function ok = test() %#ok<FNDEF>
 
 % Parsing of nuclear spin lists: char and string input, whitespace, empty
 % entries, custom isotope mixtures, and invalid input
@@ -13,15 +13,21 @@ ok(4) = isequal(f(',1H,,14N'),{'1H','14N'});
 ok(5) = isequal(f('(63,65)Cu,N,35Cl','m'),{'(63,65)Cu','N','35Cl'});
 ok(6) = isequal(f({'1H','14N'}),{'1H','14N'});
 
+% Cell input: each entry is parsed (string entries, whitespace, comma lists,
+% empty entries, column cells)
+ok(7) = isequal(f({' 1H',"14N,63Cu",''}),{'1H','14N','63Cu'});
+ok(8) = isequal(f({'1H';'14N'}),{'1H','14N'});
+ok(9) = isequal(f({'(63,65)Cu,N','35Cl'},'m'),{'(63,65)Cu','N','35Cl'});
+
 % Empty input gives an empty 1x0 list
-emptyInputs = {'', "", ' ', ',', []};
+emptyInputs = {'', "", ' ', ',', [], {}, {''}};
 for k = 1:numel(emptyInputs)
   L = f(emptyInputs{k});
   ok(end+1) = iscell(L) && isequal(size(L),[1 0]); %#ok<AGROW>
 end
 
 % Invalid input
-badInputs = {'1H;14N', "1H;14N", ["1H","14N"], 14, ['1H';'2H']};
+badInputs = {'1H;14N', "1H;14N", ["1H","14N"], 14, ['1H';'2H'], {'1H',14}};
 for k = 1:numel(badInputs)
   try
     f(badInputs{k});

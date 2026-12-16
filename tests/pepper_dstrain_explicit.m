@@ -1,4 +1,4 @@
-function ok = test(opt)
+function ok = test(opt) %#ok<FNDEF>
 
 % Test D strain against an explicit loop over a distribution
 % of D values.
@@ -11,7 +11,7 @@ Sys.StrainFWHM = 50;
 Sys.lwpp = 0.2;
 
 Exp.mwFreq = 9.517;  % GHz
-Exp.CenterSweep = [340 30];  % mT
+Exp.Field = [325 355];  % mT
 Exp.Harmonic = 0;
 
 Opt.GridSize = 121;

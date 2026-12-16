@@ -1,4 +1,4 @@
-function [ok,data] = test(opt,olddata)
+function [ok,data] = test(opt,olddata) %#ok<FNDEF>
 
 % lambda200 potential simulation
 
@@ -9,7 +9,7 @@ Nx.logDiff = 7;
 Nx.lwpp = [0 0.0];
 
 Exp.mwFreq = 9.54445;
-Exp.CenterSweep = [340 12];
+Exp.Field = [334 346];
 Exp.nPoints = 512;
 
 Opt.LLMK = [10 5 2 2];

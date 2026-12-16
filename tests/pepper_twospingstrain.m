@@ -1,4 +1,4 @@
-function ok = test(opt)
+function ok = test(opt) %#ok<FNDEF>
 
 % Comparison of one systems with two very weakly coupled
 % g-strain-broadened spins with the sum of their indiviual
@@ -34,7 +34,7 @@ Sys2.StrainFWHM = gs2;
 Exp.mwFreq = 9.5;
 Exp.Harmonic = 0;
 Exp.SampleFrame = rand(1,3)*pi;
-Exp.Range = [332 342];
+Exp.Field = [332 342];
 
 [x,y_both] = pepper(Sys,Exp);
 [x,y1] = pepper(Sys1,Exp);

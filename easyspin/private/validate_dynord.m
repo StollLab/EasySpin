@@ -15,31 +15,6 @@ elseif nargin<4
 end
 
 switch program
-  case 'chili'
-    if isfield(Sys,'psi')
-      error('Sys.psi is obsolete. Remove it from your code. See the documentation for details.');
-    end
-
-    if ~isfield(Sys,'DiffFrame'), Sys.DiffFrame = [0 0 0]; end
-    if ~isfield(Sys,'Exchange'), Sys.Exchange = 0; end
-    if ~isfield(Sys,'Potential'), Sys.Potential = []; end
-
-    if isfield(Sys,'tcorr'), Dynamics.tcorr = Sys.tcorr; end
-    if isfield(Sys,'Diff'), Dynamics.Diff = Sys.Diff; end
-    if isfield(Sys,'logtcorr'), Dynamics.logtcorr = Sys.logtcorr; end
-    if isfield(Sys,'logDiff'), Dynamics.logDiff = Sys.logDiff; end
-    
-    if isfield(Sys,'lwpp'), Dynamics.lwpp = Sys.lwpp; end
-    if isfield(Sys,'lw'), Dynamics.lw = Sys.lw; end
-
-    Dynamics.Exchange = Sys.Exchange;
-    usePotential = ~isempty(Sys.Potential) && ~all(Sys.Potential(:,4)==0);
-    
-    [Dynamics,err] = processdynamics(Dynamics,FieldSweep);
-    error(err);
-    
-    varargout = {Dynamics,Potential,usePotential};
-    
   case 'cardamom'
     
 %     if isfield(Sys,'psi')
@@ -52,10 +27,7 @@ switch program
     if ~isfield(Sys,'DiffGlobal'), Sys.DiffGlobal = []; end
 
     if isDiffSim
-      if isfield(Sys,'tcorr'), Dynamics.tcorr = Sys.tcorr; end  % TODO process and feed to stochtraj?
-      if isfield(Sys,'Diff'), Dynamics.Diff = Sys.Diff; end
-      if isfield(Sys,'logtcorr'), Dynamics.logtcorr = Sys.logtcorr; end
-      if isfield(Sys,'logDiff'), Dynamics.logDiff = Sys.logDiff; end
+      Dynamics.Diff = p_rotdiffusion(Sys,true);
     end
     
     if isfield(Sys,'DiffGlobal'), Dynamics.DiffGlobal = Sys.DiffGlobal; end
@@ -63,8 +35,7 @@ switch program
     if isfield(Sys,'lwpp'), Dynamics.lwpp = Sys.lwpp; end
     if isfield(Sys,'lw'), Dynamics.lw = Sys.lw; end
     
-    [Dynamics,err] = processdynamics(Dynamics,FieldSweep,isDiffSim);
-    error(err);
+    Dynamics = processdynamics(Dynamics,FieldSweep);
     
     varargout = {Dynamics};%,Potential,usePotential}
 
@@ -103,15 +74,10 @@ switch program
       Sim.LMK = [];
     end
 
-    % parse the dynamics parameter input using private function
-    if isfield(Sys,'tcorr'), Dynamics.tcorr = Sys.tcorr; end
-    if isfield(Sys,'Diff'), Dynamics.Diff = Sys.Diff; end
-    if isfield(Sys,'logtcorr'), Dynamics.logtcorr = Sys.logtcorr; end
-    if isfield(Sys,'logDiff'), Dynamics.logDiff = Sys.logDiff; end
+    Dynamics.Diff = p_rotdiffusion(Sys,true);
     
     % FieldSweep not implemented for stochtraj yet
-    [Dynamics, err] = processdynamics(Dynamics,[],isDiffSim);
-    error(err);
+    Dynamics = processdynamics(Dynamics,[]);
 
     varargout = {Dynamics,Sim};
 
@@ -125,50 +91,7 @@ end
 
 % Helper function
 % -------------------------------------------------------------------------
-function [Dyn,err] = processdynamics(D,FieldSweep,isDiffSim)
-
-Dyn = D;
-err = '';
-
-if isDiffSim
-  % diffusion tensor, correlation time
-  %------------------------------------------------------------------------
-  % convert everything (tcorr, logcorr, logDiff) to Diff
-  if isfield(Dyn,'Diff')
-    % Diff given
-  elseif isfield(Dyn,'logDiff')
-    Dyn.Diff = 10.^Dyn.logDiff;
-  elseif isfield(Dyn,'tcorr')
-    Dyn.Diff = 1/6./Dyn.tcorr;
-  elseif isfield(Dyn,'logtcorr')
-    if Dyn.logtcorr>=0, error('Sys.logtcorr must be negative.'); end
-    Dyn.Diff = 1/6./10.^Dyn.logtcorr;
-  else
-    err = sprintf('You must specify a rotational correlation time or a diffusion tensor\n(Sys.tcorr, Sys.logtcorr, Sys.Diff or Sys.logDiff).');
-    return
-  end
-
-  if any(Dyn.Diff<0)
-    error('Negative diffusion rate or correlation times are not possible.');
-  elseif any(Dyn.Diff>1e12)
-    fprintf('Diffusion rate very fast. Simulation might not converge.\n');
-  elseif any(Dyn.Diff<1e3)
-    fprintf('Diffusion rate very slow. Simulation might not converge.\n');
-  end
-
-  % expand to rhombic tensor
-  switch numel(Dyn.Diff)
-    case 1
-      Dyn.Diff = Dyn.Diff([1 1 1]);
-    case 2
-      Dyn.Diff = Dyn.Diff([1 1 2]);
-    case 3 % Diff already rhombic
-    otherwise
-      err = 'Sys.Diff must have 1, 2 or 3 elements (isotropic, axial, rhombic).';
-      return
-  end
-
-end
+function Dyn = processdynamics(Dyn,FieldSweep)
 
 if isfield(Dyn,'lw')
   if numel(Dyn.lw)>1

@@ -14,7 +14,7 @@ Triplet.lw = 0.2; % mT
 Triplet.initState = {[0.48 0.52 0],'xyz'};
 
 Exp.mwFreq = 9.5;  % GHz
-Exp.Range = [328 350];  % mT
+Exp.Field = [328 350];  % mT
 Exp.Harmonic = 0;  % no field modulation
 
 [B,spc_polarized] = pepper(Triplet,Exp);

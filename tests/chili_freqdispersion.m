@@ -1,4 +1,4 @@
-function ok = test(opt)
+function ok = test(opt) %#ok<FNDEF>
 
 % The dispersion spectrum of a frequency sweep is the mirror image of the
 % one of the field sweep: a spin with resonance field B in a field sweep at
@@ -11,13 +11,13 @@ mwFreq0 = 9.8;  % GHz
 Field0 = 349;  % mT
 
 ExpB.mwFreq = mwFreq0;
-ExpB.Range = [345 353];
+ExpB.Field = [345 353];
 ExpB.Harmonic = 0;
 ExpB.mwPhase = pi/2;
 [B,yB] = chili(Sys,ExpB);
 
 ExpF.Field = Field0;
-ExpF.mwRange = mwFreq0*Field0./fliplr(ExpB.Range);
+ExpF.mwFreq = mwFreq0*Field0./fliplr(ExpB.Field);
 ExpF.Harmonic = 0;
 ExpF.mwPhase = pi/2;
 [nu,yF] = chili(Sys,ExpF);

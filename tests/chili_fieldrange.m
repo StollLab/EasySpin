@@ -1,6 +1,6 @@
-function ok = test(opt)
+function ok = test(opt) %#ok<FNDEF>
 
-% Correct behavior of Exp.CenterField and Exp.Range
+% An explicit field range in Exp.Field reproduces the automatic range
 %-----------------------------------------------------
 Sys.g = [2.008 2.0061 2.0027];
 Sys.Nucs = '14N';
@@ -13,12 +13,8 @@ mw = 9.7;
 Exp = struct('mwFreq',mw);
 [x0,y0] = chili(Sys,Exp);
 
-Exp.CenterSweep = [mean(x0) max(x0)-min(x0)];
+Exp.Field = [min(x0) max(x0)];
 [x1,y1] = chili(Sys,Exp);
 
-Exp = struct('mwFreq',mw);
-Exp.Range = [min(x0) max(x0)];
-[x2,y2] = chili(Sys,Exp);
-
 thr = 1e-12;
-ok = areequal(x0,x1,thr,'rel') || ~areequal(x0,x2,thr,'rel');
+ok = areequal(x0,x1,thr,'rel') && areequal(y0,y1,thr,'rel');

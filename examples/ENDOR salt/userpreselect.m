@@ -16,7 +16,7 @@ System.lwEndor = 0.02;
 
 % Definition of the experiment
 Experiment.mwFreq = 9.5;
-Experiment.Range = [-1 1]*5 + 13.3;
+Experiment.rfFreq = [-1 1]*5 + 13.3;
 Experiment.ExciteWidth = 50;
 Experiment.Field = 310;
 

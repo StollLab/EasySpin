@@ -1,4 +1,4 @@
-function [ok,data] = test(opt,olddata)
+function [ok,data] = test(opt,olddata) %#ok<FNDEF>
 
 %=======================================================================
 % Partially oriented system with axial g tensor and axial ordering
@@ -7,7 +7,7 @@ Sys.g = [2, 2, 2.2];
 Sys.lw = 1;
 Exp.mwFreq = 9.5;
 Exp.Harmonic = 0;
-Exp.Range = [300 350];
+Exp.Field = [300 350];
 [B,spc] = pepper(Sys,Exp);
 
 lambda = [-5 -2 2 5];

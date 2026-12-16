@@ -12,7 +12,7 @@ clear, clf, clc
 Sys.g = [2 2.05 2.15]; % simple rhombic g tensor, to demonstrate the effects
 
 Exp.mwFreq = 9.5;    % GHz
-Exp.Range = [300 360];   % mT
+Exp.Field = [300 360];   % mT
 Exp.Harmonic = 0;  % show absorption spectrum
 
 % Here we set the basis size. It needs to be adjusted if spin system parameters

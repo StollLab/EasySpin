@@ -1,4 +1,4 @@
-function ok = test()
+function ok = test() %#ok<FNDEF>
 
 % Two crystals with Th symmetry and rhombic g
 
@@ -13,7 +13,7 @@ Exp.SampleFrame = [10 24 61; 222 55 99]*pi/180;
 Exp.CrystalSymmetry = 130;
 
 Exp.mwFreq = 9.5;
-Exp.Range = [290 350];
+Exp.Field = [290 350];
 
 [B,spc] = pepper(Sys,Exp);
 ok(1) = size(spc,1)==1;

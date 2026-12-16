@@ -1,4 +1,4 @@
-function ok = test()
+function ok = test() %#ok<FNDEF>
 
 % Negative fields with higher-order Zeeman terms: resonance fields agree
 % with direct diagonalization at the negative field
@@ -8,7 +8,7 @@ Sys.g = 2;
 Sys.D = 500;
 Sys.Ham314 = 1e-6*[1 0 2 0 3 0 1 0 2];
 Exp.mwFreq = 9.5;
-Exp.Range = [-500 -100];
+Exp.Field = [-500 -100];
 
 P = resfields(Sys,Exp);
 

@@ -1,4 +1,4 @@
-function ok = test(opt)
+function ok = test(opt) %#ok<FNDEF>
 
 % Make sure esfit runs with Sys.initState
 
@@ -11,7 +11,7 @@ Sys.lw = 5;
 Sys.initState = {[0.2 0.5 0.3],'zerofield'};
 
 Exp.mwFreq = 9.75; % GHz
-Exp.Range = [300 400];
+Exp.Field = [300 400];
 Exp.Harmonic = 0;
 
 [B,spc] = pepper(Sys,Exp);

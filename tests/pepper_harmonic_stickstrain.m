@@ -7,7 +7,7 @@ function ok = test() %#ok<FNDEF>
 Sys.g = [2 2.05 2.1];
 Sys.lwAnisoG = [50 100 150];
 Exp.mwFreq = 9.5;
-Exp.Range = [315 345];
+Exp.Field = [315 345];
 Opt.BruteForce = true;
 
 % Default harmonic

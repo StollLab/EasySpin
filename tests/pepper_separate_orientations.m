@@ -1,4 +1,4 @@
-function ok = test()
+function ok = test() %#ok<FNDEF>
 
 % Test whether pepper returns the correct number of subspectra
 % when Opt.separate='orientations'. This only works for crystals.
@@ -18,7 +18,7 @@ Sys3.g = 2.02;
 Sys3.lwpp = 0.4;
 
 Exp.mwFreq = 9.5;
-Exp.Range = [330 360];
+Exp.Field = [330 360];
 Exp.MolFrame = [20 70 130]*pi/180;
 Exp.CrystalSymmetry = 100;
 

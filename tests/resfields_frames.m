@@ -1,4 +1,4 @@
-function ok = test()
+function ok = test() %#ok<FNDEF>
 
 % Compare manually calculated resonance field to resfields() output in the
 % presence of non-zero frame tilts (Sys.gFrame, Exp.MolFrame, Exp.SampleFrame)
@@ -7,7 +7,7 @@ function ok = test()
 % Exp.SampleFrame.
 
 Exp.mwFreq = 9.5;  % GHz
-Exp.Range = [100 400];  % mT
+Exp.Field = [100 400];  % mT
 
 Sys.g = [2 3 4];
 

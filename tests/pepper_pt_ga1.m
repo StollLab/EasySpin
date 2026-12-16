@@ -8,7 +8,7 @@ Sys.Nucs = '63Cu';
 Sys.A = [50 500];
 Sys.lwpp = 1;
 Exp.mwFreq = 9.8;
-Exp.CenterSweep = [330 100];
+Exp.Field = [280 380];
 Exp.Harmonic = 1;
 
 Opt.Method = 'perturb';

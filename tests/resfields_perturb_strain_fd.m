@@ -1,4 +1,4 @@
-function ok = test()
+function ok = test() %#ok<FNDEF>
 
 % Strain widths from resfields_perturb against widths computed from finite
 % differences of the perturbation-theory resonance fields
@@ -6,7 +6,7 @@ function ok = test()
 [S,c] = perturbstrainsystems();
 
 Exp.mwFreq = 9.5;
-Exp.Range = [100 1000];
+Exp.Field = [100 1000];
 Exp.SampleFrame = [0.2 0.9 0.4; 1.3 0.4 2.1];
 
 ok = true(2,c);
@@ -54,7 +54,7 @@ Opt = struct('Freq2Field',0);
 ok(end+1) = areequal(W0,W1./(WH1(1,:)./WH0(1,:)),1e-10,'rel');
 
 % Negative fields: mirrored resonances have the same widths
-Exp.Range = [-2000 2000];
+Exp.Field = [-2000 2000];
 [B,~,W] = resfields_perturb(S{2},Exp);
 n = size(B,1)/2;
 ok(end+1) = areequal(B(n+1:end,:),-B(1:n,:),1e-10,'rel') && ...

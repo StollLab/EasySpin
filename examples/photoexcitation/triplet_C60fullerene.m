@@ -20,7 +20,7 @@ Sys.D = unitconvert([D_cm E_cm],'cm^-1->MHz');  % cm^-1 -> MHz
 Sys.lwpp = 0.9;  % mT
 
 Exp.mwFreq = 9.248;  % GHz
-Exp.Range = [310 350];  % mT
+Exp.Field = [310 350];  % mT
 
 % The three numbers in the first input to Sys.initState give the
 % relative populations of the three sublevels Tx, Ty and Tz

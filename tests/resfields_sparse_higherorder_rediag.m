@@ -1,4 +1,4 @@
-function ok = test()
+function ok = test() %#ok<FNDEF>
 
 % Intensities with higher-order Zeeman terms are the same with sparse and full
 % matrices when the Hamiltonian is rediagonalized at the resonance fields
@@ -9,7 +9,7 @@ Sys.Nucs = '1H';
 Sys.A = 30;
 Sys.Ham110 = -sqrt(3)*2*13.9962;  % (lB,lS,l) = (1,1,0), MHz/mT; equivalent to g = 2
 Exp.mwFreq = 9.5;
-Exp.Range = [300 380];
+Exp.Field = [300 380];
 Exp.Temperature = 1;
 Opt.RediagLimit = 1;
 

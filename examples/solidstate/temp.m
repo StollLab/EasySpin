@@ -9,7 +9,7 @@ Sys.D = [-600 0];  % MHz
 Sys.lw = 3;  % mT
 
 Exp.mwFreq = 35;  % GHz
-Exp.Range = [1210 1290];  % mT
+Exp.Field = [1210 1290];  % mT
 
 % Now we vary the temperature
 Temp = [5 2 1]; % temperatures in kelvin

@@ -242,7 +242,7 @@ Nx.tcorr = 1e-7;    % seconds
 Nx.lw = [0 0.1];    % mT
 Nx.Exchange = 30;   % microseconds^-1
 Exp.mwFreq = 9.5;
-Exp.CenterSweep = [338 10]; % mT
+Exp.Field = [333 343]; % mT
 chili(Nx,Exp);
 </pre>
 
@@ -289,16 +289,16 @@ Exp.mwFreq = 34.9;   % Q-band
 </pre>
 
 <p>
-<span class="param">Field range</span>. There are two ways to provide the magnetic field sweep range. Either give the center field and the sweep width (in mT) in <code>Exp.CenterSweep</code>, or specify the lower and upper limit of the sweep range (again in mT) in <code>Exp.Range</code>. If both are given, <code>Exp.CenterSweep</code> has precedence.
+<span class="param">Field range</span>. Give the lower and upper limit of the magnetic field sweep range, in mT, in <code>Exp.Field</code>. A range in <code>Exp.Field</code> together with a single value in <code>Exp.mwFreq</code> gives a field sweep.
 </p>
 
 <pre class="matlab">
-Exp.CenterSweep = [340 80]; % in mT
-Exp.Range = [300 380];      % in mT
+Exp.Field = [300 380];          % in mT
+Exp.Field = 340 + [-1 1]*80/2;  % the same range, given as center field and sweep width
 </pre>
 
 <p>
-If both <code>Exp.CenterSweep</code> and <code>Exp.Range</code> are omitted, EasySpin tries to determine a field range large enough to accommodate the full spectrum. This automatic ranging works for many common systems, but fails in more complicated situations. EasySpin issues an error when it fails.
+If <code>Exp.Field</code> is omitted, EasySpin tries to determine a field range large enough to accommodate the full spectrum. This automatic ranging works only for systems with a single electron spin S=1/2. For other systems, EasySpin issues an error.
 </p>
 
 <p>
@@ -450,7 +450,7 @@ A simple example is
 CuPc = struct('g',[2.0525 2.0525 2.1994],'Nucs','63Cu,14N','n',[1 4]);
 CuPc.A = [-54 -54 -608; 52.4 41.2 41.8]; % MHz
 CuPc.logtcorr = -8.3;
-Exp = struct('mwFreq',9.878,'CenterSweep',[330 120],'nPoints',5e3);
+Exp = struct('mwFreq',9.878,'Field',[270 390],'nPoints',5e3);
 Opt.LLMK = [36 30 8 8]; % fairly large basis
 Opt.PostConvNucs = 2;  % indicate to use post-convolution for 14N
 chili(CuPc,Exp,Opt);
@@ -469,8 +469,8 @@ For this, all you need to do is the following:
 </p>
 
 <ul>
-<li>Give a static magnetic field (in mT) in <code>Exp.Field</code>. Make sure you do not set <code>Exp.mwFreq</code>; otherwise, EasySpin does not know what to do.
-<li>Give a frequency range (in GHz) in <code>Exp.mwRange</code> or <code>Exp.mwCenterSweep</code>. For <code>chili</code>, one of these is required.
+<li>Give the static magnetic field (in mT) as a single value in <code>Exp.Field</code>.
+<li>Give the frequency range (in GHz) as <code>[min max]</code> in <code>Exp.mwFreq</code>. For <code>chili</code>, it is required.
 <li>If you use <code>Sys.lw</code> or <code>Sys.lwpp</code>, make sure they are in units of MHz. For a frequency sweep, these convolutional line width parameters are understood to be in MHz (and not in mT, as they are for field sweeps).
 </ul>
 
@@ -486,7 +486,7 @@ Nx.A = [20 20 100];        % MHz
 Nx.tcorr = 1e-9;           % seconds
 Nx.lw = [0 5];             % MHz!
 Exp.Field = 340;           % static field, in mT
-Exp.mwRange = [9.3 9.7];   % frequency range, in GHz
+Exp.mwFreq = [9.3 9.7];    % frequency range, in GHz
 chili(Nx,Exp);
 </pre>
 

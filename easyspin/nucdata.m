@@ -6,32 +6,37 @@
 %   [Spin,gn,qm,abund] = nucdata(Isotopes)
 %   IsotopeList = nucdata()
 %
-%   Returns nuclear spin, gyromagnetic
-%   ratio, quadrupole moment and natural
-%   abundance of one or several nuclei.
+%   Returns nuclear spin, nuclear g factor,
+%   quadrupole moment (in barn) and natural
+%   abundance (between 0 and 1) of one or
+%   several nuclei. Without output arguments,
+%   the values are printed as a table.
 %
 %   Isotopes is a string specifying the
 %   nucleus, e.g. '1H', '13C', '63Cu', '191Ir'.
 %   If Isotopes is a comma-separated list of nuclei
-%   like '14N,14N,14N,1H,63Cu', vectors are returned.
+%   like '14N,14N,14N,1H,63Cu', or a cell array
+%   like {'14N','1H'}, vectors are returned.
 %   Attention, case-sensitive!
+%
+%   IsotopeList is a structure with the data of
+%   all isotopes in the database, with one column
+%   vector or cell array per field.
 
 % Reads data from external file:
-%   private/nucdata.txt
+%   private/isotopedata.txt
 
 function varargout = nucdata(Isotopes)
 
-if nargout==0, help(mfilename); return; end
+if nargin==0 && nargout==0, help(mfilename); return; end
 
 %--------------------------------------------------------------
-persistent Elements IsotopeList
+persistent IsotopeList
 % Read isotope data file only once per MATLAB session!
 if isempty(IsotopeList)
-  %disp('Loading nuclear isotope database...');
   % Determine data file name
-  esPath = fileparts(which(mfilename));
-  dataFileName = 'isotopedata.txt';
-  dataFileName = [esPath filesep 'private' filesep dataFileName];
+  esPath = fileparts(mfilename('fullpath'));
+  dataFileName = fullfile(esPath,'private','isotopedata.txt');
   if ~exist(dataFileName,'file')
     error('Could not open nuclear data file %s',dataFileName);
   end
@@ -42,26 +47,24 @@ if isempty(IsotopeList)
   fclose(fh);
   [IsotopeList.Protons,IsotopeList.Nucleons,IsotopeList.Radioactive,...
    IsotopeList.Element,IsotopeList.Name,IsotopeList.Spins,...
-   magmom,IsotopeList.Abundances,IsotopeList.qms] = C{:};
+   magmom,abundPercent,IsotopeList.qms] = C{:};
 
-  % Nuclear g factors: Infer from the 1H entry whether gn or gn*I is listed in
-  % the data file. If gn*I is listed, then divide out I.
+  % Nuclear g factors: the data file lists magnetic moments gn*I, so divide
+  % out I (spin-0 nuclei have zero moment and keep gn = 0)
   IsotopeList.gns = magmom;
-  if magmom(1)<5
-    nzidx = IsotopeList.Spins~=0;
-    IsotopeList.gns(nzidx) = magmom(nzidx)./IsotopeList.Spins(nzidx);
-  end
+  nzidx = IsotopeList.Spins~=0;
+  IsotopeList.gns(nzidx) = magmom(nzidx)./IsotopeList.Spins(nzidx);
 
-  for k = 1:numel(IsotopeList.Spins)
+  % Natural abundances: percent in the data file -> fraction between 0 and 1
+  IsotopeList.Abundances = abundPercent/100;
+
+  % Isotope symbols such as '63Cu'
+  nIsotopes = numel(IsotopeList.Spins);
+  IsotopeList.Symbols = cell(nIsotopes,1);
+  for k = 1:nIsotopes
     IsotopeList.Symbols{k} = sprintf('%d%s',IsotopeList.Nucleons(k),IsotopeList.Element{k});
   end
 
-  elmidx = IsotopeList.Protons(k);
-  for k = 1:numel(IsotopeList.Spins)
-    Elements(elmidx).Symbol = IsotopeList.Element{k};
-    Elements(elmidx).Name = IsotopeList.Name{k};
-  end
-  
 end
 %--------------------------------------------------------------
 
@@ -70,63 +73,47 @@ if nargin==0
   return
 end
 
-if iscell(Isotopes)
-  if isscalar(Isotopes)
-    Isotopes = Isotopes{1};
-  end
-end
+% Convert input (char, string, or cell array of these) to a list of isotopes
+Nucs = nucstring2list(Isotopes);
 
-if ~ischar(Isotopes) && ~iscell(Isotopes)
-  error('Argument must be a string or a cell array!');
-end
-
-if ~iscell(Isotopes)
-  Nucs = nucstring2list(Isotopes);
-else
-  Nucs = Isotopes;
-end
-
-if isempty(Isotopes)
-  varargout = {[],[],[],[],[]};
+if isempty(Nucs)
+  varargout = {[],[],[],[]};
   varargout = varargout(1:nargout);
   return
 end
 
-for k = numel(Nucs):-1:1
-  idx = find(strcmp(Nucs{k},IsotopeList.Symbols),1);
-  if isempty(idx)
-    % check if element without #nucleons is given
-    RequestedElement = Nucs{k};
-    RequestedElement(~isletter(RequestedElement)) = [];
-    iidx = find(strcmp(RequestedElement,IsotopeList.Element));
-    % compile list of available isotopes
-    if ~isempty(iidx)
-      Message = [];
-      for iIsotope = 1:numel(iidx)
-        Message = [Message sprintf(IsotopeList.Symbols{iidx(iIsotope)}) ', ']; %#ok
-      end
-      Message = [sprintf('Problem in isotopes list, entry %d (''%s''): Please specify one of ',k,Nucs{k}) Message(1:end-2) '.'];
-    else
-      Message = sprintf('Problem in isotopes list, entry %d (''%s''): Unknown element ''%s''.',k,Nucs{k},RequestedElement);
-    end
-    error(Message);
+% Look up isotopes in the database
+[found,idx] = ismember(Nucs,IsotopeList.Symbols);
+if ~all(found)
+  k = find(~found,1);
+  % check if element without #nucleons is given
+  RequestedElement = Nucs{k};
+  RequestedElement(~isletter(RequestedElement)) = [];
+  iidx = strcmp(RequestedElement,IsotopeList.Element);
+  if any(iidx)
+    error('Problem in isotopes list, entry %d (''%s''): Please specify one of %s.',...
+      k,Nucs{k},strjoin(IsotopeList.Symbols(iidx),', '));
+  else
+    error('Problem in isotopes list, entry %d (''%s''): Unknown element ''%s''.',...
+      k,Nucs{k},RequestedElement);
   end
-
-  % Get spin, gn, quadrupole moment, abundance
-  Spin(k) = IsotopeList.Spins(idx);
-  gn(k) = IsotopeList.gns(idx);
-  qm(k) = IsotopeList.qms(idx);
-  Abund(k) = IsotopeList.Abundances(idx)/100; % percent -> fraction between 0 and 1
 end
+
+% Get spin, gn, quadrupole moment, abundance (as row vectors)
+Spin = IsotopeList.Spins(idx).';
+gn = IsotopeList.gns(idx).';
+qm = IsotopeList.qms(idx).';
+Abund = IsotopeList.Abundances(idx).';
 
 if nargout==0
-  fprintf('Isotope  Spin  gn   qm/b   abundance\n');
-  for k = numel(Nucs):-1:1
-    fprintf('%-5s    %g   %g  %g  %g\n',Nucs{k},Spin(k),gn(k),qm(k),Abund(k));
+  fprintf('Isotope   Spin   gn          qm/barn     abundance\n');
+  for k = 1:numel(Nucs)
+    fprintf('%-8s  %-5g  %-10.6g  %-10.6g  %g\n',Nucs{k},Spin(k),gn(k),qm(k),Abund(k));
   end
+  return
 end
 
-varargout = {Spin,gn,qm,Abund,Nucs};
+varargout = {Spin,gn,qm,Abund};
 varargout = varargout(1:nargout);
 
 end

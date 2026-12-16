@@ -25,7 +25,7 @@ Sys.initState = {[0 1 0],'eigen'};
 
 % Experimental parameters
 Exp.mwFreq = 9.5; % GHz
-Exp.Range = [310 370]; % mT
+Exp.Field = [310 370]; % mT
 Exp.Harmonic = 0;
 
 % Isotropic excitation

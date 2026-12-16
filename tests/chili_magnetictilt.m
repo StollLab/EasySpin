@@ -7,7 +7,7 @@ Sys.Nucs = '14N';
 Sys.A = [17 17 90];
 Sys.Diff = 6e7;
 Exp.mwFreq = 9.5;
-Exp.Range = [330.0 345.0];
+Exp.Field = [330.0 345.0];
 Opt = struct;
 
 Sys.AFrame = [0,0,0];

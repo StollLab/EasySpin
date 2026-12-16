@@ -1,4 +1,4 @@
-function ok = test()
+function ok = test() %#ok<FNDEF>
 
 % Fit a strain width with esfit: Sys.StrainPars (cell array) is passed
 % through, and Sys.StrainFWHM is fitted.
@@ -7,7 +7,7 @@ Sys.g = [2 2.1 2.2];
 Sys.StrainPars = {'g(1)','g(3)'};
 Sys.StrainFWHM = [0.02 0.03];
 Exp.mwFreq = 9.5;
-Exp.Range = [295 350];
+Exp.Field = [295 350];
 Exp.nPoints = 500;
 Opt.GridSize = 10;
 

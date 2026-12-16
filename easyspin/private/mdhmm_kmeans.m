@@ -41,6 +41,9 @@ maxIterations = 500;
 centroidsChangeThreshold = 1e-4; % radians
 
 [nPoints, nDims] = size(data);
+if nPoints < nClusters
+  error('The number of data points (%d) must be at least the number of clusters (%d).',nPoints,nClusters)
+end
 
 if ~isempty(centroids0)
   if size(centroids0,2) ~= nDims
@@ -79,59 +82,39 @@ for iRepeat = 1:nRepeats
     centroids = kppseed(data, nClusters);
   end
 
-%   idxClusters = randi(nClusters,[nPoints,1]);
-%   idxClustersLast = zeros(nPoints,1);t
-
   for iIter = 1:maxIterations
 
     centroidsLast = centroids;
 
-    if iIter==1
-      % check for centroids that have no data points assigned to them
-      allClustersAssigned = false;
-      clustersAssigned = false(1,nClusters);
-      
-      while ~allClustersAssigned
-        % calculate distances to centroids
-        distances2 = calcdistances(data, centroids);
-        % assignment step
-        [minDistances2, idxClusters] = min(distances2,[],2);
-        clustersAssigned(unique(idxClusters)) = true;
-        allClustersAssigned = all(clustersAssigned);
-        
-        if ~allClustersAssigned
-          % move the centroids that have no assigned data points
-          newCentroids = pi*(2*rand(sum(~clustersAssigned), nDims)-1);
-          centroids(~clustersAssigned, :) = newCentroids;
-        end
-        
-      end
-      
-    else
-      % calculate distances to centroids
-      distances2 = calcdistances(data, centroids);
-      % assignment step
-      [minDistances2, idxClusters] = min(distances2,[],2);
-      
+    % Assignment step
+    distances2 = calcdistances(data, centroids);
+    [minDistances2, idxClusters] = min(distances2,[],2);
+
+    % Clusters without data points take over the data point that is farthest
+    % from its centroid, from a cluster that keeps at least one point
+    nMembers = accumarray(idxClusters,1,[nClusters 1]);
+    for iCluster = find(nMembers==0).'
+      dist2 = minDistances2;
+      dist2(nMembers(idxClusters)<2) = -1;
+      [~,iPoint] = max(dist2);
+      nMembers(idxClusters(iPoint)) = nMembers(idxClusters(iPoint)) - 1;
+      nMembers(iCluster) = 1;
+      idxClusters(iPoint) = iCluster;
+      minDistances2(iPoint) = 0;
     end
 
-    % update step
+    % Update step
     for iCluster = 1:nClusters
       centroids(iCluster,:) = calc_centroids_pbc(data(idxClusters==iCluster,:));
     end
-    
+
     centroidsChange = dist_pbc(centroids,centroidsLast);
-    %disp([iRepeat iIter max(abs(centroidsChange(:)))]);
-    
     if iIter > 1
       if max(abs(centroidsChange(:))) < centroidsChangeThreshold, break, end
-%       if all(idxClustersLast==idxClusters), break, end
     end
-    
-%     idxClustersLast = idxClusters;
 
   end
-  
+
   if iIter == maxIterations
     warning('Centroid changes did not converge within %d iterations.', maxIterations)
   end
@@ -158,22 +141,26 @@ end
 % Helper functions
 % -------------------------------------------------------------------------
 
-function centroids0 = kppseed(data, nSeeds)
-% Seed k-means clustering using k-means++ algorithm, where each successive
-% seed is chosen randomly with probability proportional to the distance to
-% the nearest center
+function centroids = kppseed(data,nClusters)
+% Initial centroids for k-means clustering, using k-means++: the first
+% centroid is a random data point, and each further centroid is a data point
+% chosen with probability proportional to the squared distance to the nearest
+% centroid chosen so far.
+% Arthur, Vassilvitskii, Proc. 18th ACM-SIAM Symposium on Discrete Algorithms,
+% 1027 (2007), https://dl.acm.org/doi/10.5555/1283383.1283494
 
-% Adapted from code by Mo Chen (sth4nth@gmail.com).
-[nPoints,nDims] = size(data);
-D = Inf(nPoints,1);
-
-centroids0 = zeros(nSeeds,nDims);
-centroids0(1,:) = data(ceil(nPoints*rand),:);
-for k = 2:nSeeds
-  dist = dist_pbc(data,centroids0(k-1,:));
-  D = min(D,sum(dist.^2,2));
-  D = D./sum(D);
-  centroids0(k,:) = data(find(rand<cumsum(D),1),:);
+nPoints = size(data,1);
+centroids = zeros(nClusters,size(data,2));
+centroids(1,:) = data(randi(nPoints),:);
+minDist2 = Inf(nPoints,1);  % squared distance to the nearest centroid
+for k = 2:nClusters
+  minDist2 = min(minDist2,sum(dist_pbc(data,centroids(k-1,:)).^2,2));
+  cumDist2 = cumsum(minDist2);
+  iPoint = find(rand*cumDist2(end)<cumDist2,1);
+  if isempty(iPoint)  % all data points coincide with centroids
+    iPoint = randi(nPoints);
+  end
+  centroids(k,:) = data(iPoint,:);
 end
 
 end

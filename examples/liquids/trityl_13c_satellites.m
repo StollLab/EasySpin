@@ -14,7 +14,7 @@ Trityl.A = [18 162];  % MHz
 Trityl.lwpp = 0.1;  % mT
 
 Exp.mwFreq = 9.6;  % GHz
-Exp.Range = [340 345];  % mT
+Exp.Field = [340 345];  % mT
 
 Opt.separate = 'components';
 

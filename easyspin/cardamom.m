@@ -21,7 +21,7 @@
 %                    log10 of diffusion rate (rad^2 s^-1)
 %
 %         All fields can have 1 (isotropic), 2 (axial) or 3 (rhombic) elements.
-%         Precedence: logtcorr > tcorr > logDiff > Diff.
+%         Give only one of them.
 %
 %     DiffGlobal     double or numeric vector, size = (1,3)
 %                    global diffusion rate (s^-1)
@@ -55,13 +55,17 @@
 %     lwpp           peak-to-peak linewidths (mT), same format as lw
 %                    use either lw or lwpp
 %
+%     At most one nucleus is supported. Equivalent nuclei (Sys.n) and nuclear
+%     quadrupole interaction (Sys.Q) are not supported.
+%
 %   Exp: experimental parameter settings
-%     mwFreq         microwave frequency, in GHz (for field sweeps)
-%     Range          sweep range, [sweepmin sweepmax], in mT (for field sweeps)
-%     CenterSweep    sweep range, [center sweep], in mT (for field sweeps)
-%     Field          static field, in mT (for frequency sweeps)
-%     mwRange        sweep range, [sweepmin sweepmax], in GHz (for frequency sweeps)
-%     mwCenterSweep  sweep range, [center sweep], in GHz (for frequency sweeps)
+%     mwFreq         microwave frequency, in GHz
+%                      field sweep: mwFreq (single value)
+%                      frequency sweep: [min max] or vector of values
+%     Field          magnetic field, in mT
+%                      field sweep: [min max] or vector of values, omit
+%                        for automatic range
+%                      frequency sweep: Field (single value)
 %     nPoints        number of points
 %     Harmonic       detection harmonic: 0, 1, 2 (default: 1 for field sweeps,
 %                    0 for frequency sweeps)
@@ -96,10 +100,12 @@
 %     OriStart   numeric, size = (3,1), (1,3), or (3,nTraj)
 %                Euler angles for starting orientation(s)
 %     nOrients   number of lab-to-molecule orientations to loop over
-%     Orients    numeric matrix, size = (nOrients,2)
-%                (optional) (phi,theta) angles of lab-to-molecule 
-%                orientations. If not given, these are chosen as points
-%                on a spherical spiral grid
+%                (default 100)
+%     Orients    (optional) (phi,theta) angles of lab-to-molecule
+%                orientations, either a 2-element vector (one orientation,
+%                used nOrients times) or a (2,N) array (N orientations,
+%                sets nOrients). If not given, the orientations are chosen
+%                as points on a spherical spiral grid.
 %
 %   Opt: simulation options
 %     chkCon         if equal to 1, after the first nSteps of the 
@@ -110,12 +116,12 @@
 %                    extended by either a length of time equal to the 
 %                    average of tcorr or by 20% more time steps, whichever 
 %                    is larger
-%     specCon        if equal to 1, after the first nOrients of the FID
-%                    are calculated, both inter- and intra-FID convergence 
-%                    are checked using the Gelman-Rubin R statistic such 
-%                    that R<1.1, and if this condition is not satisfied, 
-%                    then nOrients will be increased by 20% to simulate
-%                    additional FIDs until R<1.1 is achieved
+%     specCon        true or false (default); if true, the number of
+%                    orientations is doubled repeatedly until the spectrum
+%                    converges. Without Par.Orients, this starts with
+%                    nOrients/2 orientations; with Par.Orients, the given
+%                    orientations are repeated with new random trajectories
+%                    (no effect for 'MD-direct').
 %     Verbosity      0: no display, 1: show info
 %     Method         string
 %                    fast: propagate the density matrix using an 
@@ -171,6 +177,9 @@ error(eschecker('internal'));
 % Check Matlab version
 warning(chkmlver);
 
+% Get time for performance report at the end
+startTime = tic;
+
 % Preprocessing
 % -------------------------------------------------------------------------
 if nargin<3
@@ -201,8 +210,20 @@ if ~isfield(Opt,'Verbosity')
 end
 logmsg(Opt.Verbosity);
 
+if logmsg>=1, logmsg(1,'=begin=cardamom===%s=================',char(datetime)); end
+
 % Check Sys
 % -------------------------------------------------------------------------
+
+% Equivalent nuclei and nuclear quadrupole interaction
+% (before validatespinsys, since it adds these fields)
+unsupportedFields = {'n','Q'};
+for k = 1:numel(unsupportedFields)
+  f = unsupportedFields{k};
+  if isfield(Sys,f) && ~isempty(Sys.(f))
+    error('Sys.%s is not supported by cardamom.',f);
+  end
+end
 
 [Sys,err] = validatespinsys(Sys);
 error(err);
@@ -234,34 +255,36 @@ DefaultExp.SampleRotation = [];
 DefaultExp.MolFrame = [];
 DefaultExp.CrystalSymmetry = '';
 
+% Field or frequency sweep, sweep range (automatic range for field sweeps
+% only), number of points
+% (before adding defaults, since a vector of axis values sets Exp.nPoints)
+[SweepAxis,SweepRange,Exp,xValues] = p_sweepaxis(Exp,{'Field','mwFreq'},true);
 Exp = adddefaults(Exp,DefaultExp);
-
-% Field or frequency sweep, mw frequency, field, number of points
-allowZeroField = false;
-FieldSweep = p_sweeptype(Exp,allowZeroField);
+FieldSweep = strcmp(SweepAxis,'Field');
 Exp.FrequencySweep = ~FieldSweep;
-
-% Sweep range from CenterSweep or Range (CenterSweep has precedence),
-% stored in Exp.Range or Exp.mwRange (automatic range for field sweeps only)
 if FieldSweep
-  Exp.Range = p_sweeprange(Exp,false,false);
-  Exp.CenterSweep = [];
-  if isempty(Exp.Range)
+  if any(SweepRange<0)
+    error('Negative fields in Exp.Field are not supported.');
+  end
+  if isempty(SweepRange)
     logmsg(1,'  automatic estimation of sweep range');
     [minB,maxB] = p_resfieldspan(Sys,Exp.mwFreq);
     Stretch = 1.25;
-    Exp.Range = (maxB+minB)/2 + [-1 1]/2*Stretch*max(maxB-minB,5);
+    SweepRange = (maxB+minB)/2 + [-1 1]/2*Stretch*max(maxB-minB,5);
   end
-  CenterField = mean(Exp.Range);
-  logmsg(1,'  field range (mT): min %g, max %g',Exp.Range(1),Exp.Range(2));
+  Exp.Field = SweepRange;
+  CenterField = mean(Exp.Field);
+  logmsg(1,'  field range (mT): min %g, max %g',Exp.Field(1),Exp.Field(2));
 else
-  Exp.mwRange = p_sweeprange(Exp,true,false);
-  Exp.mwCenterSweep = [];
-  if isempty(Exp.mwRange)
-    error('Either Exp.mwRange or Exp.mwCenterSweep need to be given.');
+  if isempty(SweepRange)
+    error('Give the frequency range in Exp.mwFreq = [min max] (GHz).');
   end
+  if Exp.Field==0
+    error('Exp.Field cannot be zero.');
+  end
+  Exp.mwFreq = SweepRange;
   CenterField = Exp.Field;
-  logmsg(1,'  frequency range (GHz): min %g, max %g',Exp.mwRange(1),Exp.mwRange(2));
+  logmsg(1,'  frequency range (GHz): min %g, max %g',Exp.mwFreq(1),Exp.mwFreq(2));
 end
 
 % Microwave phase
@@ -297,7 +320,7 @@ end
 if FieldSweep
   omega0 = 2*pi*Exp.mwFreq*1e9;  % GHz -> rad s^-1
 else
-  omega0 = 2*pi*mean(Exp.mwRange)*1e9;  % GHz -> rad s^-1
+  omega0 = 2*pi*mean(Exp.mwFreq)*1e9;  % GHz -> rad s^-1
 end
 
 % Check local dynamics models
@@ -431,15 +454,6 @@ if useMD
     Par.dtSpatial = MD.tLag;
   end
   
-  % Estimate rotational diffusion time constant (used in the density propagation)
-  FrameAcorr = squeeze(autocorrfft(squeeze(MD.FrameTraj.^2), 3, 1, 1, 1));
-  N = round(MD.nSteps/2);
-  time = linspace(0, N*MD.dt, N);
-  tauR = max(cumtrapz(time,FrameAcorr(:,1:N),2),[],2);
-  tauR = mean(tauR);
-  DiffLocal = 1/6/tauR;
-  MD.tauR = tauR;  
-  
 end
 
 
@@ -449,9 +463,7 @@ end
 isDiffSim = (useMD && strcmp(LocalDynamicsModel,'MD-HBD')) || ...
    strcmp(LocalDynamicsModel,'diffusion');
 
-dynamInfoGiven = ( isfield(Sys,'tcorr') || isfield(Sys,'Diff') ...
-                   || isfield(Sys,'logtcorr') || isfield(Sys,'logDiff') );
-if useMD && strcmp(LocalDynamicsModel,'MD-HBD') && ~dynamInfoGiven
+if useMD && strcmp(LocalDynamicsModel,'MD-HBD') && isempty(p_rotdiffusion(Sys,false))
   % estimate rotational diffusion tensor
   % currently only supports a single MD trajectory
   % TODO: make this work for multiple MD trajectories
@@ -466,6 +478,8 @@ Dynamics = validate_dynord('cardamom',Sys,FieldSweep,isDiffSim);
 
 if isDiffSim
   DiffLocal = Dynamics.Diff;
+  % Keep only Sys.Diff, since stochtraj_diffusion accepts only one of the fields
+  Sys = rmfield(Sys,intersect({'tcorr','logtcorr','logDiff'},fieldnames(Sys)));
   Sys.Diff = DiffLocal;
 end
 
@@ -578,7 +592,24 @@ else
   Par.lag = 0;
 end
 
-% Set default number of orientations
+% Set number of orientations: one orientation repeated nOrients times, or as
+% many as given in Par.Orients
+if isfield(Par,'Orients')
+  if isvector(Par.Orients)
+    if numel(Par.Orients)~=2
+      error('Par.Orients must contain 2 angles (phi,theta).');
+    end
+  else
+    if size(Par.Orients,1)~=2
+      error('Par.Orients must have 2 rows (phi,theta), one column per orientation.');
+    end
+    if isfield(Par,'nOrients') && Par.nOrients~=size(Par.Orients,2)
+      error('Par.nOrients (%d) differs from the number of columns of Par.Orients (%d).',...
+        Par.nOrients,size(Par.Orients,2));
+    end
+    Par.nOrients = size(Par.Orients,2);
+  end
+end
 if ~isfield(Par,'nOrients')
   Par.nOrients = 100;
 end
@@ -612,21 +643,24 @@ switch LocalDynamicsModel
       error('Par.nOrients must be specified for an MD-based model.')
     end
     
-    RTrajLocal = MD.RTraj;
-    qTrajLocal = rotmat2quat(RTrajLocal);
-    
-    switch LocalDynamicsModel
-      case 'MD-HBD'
-        
-        useLocalPotential = true;
-        LocalPotential = mdtraj2oripot(MD.FrameTraj);
-        
-      case 'MD-HMM'
-        
-        offset = 1;
-        RTrajLocal = RTrajLocal(:,:,offset:HMM.nLag:end,:);
-        qTrajLocal = rotmat2quat(RTrajLocal);
-        
+    if strcmp(LocalDynamicsModel,'MD-HBD')
+      % The MD frames only determine the orientational potential; the local
+      % trajectories are simulated for each orientation
+      useLocalPotential = true;
+      LocalPotential = mdtraj2oripot(MD.FrameTraj);
+    else
+      % The MD frames are used directly (MD-direct) or to calculate averages over
+      % the HMM states (MD-HMM)
+      RTrajLocal = MD.RTraj;
+      if strcmp(LocalDynamicsModel,'MD-HMM')
+        RTrajLocal = RTrajLocal(:,:,1:HMM.nLag:end,:);
+      end
+      if strcmp(Opt.Method,'ISTOs')
+        Par.qTraj = rotmat2quat(RTrajLocal);
+      else
+        Par.RTraj = RTrajLocal;
+      end
+      clear RTrajLocal
     end
     
     % Delete very large arrays that are no longer needed
@@ -661,8 +695,7 @@ else
   if checkConvergence
     % Generate Sobol sequence over a spiral grid
     nOrientations = ceil(nOrientations/2);
-    skip = 0;
-    gridPts = 2*cardamom_sobol_generate(1,nOrientations,skip)-1;
+    gridPts = 2*sobol1d(nOrientations,0)-1;
     gridPhi = sqrt(pi*nOrientations)*asin(gridPts);
     gridTheta = acos(gridPts);
     weight = ones(size(gridPhi));
@@ -692,6 +725,10 @@ logmsg(1,'Running simulation');
 
 clear cardamom_propagatedm % to clear persistent variables in function
 
+% Generate trajectories as quaternions. They are converted to rotation matrices
+% only where needed (fast method).
+Opt.quatOnly = true;
+
 iter = 1;
 spcArray = [];
 nOrientsTot = 0;
@@ -701,7 +738,6 @@ t = linspace(0, nStepsSpin*Par.dtSpin, nStepsSpin).';
 converged = false;
 dspcLast = 0;
 while ~converged
-  tic
   
   % store signals from trajectories in cell array
   TDSignal = {};
@@ -711,24 +747,34 @@ while ~converged
   iTDSignal = cell(1,nOrientations);
   itCell = cell(1,nOrientations);
   
-  updateuser(0);
   for iOri = 1:nOrientations
+    
+    if nOrientations>1 && mod(iOri,ceil(nOrientations/10))==0
+      logmsg(1,'  orientation %d/%d',iOri,nOrientations);
+    end
     
     % Generate trajectory of local dynamics
     switch LocalDynamicsModel
       
-      case 'diffusion'
+      case {'diffusion','MD-HBD'}
         
-        Sys.Diff = Dynamics.Diff;
-        Par.dt = dtSpatial;
-        Par.nSteps = nStepsSpatial;
+        Sys.Diff = DiffLocal;
         if useLocalPotential
           Sys.Potential = LocalPotential;
-          Par.nSteps = 2*nStepsSpatial;
         end
-        [~, RTrajLocal, qTrajLocal] = stochtraj_diffusion(Sys,Par,Opt);
-        if useLocalPotential
-          RTrajLocal = RTrajLocal(:,:,nStepsSpatial+1:end,:);
+        % With an orientational potential, equilibrate the trajectories first. For
+        % MD-HBD, this is only needed for user-given starting orientations, since
+        % the others are sampled from the equilibrium distribution.
+        equilibrate = useLocalPotential && ...
+          (strcmp(LocalDynamicsModel,'diffusion') || isfield(Par,'OriStart'));
+        Par.dt = dtSpatial;
+        if equilibrate
+          Par.nSteps = 2*nStepsSpatial;
+        else
+          Par.nSteps = nStepsSpatial;
+        end
+        [~, qTrajLocal] = stochtraj_diffusion(Sys,Par,Opt);
+        if equilibrate
           qTrajLocal = qTrajLocal(:,nStepsSpatial+1:end,:);
         end
 
@@ -736,50 +782,35 @@ while ~converged
         
         Par.dt = dtSpatial;
         Par.nSteps = nStepsSpatial;
-        [~, RTrajLocal, qTrajLocal] = stochtraj_jump(Sys,Par,Opt);
+        [~, qTrajLocal] = stochtraj_jump(Sys,Par,Opt);
         
       case 'MD-direct'
         
         % the MD trajectories are not changing with orientation,
-        % RTraj and qTraj were processed earlier outside of the
+        % Par.RTraj or Par.qTraj was set earlier outside of the
         % orientation loop
-        
-      case 'MD-HBD'
-        
-        Sys.Diff = DiffLocal;
-        Par.nSteps = nStepsSpatial;
-        if useLocalPotential
-          Sys.Potential = LocalPotential;
-          Par.nSteps = 2*nStepsSpatial;
-        end
-        Par.dt = dtSpatial;
-        [~, RTrajLocal, qTrajLocal] = stochtraj_diffusion(Sys,Par,Opt);
-        if useLocalPotential
-          RTrajLocal = RTrajLocal(:,:,nStepsSpatial+1:end,:);
-          qTrajLocal = qTrajLocal(:,nStepsSpatial+1:end,:);
-        end
         
       case 'MD-HMM'
         
         Sys.TransProb = HMM.TransProb;
         Par.dt = dtSpatial;
-        Par.nSteps = 2*nStepsSpatial;
+        Par.nSteps = nStepsSpatial;
+        % Sample the starting states from the equilibrium distribution
         CumulDist = cumsum(HMM.eqDistr)/sum(HMM.eqDistr);
         for k = 1:Par.nTraj
           Par.StatesStart(k) = find(CumulDist>rand(),1);
         end
         Opt.statesOnly = true;
-        [~, stateTraj] = stochtraj_jump(Sys,Par,Opt);
-        stateTraj = stateTraj(nStepsSpatial+1:end,:);
-
-        Par.stateTraj = stateTraj;
+        [~, Par.stateTraj] = stochtraj_jump(Sys,Par,Opt);
         
     end
     
-    if strcmp(Opt.Method,'ISTOs')
-      Par.qTraj = qTrajLocal;
-    else
-      Par.RTraj = RTrajLocal;
+    if any(strcmp(LocalDynamicsModel,{'diffusion','jump','MD-HBD'}))
+      if strcmp(Opt.Method,'ISTOs')
+        Par.qTraj = qTrajLocal;
+      else
+        Par.RTraj = quat2rotmat(qTrajLocal);
+      end
     end
     
     qLab = euler2quat(0, gridTheta(iOri), gridPhi(iOri), 'active');
@@ -793,7 +824,7 @@ while ~converged
       Sys_.Diff = Dynamics.DiffGlobal;
       Par.dt = dtSpin;
       Par.nSteps = nStepsSpin;
-      [~, ~, qTrajGlobal] = stochtraj_diffusion(Sys_,Par,Opt);
+      [~, qTrajGlobal] = stochtraj_diffusion(Sys_,Par,Opt);
       % Combine global trajectories with starting orientations
       qLab = quatmult(qLab,qTrajGlobal);
     end
@@ -810,10 +841,6 @@ while ~converged
     Par.dtSpatial = dtSpatial;
     % and calculate the time-domain signal, i.e. the expectation value of S_{+}
     iTDSignal{1,iOri} = weight(iOri)*cardamom_propagatedm(Sys,Par,Opt,MD,omega0,CenterField);
-    
-    if Opt.Verbosity
-      updateuser(iOri,nOrientations,true);
-    end
     
     itCell{1,iOri} = t;
     
@@ -886,32 +913,25 @@ while ~converged
   
   if ~converged
     % double the number of orientations in powder averaging
-    msg = sprintf('Convergence not achieved. Propagation is being extended.\n');
-    if Opt.Verbosity
-      fprintf(msg);
-    end
+    logmsg(1,'Convergence not achieved. Propagation is being extended.');
     rmsdLast = rmsdNew;
     dspcLast = dspcNew;  % store for comparison after next iteration completes
     nOrientsTot = nOrientsTot + nOrientations;
-    skip = iter*nOrientsTot;  % seed Sobol sequence generator for next iteration
     
     nOrientations = nOrientsTot;
     if ~isempty(Orientations)
-      gridPhi = repmat(Orientations(:,1),[2^(iter-1),1]);
-      gridTheta = repmat(Orientations(:,2),[2^(iter-1),1]);
+      gridPhi = repmat(Orientations(1,:),[1,2^(iter-1)]);
+      gridTheta = repmat(Orientations(2,:),[1,2^(iter-1)]);
     else
-      gridPts = 2*cardamom_sobol_generate(1,nOrientations,skip)-1;
+      % continue the Sobol sequence after the points used so far
+      gridPts = 2*sobol1d(nOrientations,nOrientsTot)-1;
       gridPhi = sqrt(pi*nOrientations)*asin(gridPts);
       gridTheta = acos(gridPts);
     end
+    weight = weight(1)*ones(size(gridPhi));  % all orientations have equal weight
     iter = iter + 1;
   else
     spcAvg = spcNew;
-    minsTot = floor(toc/60);
-    if Opt.Verbosity
-      msg = sprintf('Done!\nTotal simulation time: %0d:%02.0f\n',minsTot,mod(toc,60));
-     fprintf(msg);
-    end
   end
 
 end
@@ -940,10 +960,10 @@ spcAvg = spcAvg*Par.dtSpin*M/(2*pi)*abs(fftAxis(2)-fftAxis(1));
 
 % set up horizontal sweep axis
 if FieldSweep
-  xAxis = linspace(Exp.Range(1),Exp.Range(2),Exp.nPoints);  % field axis, mT
+  xAxis = linspace(Exp.Field(1),Exp.Field(2),Exp.nPoints);  % field axis, mT
   unitstr = 'mT';
 else
-  xAxis = linspace(Exp.mwRange(1),Exp.mwRange(2),Exp.nPoints);  % frequency axis, GHz
+  xAxis = linspace(Exp.mwFreq(1),Exp.mwFreq(2),Exp.nPoints);  % frequency axis, GHz
   unitstr = 'GHz';
 end
 
@@ -957,6 +977,12 @@ end
 
 % Phase, harmonic and field modulation
 outspc = p_lineshape(xAxis,outspc,[0 0],derivsLeft,Exp.mwPhase,Exp,unitstr,0,true);
+
+% Interpolate onto the axis values given as a vector
+if ~isempty(xValues)
+  outspc = interp1(xAxis,outspc,xValues,'spline');
+  xAxis = xValues;
+end
 
 % average over trajectories for time-domain signal output
 TDSignal = mean(TDSignal, 2);
@@ -1000,6 +1026,9 @@ case 4
   varargout = {xAxis,outspc,TDSignal,t};
 end
 
+% Report performance
+logmsg(1,'=end=cardamom=====%s=================\n',elapsedtime(toc(startTime)));
+
 end
 %===============================================================================
 
@@ -1007,35 +1036,19 @@ end
 % Helper functions
 % -------------------------------------------------------------------------
 
-function updateuser(iOrient,nOrient,reverse)
-% Update user on progress
-
-persistent reverseStr
-
-if iOrient==0
-  reverseStr = '';
-  return
+function x = sobol1d(N,skip)
+% Points skip+1 to skip+N of the one-dimensional Sobol sequence, as a row vector
+% in [0,1). In one dimension, the Sobol sequence is the base-2 van der Corput
+% sequence in Gray-code order: point n is the Gray code of n with its bits
+% mirrored at the binary point.
+%   Antonov, Saleev, USSR Comput. Math. Math. Phys. 19, 252 (1979)
+%   https://doi.org/10.1016/0041-5553(79)90085-5
+n = uint32(skip+(0:N-1));
+g = bitxor(n,bitshift(n,-1));  % Gray code
+x = zeros(1,N);
+for b = 1:32
+  x = x + double(bitget(g,b))*2^-b;
 end
-
-secsElapsed = toc;
-minsElapsed =  floor(secsElapsed/60);
-avgTime = secsElapsed/iOrient;
-secsLeft = (nOrient - iOrient)*avgTime;
-minsLeft = floor(secsLeft/60);
-
-msg2 = sprintf('  Orientation %d/%d:\n',iOrient,nOrient); 
-msg3 = sprintf('   Time elapsed %02d:%02d:%02.0f (%0.3g s/orientation)\n', floor(minsElapsed/60), mod(minsElapsed,60), mod(secsElapsed,60),avgTime);
-msg4 = sprintf('   remaining %02d:%02d:%02.0f\n', floor(minsLeft/60), mod(minsLeft,60), mod(secsLeft,60));
-msg = [msg2 msg3 msg4];
-
-if reverse
-  fprintf([reverseStr msg]);
-else
-  fprintf(msg);
-end
-
-reverseStr = repmat(sprintf('\b'), 1, length(msg));
-
 end
 
 function  y = zeropad(x, M)

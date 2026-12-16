@@ -1,4 +1,4 @@
-function ok = test()
+function ok = test() %#ok<FNDEF>
 
 % Test correct sign of emission/absorption for non-Boltzmann populations
 % Low-field line must be in emission, the high-field line in absorption
@@ -8,7 +8,7 @@ Sys.g = [2 2 2];
 D = 0.06; E = 0.001;
 Sys.D = 100*clight/1e6*[-D/3 + E, -D/3 - E, 2*D/3];
 
-Exp = struct('mwFreq',9.67739,'nPoints',426,'Range',[260 430]);
+Exp = struct('mwFreq',9.67739,'nPoints',426,'Field',[260 430]);
 Exp.Harmonic = 0;
 pop = [1 0 0];
 Sys.initState = {pop,'zerofield'};

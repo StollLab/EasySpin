@@ -15,7 +15,7 @@
 %        mwFreq - spectrometer frequency [GHz]
 %        mwMode - 'parallel' or 'perpendicular' (default)
 %          direction of microwave field relative to static field
-%        Range - [Bmin Bmax] If set, compute only eigenfields
+%        Field - [Bmin Bmax] If set, compute only eigenfields
 %           between Bmin and Bmax. [mT] Default: [0 realmax]
 %           negative fields are possible (field along -z(Lab))
 %        Temperature - temperature [K]; if given, thermal
@@ -83,7 +83,6 @@ if isfield(Exp,'Detection')
 end
 
 DefaultExp.mwFreq = NaN;
-DefaultExp.Range = [0 realmax];
 DefaultExp.mwMode = 'perpendicular';
 DefaultExp.Temperature = NaN;
 
@@ -94,12 +93,12 @@ DefaultExp.SampleRotation = [];
 
 Exp = adddefaults(Exp,DefaultExp);
 
-if isnan(Exp.mwFreq), error('Exp.mwFreq missing!'); end
-
-if (diff(Exp.Range)<=0) || any(~isfinite(Exp.Range)) || ...
-   ~isreal(Exp.Range) || (numel(Exp.Range)~=2)
-  error('Invalid sweep range! Check Exp.Range.');
+if ~isnumeric(Exp.mwFreq) || ~isscalar(Exp.mwFreq) || ~isreal(Exp.mwFreq) || ~(Exp.mwFreq>0) || ~isfinite(Exp.mwFreq)
+  error('Exp.mwFreq is missing or not a single positive value. Give the microwave frequency in GHz.');
 end
+
+[~,fieldRange,Exp] = p_sweepaxis(Exp,{'Field'});
+if isempty(fieldRange), fieldRange = [0 realmax]; end
 
 if isempty(Exp.mwMode), Exp.mwMode = 'perpendicular'; end
 
@@ -160,11 +159,12 @@ else
 end
 
 % Build Liouville space operators.
-A = eyekron(H0) - kroneye(conj(H0)) + mwFreq*eye(length(H0)^2);
+I = eye(length(H0));
+A = kron(I,H0) - kron(conj(H0),I) + mwFreq*eye(length(H0)^2);
 
 % Check if is positive-definite. If yes, a simple eigenvalue
 % problem has to be solved, not the general one.
-E = diag(eig(A));
+E = eig(A);
 SimpleEigenproblem = all(E>0);
 if SimpleEigenproblem
   msg = 'reduced to simple eigenproblem';
@@ -191,7 +191,7 @@ for iOri = 1:nOrientations
   [xLab,yLab,zLab] = erot(Orientations(iOri,:),'rows');
   muzL = zLab(1)*mux + zLab(2)*muy + zLab(3)*muz;
 
-  B = - kroneye(conj(muzL)) + eyekron(muzL);
+  B = kron(I,muzL) - kron(conj(muzL),I);
   if SimpleEigenproblem, BB = A\B; end
 
   if computeIntensities
@@ -211,7 +211,7 @@ for iOri = 1:nOrientations
     % field range (negative eigenfields are resonances at negative fields)
     idx = (abs(imag(Fields))<Opt.RejectionRatio*abs(real(Fields))) & ...
       isfinite(Fields) & ...
-      (Fields>Exp.Range(1)) & (Fields<Exp.Range(2));
+      (Fields>fieldRange(1)) & (Fields<fieldRange(2));
     if ~any(idx)
       EigenFields{iOri} = [];
       Intensities{iOri} = [];
@@ -299,7 +299,7 @@ for iOri = 1:nOrientations
 
     inRange = (abs(imag(Fields))<Opt.RejectionRatio*abs(real(Fields))) & ...
       isfinite(Fields) & ...
-      (Fields>Exp.Range(1)) & (Fields<Exp.Range(2));
+      (Fields>fieldRange(1)) & (Fields<fieldRange(2));
     EigenFields{iOri} = real(Fields(inRange));
     Intensities = {[]};
     

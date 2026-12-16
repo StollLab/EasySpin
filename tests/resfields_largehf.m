@@ -4,7 +4,7 @@ function ok = resfields_largehf()
 
 A_MHz = 1475.4;
 Sys = struct('g',1.999,'Nucs','209Bi','A',A_MHz,'lw',0.5);
-Exp = struct('mwFreq',3.8,'nPoints',1e4,'Range',[50 450]);
+Exp = struct('mwFreq',3.8,'nPoints',1e4,'Field',[50 450]);
 Exp.SampleFrame = [0 0 0];
 Opt.Method='matrix';
 %pepper(Sys,Exp,Opt);

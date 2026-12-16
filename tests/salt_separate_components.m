@@ -1,4 +1,4 @@
-function ok = test()
+function ok = test() %#ok<FNDEF>
 
 % Test whether salt returns the correct number of subspectra
 % when Opt.separate='components'.
@@ -18,7 +18,7 @@ Sys3.lwEndor = 0.2;
 
 % Experimental settings
 Exp.Field = 3400;  % mT
-Exp.Range = [0 40];  % MHz
+Exp.rfFreq = [0 40];  % MHz
 
 Opt.Method = 'perturb2';
 

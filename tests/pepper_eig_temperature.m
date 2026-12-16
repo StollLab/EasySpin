@@ -1,4 +1,4 @@
-function ok = test(opt)
+function ok = test(opt) %#ok<FNDEF>
 
 % pepper with Method='eig' should include thermal populations
 % and give the same integral intensity as Method='matrix'
@@ -10,7 +10,7 @@ Sys.D = 3000;  % MHz
 Sys.lwpp = 20;  % mT
 
 Exp.mwFreq = 95;  % GHz
-Exp.Range = [2000 4800];  % mT
+Exp.Field = [2000 4800];  % mT
 Exp.Harmonic = 0;
 Exp.Temperature = 2;  % K
 

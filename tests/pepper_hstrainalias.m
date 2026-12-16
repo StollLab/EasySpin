@@ -1,8 +1,8 @@
-function ok = test()
+function ok = test() %#ok<FNDEF>
 
 % Sys.HStrain (older name) gives the same spectrum as Sys.lwAnisoG
 
-Exp = struct('mwFreq',9.5,'Range',[300 350]);
+Exp = struct('mwFreq',9.5,'Field',[300 350]);
 
 Sys = struct('g',[2.0 2.05 2.1],'lwAnisoG',[50 80 100]);
 [~,y1] = pepper(Sys,Exp);

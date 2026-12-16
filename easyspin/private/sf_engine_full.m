@@ -309,6 +309,16 @@ Field = Exp.Field;
 % takes seconds), so a single orientation runs without one.
 if nOrientations>1, maxWorkers = Inf; else, maxWorkers = 0; end
 
+% Report progress. The workers signal each completed orientation to the client,
+% since they finish them out of order.
+showProgress = logmsg>=1 && nOrientations>1;
+progressQueue = [];
+if showProgress
+  reportprogress(nOrientations,true);  % reset counter
+  progressQueue = parallel.pool.DataQueue;
+  afterEach(progressQueue,@(~)reportprogress(nOrientations,false));
+end
+
 parfor (iOrientation = 1 : nOrientations, maxWorkers)
 
   Sys_L = rotatesystem(Sys,Orientations(iOrientation,:)); % mol->lab frame
@@ -382,6 +392,8 @@ parfor (iOrientation = 1 : nOrientations, maxWorkers)
   timeAxis{iOrientation} = tAx;
   rawSignals{iOrientation} = sig;
   eventTimes{iOrientation} = evT;
+
+  if showProgress, send(progressQueue,iOrientation); end
 end
 
 if min(minWeight)<0.9
@@ -1077,6 +1089,24 @@ for t = 1:numel(tensors2rotate)
     end
   end
   Sys_L.(tFrame_) = ang_L2T;
+end
+
+end
+
+%===============================================================================
+% Counts and reports the completed orientations of the parallel loop
+function reportprogress(nOrientations,reset)
+
+persistent nCompleted
+
+if reset
+  nCompleted = 0;
+  return
+end
+
+nCompleted = nCompleted + 1;
+if mod(nCompleted,ceil(nOrientations/10))==0
+  logmsg(1,'  %d/%d orientations completed',nCompleted,nOrientations);
 end
 
 end

@@ -1,4 +1,4 @@
-function [ok,data] = test(opt,olddata)
+function [ok,data] = test(opt,olddata) %#ok<FNDEF>
 
 % Rotational invariance
 
@@ -8,7 +8,7 @@ Sys.A = 2*[-1.2,-0.8,2];
 Sys.lwEndor = 0.1;
 
 Exp.Field = 326.5;
-Exp.Range = [10 20];
+Exp.rfFreq = [10 20];
 
 Opt.Threshold = 1e-5;
 Opt.GridSize = [30 5];

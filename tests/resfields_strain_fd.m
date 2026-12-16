@@ -1,4 +1,4 @@
-function ok = test()
+function ok = test() %#ok<FNDEF>
 
 % Strain widths from resfields (field domain) against widths computed from
 % finite differences. For each resonance at field B, the derivatives of the
@@ -14,7 +14,7 @@ c=c+1; S{c} = struct('S',1,'D',[1000 200],'DFrame',ang,'StrainPars',{{'D(1)','D(
 c=c+1; S{c} = struct('S',[1/2 1/2],'g',[2 2.1],'J',100,'dip',20,'StrainPars',{{'g(2)','J'}},'StrainFWHM',[0.01 5]);
 
 Exp.mwFreq = 9.5;
-Exp.Range = [100 500];
+Exp.Field = [100 500];
 Exp.SampleFrame = [0.2 0.9 0.4];
 Opt.FuzzLevel = 0; % no random noise, for finite differences
 Opt.ModellingAccuracy = 1e-12; % accurate eigenvectors at the resonance fields

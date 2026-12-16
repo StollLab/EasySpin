@@ -1,4 +1,4 @@
-function ok = test()
+function ok = test() %#ok<FNDEF>
 
 Afull = [6 3 2; 2 5 2; 4 3 10]*10;
 Aeig = eig(Afull).';
@@ -8,7 +8,7 @@ Sys.Nucs = '1H';
 Sys.lwpp = 0.1;
 
 Exp.mwFreq = 9.5;
-Exp.Range = [337 341];
+Exp.Field = [337 341];
 
 Sys.A = Afull;
 [x1,y1] = garlic(Sys,Exp);

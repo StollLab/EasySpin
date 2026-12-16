@@ -1,4 +1,4 @@
-function ok = test()
+function ok = test() %#ok<FNDEF>
 
 % Compare intensites between matrix diagonalization and
 % perturbation theory
@@ -17,7 +17,7 @@ MnBsp.A = [250];
 MnBsp.lwAnisoG=10;
 
 Endor.Field=1234.5;
-Endor.Range=[100 150];
+Endor.rfFreq=[100 150];
 Endor.SampleFrame = [0 0 0];
 
 [PosMD,IntMD]=endorfrq(MnBsp,Endor,OptMD);

@@ -1,9 +1,9 @@
-function [ok,data] = test(opt,olddata)
+function [ok,data] = test(opt,olddata) %#ok<FNDEF>
 
 Sys.lwpp = 0.5;
 Sys.g = [2 2.02];
 Exp.mwFreq = 9.7;
-Exp.CenterSweep = [346 20];
+Exp.Field = [336 356];
 Exp.ModAmp = 5;
 Opt = struct('Verbosity',opt.Verbosity);
 [x,y] = pepper(Sys,Exp,Opt);

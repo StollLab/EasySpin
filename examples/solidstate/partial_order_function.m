@@ -11,7 +11,7 @@ Sys.lwpp = 0.8;  % mT
 
 % Experimental parameters
 Exp.mwFreq = 9.5;  % GHz
-Exp.Range = [300 350];  % mT
+Exp.Field = [300 350];  % mT
 Exp.Harmonic = 0;  % absorption spectra, for visual clarity
 
 % Options

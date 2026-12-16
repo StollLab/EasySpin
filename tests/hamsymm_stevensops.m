@@ -1,4 +1,4 @@
-function ok = test()
+function ok = test() %#ok<FNDEF>
 
 %======================================================
 % D vs. Stevens operators
@@ -20,9 +20,8 @@ S2 = hamsymm(Sys1);
 ok(1) = strcmp(S1,'D2h') && strcmp(S2,'D2h');
 
 
-Sys.ZB11.l = 0;
-Sys.ZB11.vals = 1;
-Sys1.ZB11 = Sys.ZB11;
+% Adding a zero term forces eigenvalue analysis
+Sys1.B1 = [0 0 0];
 S1 = hamsymm(Sys);
 S2 = hamsymm(Sys1);
 ok(2) = strcmp(S1,'D2h') && strcmp(S2,'D2h');

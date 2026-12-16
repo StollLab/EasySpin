@@ -1,11 +1,11 @@
-function [ok,data] = test(opt,olddata)
+function [ok,data] = test(opt,olddata) %#ok<FNDEF>
 
 % Regression test: ISC triplet state
 %===============================================
 
 % Spin system and experimental parameters
 Sys = struct('S',1,'g',2,'lw',0.3,'D',[1000 -250]);
-Exp = struct('mwFreq',9.5,'Range',[290 390],'Harmonic',0);
+Exp = struct('mwFreq',9.5,'Field',[290 390],'Harmonic',0);
 
 % User-specified population vector
 Sys.initState = {[0.1 0.5 0.4],'zerofield'};
@@ -17,7 +17,7 @@ Opt = struct;
 
 % Frequency sweep
 Sys.lw = unitconvert(Sys.lw,'mT->MHz');
-Expf = struct('Field',340,'mwRange',[8 11]);
+Expf = struct('Field',340,'mwFreq',[8 11]);
 
 [f,spcf] = pepper(Sys,Expf,Opt);
 

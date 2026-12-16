@@ -87,29 +87,3 @@ end
 F = reshape(coefs,size(ri));
 
 end
-
-%=============================================================================
-% Test against csape from the Spline Toolbox
-function test1
-clear, spparms('autommd',0);
-n = 10; m = 10;
-nn = 5000;
-r = 1:n; c = 1:m; z = rand(n,m);
-rr = 1 + rand(1,nn)*(n-1);
-cc = 1 + rand(1,nn)*(m-1);
-% not-a-knot along both directions
-t = cputime; zz1 = fnval(csape({r,c},z,'n'),[rr;cc]); t1 = cputime - t;
-t = cputime; zz2 = esspline2d(z,rr,cc); t2 = cputime - t;
-fprintf('(n,n): error %f, relative time %f\n',max(abs(zz1(:)-zz2(:))), t2/t1);
-% zero-endslope along rows, natural along cols
-zcs = zeros(n,m+1); zcs(:,2:end) = z; zcs(end,end+1) = 0;
-t = cputime; zz1 = fnval(csape({r,c},zcs,{'n','c'}),[rr;cc]); t1 = cputime - t;
-t = cputime; zz2 = esspline2d(z,rr,cc,[0 1]); t2 = cputime - t;
-fprintf('(n,z): error %f, relative time %f\n',max(abs(zz1(:)-zz2(:))), t2/t1);
-% periodic along rows, zero-endslopes along cols
-z1 = z; z1(:,end) = z(:,1);
-zcs = zeros(n+1,m); zcs(2:end,:) = z1; zcs(end+1,end) = 0;
-t = cputime; zz1 = fnval(csape({r,c},zcs,{'c','p'}),[rr;cc]); t1 = cputime - t;
-t = cputime; zz2 = esspline2d(z1,rr,cc,[1 2]); t2 = cputime - t;
-fprintf('(z,p): error %f, relative time %f\n',max(abs(zz1(:)-zz2(:))), t2/t1);
-end
