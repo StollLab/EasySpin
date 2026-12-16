@@ -1,6 +1,6 @@
 % sf_engine_manifold  Manifold engine of saffron
 %
-%   [y,info] = sf_engine_manifold(Sys,Exp,Opt,Orientations)
+%   [y,info] = sf_engine_manifold(Sys,Exp,Opt,Sim,Orientations)
 %
 %   Simulates a pulse EPR signal as a sum over electron coherence transfer
 %   pathways, in the nuclear subspaces of the electron spin manifolds. This
@@ -15,13 +15,18 @@
 %       DetFreq       detection frame frequency (GHz), optional, default
 %                     mwFreq (needs mwFreq)
 %       OriWeights    weights of the orientations, sum 1
+%       Sequence, nPoints, Dim1, Dim2, ...   and the other fields used by
+%                     sf_parsesequence, for re-parsing the sequence at each
+%                     point of point-by-point dimensions
 %     Opt           options, parsed by saffron; uses
-%       fastSeq       parsed sequence, from sf_parsesequence
-%       fastExp       canonical experiment, for re-parsing the sequence at
-%                     each point of point-by-point dimensions
 %       Nuclei, ProductRule, Transitions, OriThreshold, OffsetTolerance,
-%       Expand, Binning, Relaxation    see the saffron documentation
+%       Expand, Binning, IdealPulses, Relaxation, rfEnhancement
+%                     see the saffron documentation
 %       crystalSample, nOctants   sample type and grid octants
+%     Sim           data computed by saffron (see saffron_single); uses
+%       seq           parsed sequence, from sf_parsesequence
+%       rfGammaRef    gyromagnetic ratio (MHz/mT) for nominal RF flip
+%                     angles, empty if there is no magnetic nucleus
 %     Orientations  orientations (phi,theta,chi) in radians, one per row
 %
 %   Output:
@@ -118,9 +123,9 @@
 %       original          position of the original entry of a field-reversed
 %                         partner in this slice, 0 if not present, 1 x K
 
-function [y,info] = sf_engine_manifold(Sys,Exp,Opt,Orientations)
+function [y,info] = sf_engine_manifold(Sys,Exp,Opt,Sim,Orientations)
 
-seq = Opt.fastSeq;
+seq = Sim.seq;
 nOrientations = size(Orientations,1);
 info = struct;
 
@@ -143,13 +148,13 @@ if T1<0 || T2<0 || ~isreal(T1) || ~isreal(T2)
 end
 if T1==0, T1 = Inf; end
 if T2==0, T2 = Inf; end
-if isfield(Opt,'Relaxation') && ~isempty(Opt.Relaxation) && ~any(Opt.Relaxation)
+if ~any(Opt.Relaxation)
   T1 = Inf; T2 = Inf;
 end
 relaxation = ~isinf(T1) || ~isinf(T2);
 
 isENDOR = any(seq.kind==2);
-rfEnhancement = ~isfield(Opt,'rfEnhancement') || Opt.rfEnhancement;
+rfEnhancement = Opt.rfEnhancement;
 
 % Nuclei included in the nuclear subspaces
 %-------------------------------------------------------------------------------
@@ -684,12 +689,12 @@ if isfield(Opt,'Expand') && ~isempty(Opt.Expand), expandFactor = Opt.Expand; end
 
 if isENDOR
   % RF field amplitude B2 (mT): given, or nominal from the flip angle for
-  % the reference nucleus (rfGammaRef, see saffron)
+  % the reference nucleus (Sim.rfGammaRef)
   rfPulse = seq.Pulse(seq.isRF);
   if ~isempty(rfPulse.B2)
     rf.B2 = rfPulse.B2;
-  elseif isfield(Opt,'rfGammaRef')
-    rf.B2 = rfPulse.Flip/(2*pi*rfPulse.tp*Opt.rfGammaRef);
+  elseif ~isempty(Sim.rfGammaRef)
+    rf.B2 = rfPulse.Flip/(2*pi*rfPulse.tp*Sim.rfGammaRef);
   else
     error('RF pulses need B2 (in mT), or a nucleus to define a nominal flip angle.');
   end
@@ -710,7 +715,7 @@ else
     for iPt = 1:prod(nPts)
       sub = cell(1,numel(kind3));
       [sub{:}] = ind2sub([nPts 1],iPt);
-      Expk = Opt.fastExp;
+      Expk = Exp;
       if ~isempty(seq.echoOrders), Expk.Pathways = seq.echoOrders; end
       pulseIdx = find(cellfun(@isstruct,Expk.Sequence));
       delayIdx = find(~cellfun(@isstruct,Expk.Sequence));
@@ -739,11 +744,10 @@ else
       Expk.nPoints = seq.nPoints(keepDims);
       for d = 1:numel(seq.kind), Expk = rmfield(Expk,sprintf('Dim%d',d)); end
       for j = 1:numel(keepDims)
-        Expk.(sprintf('Dim%d',j)) = Opt.fastExp.(sprintf('Dim%d',keepDims(j)));
+        Expk.(sprintf('Dim%d',j)) = Exp.(sprintf('Dim%d',keepDims(j)));
       end
       if isempty(Expk.nPoints), Expk = rmfield(Expk,'nPoints'); end
-      idealPulses = isfield(Opt,'IdealPulses') && Opt.IdealPulses;
-      [seqk,reasons] = sf_parsesequence(Expk,idealPulses,Opt.Relaxation);
+      [seqk,reasons] = sf_parsesequence(Expk,Opt.IdealPulses,Opt.Relaxation);
       if ~isempty(reasons)
         error('The manifold engine cannot simulate point %d: %s.',iPt,strjoin(reasons,', '));
       end

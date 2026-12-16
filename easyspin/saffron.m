@@ -150,6 +150,7 @@ end
 separateComponentSpectra = separateOutput==2;
 
 if ~isfield(Opt,'IsoCutoff'), Opt.IsoCutoff = 1e-4; end
+if ~isfield(Opt,'IdealPulses'), Opt.IdealPulses = false; end
 
 
 %===============================================================================
@@ -389,7 +390,6 @@ end
 if isfield(Opt,'Relaxation') && ~isscalar(Opt.Relaxation) && numel(Opt.Relaxation)~=numel(Exp.Sequence)
   error('Opt.Relaxation must be a single value or have one entry per element of Exp.Sequence (%d).',numel(Exp.Sequence));
 end
-Opt.relaxationFromSys = ~isfield(Opt,'Relaxation');
 if ~isfield(Opt,'GridSize'), Opt.GridSize = 30+1; end
 if numel(Opt.GridSize)>1
   error('Only one number allowed in Opt.GridSize. saffron does not support interpolation.');
@@ -399,7 +399,6 @@ if Opt.GridSize<7
 end
 if ~isfield(Opt,'Window'), Opt.Window = 'ham+'; end
 if ~isfield(Opt,'ZeroFillFactor'), Opt.ZeroFillFactor = 2; end
-if ~isfield(Opt,'IdealPulses'), Opt.IdealPulses = false; end
 if ~isfield(Opt,'OffsetTolerance') || isempty(Opt.OffsetTolerance)
   Opt.OffsetTolerance = 1e-6;
 end
@@ -411,55 +410,50 @@ end
 % Choose the simulation engine
 %===============================================================================
 autoMethod = ~isfield(Opt,'Method') || isempty(Opt.Method) || strcmp(Opt.Method,'auto');
-[Opt.Method,methodReason,seq,engineReasons] = sf_selectengine(Sys,Exp,Opt);
+[method,methodReason,seq,engineReasons] = sf_selectengine(Sys,Exp,Opt);
 if autoMethod && ~isempty(engineReasons)
-  logmsg(1,'Simulation engine: %s, since the manifold engine does not support',Opt.Method);
+  logmsg(1,'Simulation engine: %s, since the manifold engine does not support',method);
   for iReason = 1:numel(engineReasons)
     logmsg(1,'  - %s',engineReasons{iReason});
   end
 else
-  logmsg(1,'Simulation engine: %s %s',Opt.Method,methodReason);
+  logmsg(1,'Simulation engine: %s %s',method,methodReason);
 end
-manifoldEngine = strcmp(Opt.Method,'manifold');
+manifoldEngine = strcmp(method,'manifold');
+
+% Set up the data for the simulation engine
+%===============================================================================
+% Sim holds everything that is computed here, once for all components and
+% isotopologues, and used by the simulation engine (see saffron_single for
+% the fields). Opt holds only the options.
+Sim = struct;
+Sim.method = method;
 
 % Reference gyromagnetic ratio (MHz/mT) for nominal RF flip angles, the same
 % for all components and isotopologues (one RF field B2)
 if iscell(Sys), Sys1 = Sys{1}; else, Sys1 = Sys; end
-gammaRef = rfReferenceGamma(Sys1);
-if ~isempty(gammaRef), Opt.rfGammaRef = gammaRef; end
+Sim.rfGammaRef = rfReferenceGamma(Sys1);
 
 if manifoldEngine
-  Opt.fastSeq = seq;
-  Opt.fastExp = Exp;
+  Sim.seq = seq;
   pathwaySeq = seq;
 else
-  % Full engine: set up events and indirect dimensions
-  ExpProp = Exp;
-  if isfield(ExpProp,'DetOperator')
-    Opt.DetOperator = ExpProp.DetOperator;
-    ExpProp = rmfield(ExpProp,'DetOperator');
-  end
   % Propagation runs of the phase cycle, and events and indirect dimensions
   % with the wave forms of all settings of each pulse in the phase cycle
-  [cycleSettings,cycleRuns] = phaseCycleRuns(ExpProp,sum(cellfun(@isstruct,Exp.Sequence)));
-  logmsg(1,'  phase cycle: %d propagation run(s)',numel(cycleRuns));
-  ExpProp = rmfield(ExpProp,intersect(fieldnames(ExpProp),{'PhaseCycle'}));
-  ExpProp.pulseCycles = cycleSettings;
+  [Sim.pulsePhases,Sim.cycleRuns] = phaseCycleRuns(Exp,sum(cellfun(@isstruct,Exp.Sequence)));
+  logmsg(1,'  phase cycle: %d propagation run(s)',numel(Sim.cycleRuns));
   % Upper bound on the transition frequencies, for the time step of RF
   % pulses in the lab frame with the hyperfine enhancement (see rfTimeStep
   % in sf_buildevents)
   if hasRF && Opt.rfEnhancement
-    Opt.maxTransitionFreq = maxTransitionFrequency(Sys,Exp.Field,Opt.IsoCutoff);
+    Sim.maxTransitionFreq = maxTransitionFrequency(Sys,Exp.Field,Opt.IsoCutoff);
   end
-  [Events,Vary,Opt] = sf_buildevents(ExpProp,Opt);
-  Opt.propEvents = Events;
-  Opt.propVary = Vary;
-  Opt.propCycleRuns = cycleRuns;
+  [Sim.Events,Sim.Vary] = sf_buildevents(Exp,Opt,Sim);
   % Pathways of a single EPR transition (info.Pathways): one electron spin
   % with S = 1/2 in each component
   if iscell(Sys), SysList = Sys; else, SysList = {Sys}; end
   spinHalf = all(cellfun(@(S_) ~isfield(S_,'S') || isequal(S_.S,1/2),SysList));
-  [Opt.propPathways,pathwaySeq] = sf_pathwayorders(Exp,Opt.IdealPulses,spinHalf);
+  [Sim.pathwayOrders,pathwaySeq] = sf_pathwayorders(Exp,Opt.IdealPulses,spinHalf);
 end
 
 %===============================================================================
@@ -467,7 +461,8 @@ end
 %===============================================================================
 autoRange = false;
 includeInverseDomain = true;
-[~,data,info] = compisoloop(@saffron_single,Sys,Exp,Opt,autoRange,true,separateComponentSpectra,includeInverseDomain);
+simulate = @(Sys,Exp,Opt) saffron_single(Sys,Exp,Opt,Sim);
+[~,data,info] = compisoloop(simulate,Sys,Exp,Opt,autoRange,true,separateComponentSpectra,includeInverseDomain);
 
 %===============================================================================
 % Axes, output arrangement, processing
@@ -480,7 +475,7 @@ if isscalar(x), x = x{1}; end
 if isempty(x), x = []; end
 
 info.Exp = Exp;
-info.Method = Opt.Method;
+info.Method = method;
 info.MethodReason = methodReason;
 
 % Contributing coherence pathways (alpha and beta populations both have
@@ -533,7 +528,7 @@ end
 %===============================================================================
 % saffron_single  Simulate a single isotopologue of a single component
 %
-%   [x_out,y_out,info] = saffron_single(Sys,Exp,Opt)
+%   [x_out,y_out,info] = saffron_single(Sys,Exp,Opt,Sim)
 %
 %   Validates the spin system, sets up the orientations, and runs the
 %   simulation engine. Called by saffron via compisoloop.
@@ -541,16 +536,25 @@ end
 %   Input:
 %     Sys    spin system of a single isotopologue
 %     Exp    experiment, parsed by saffron
-%     Opt    options, parsed by saffron, including
-%       Method             'manifold' or 'full'
-%       relaxationFromSys  true if the user did not give Opt.Relaxation
-%       fastSeq, fastExp   parsed sequence and experiment (manifold engine)
-%       propEvents, propVary, propCycleRuns, propPathways
-%                          events and indirect dimensions with all
-%                          settings of the pulses in the phase cycle, the
-%                          propagation runs of the phase cycle (see
-%                          phaseCycleRuns), and electron coherence orders
-%                          of the selected pathways (full engine)
+%     Opt    options, parsed by saffron
+%     Sim    data computed by saffron for the simulation engine, the same
+%            for all components and isotopologues, with fields
+%       method             engine, 'manifold' or 'full'
+%       rfGammaRef         gyromagnetic ratio (MHz/mT) for nominal RF flip
+%                          angles, from rfReferenceGamma; empty if there is
+%                          no magnetic nucleus
+%      manifold engine only:
+%       seq                parsed sequence, from sf_parsesequence
+%      full engine only:
+%       pulsePhases, cycleRuns   phases of each pulse in the phase cycle and
+%                          propagation runs, from phaseCycleRuns
+%       maxTransitionFreq  upper bound on the transition frequencies (MHz),
+%                          from maxTransitionFrequency; only with RF pulses
+%                          and Opt.rfEnhancement
+%       Events, Vary       events and indirect dimensions, from
+%                          sf_buildevents
+%       pathwayOrders      electron coherence orders of the selected
+%                          pathways, from sf_pathwayorders
 %
 %   Output:
 %     x_out  always empty (saffron computes the axes)
@@ -558,9 +562,9 @@ end
 %     info   structure from the engine, with additional fields
 %       SinglePointDetection  always true
 %       relaxation            true if relaxation is on (full engine)
-function [x_out,y_out,info] = saffron_single(Sys,Exp,Opt)
+function [x_out,y_out,info] = saffron_single(Sys,Exp,Opt,Sim)
 
-manifoldEngine = strcmp(Opt.Method,'manifold');
+manifoldEngine = strcmp(Sim.method,'manifold');
 x_out = [];
 
 %===============================================================================
@@ -585,9 +589,8 @@ if isfield(Sys,'n') && any(Sys.n~=1)
 end
 
 % Relaxation: on if not given and the spin system has nonzero relaxation times
-relaxation = (isfield(Sys,'T1') && any(Sys.T1(:))) || (isfield(Sys,'T2') && any(Sys.T2(:)));
-if Opt.relaxationFromSys
-  Opt.Relaxation = relaxation;
+if ~isfield(Opt,'Relaxation')
+  Opt.Relaxation = (isfield(Sys,'T1') && any(Sys.T1(:))) || (isfield(Sys,'T2') && any(Sys.T2(:)));
 end
 
 % Set up grid
@@ -604,9 +607,9 @@ end
 Exp.OriWeights = Exp.OriWeights/sum(Exp.OriWeights);
 
 if manifoldEngine
-  [y_out,info] = sf_engine_manifold(Sys,Exp,Opt,Orientations);
+  [y_out,info] = sf_engine_manifold(Sys,Exp,Opt,Sim,Orientations);
 else
-  [y_out,info] = sf_engine_full(Sys,Exp,Opt,Orientations,nOrientations,averageOverChi);
+  [y_out,info] = sf_engine_full(Sys,Exp,Opt,Sim,Orientations,nOrientations,averageOverChi);
   info.relaxation = any(Opt.Relaxation);
 end
 
@@ -1486,7 +1489,7 @@ if ischar(Exp.Sequence) || isstring(Exp.Sequence)
     'Give the pulse sequence explicitly in Exp.Sequence, with the pulse strength ' ...
     'as Amplitude (nutation frequency in MHz).']);
 end
-if isfield(Opt,'IdealPulses') && Opt.IdealPulses
+if Opt.IdealPulses
   error('Opt.IdealPulses is not supported for electron spins S > 1/2. Use finite pulses.');
 end
 msgAmplitude = ['give its strength as Amplitude (nutation frequency nu1 in MHz, ' ...

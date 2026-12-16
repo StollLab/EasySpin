@@ -1,6 +1,6 @@
 % sf_engine_full  Full engine of saffron
 %
-%   [y,info] = sf_engine_full(Sys,Exp,Opt,Orientations,nOrientations,averageOverChi)
+%   [y,info] = sf_engine_full(Sys,Exp,Opt,Sim,Orientations,nOrientations,averageOverChi)
 %
 %   Propagates the density matrix of the full spin system in time (with
 %   sf_propagate), for each orientation, and averages over orientations.
@@ -10,21 +10,24 @@
 %     Exp             experiment, parsed by saffron; uses
 %       Field           magnetic field (mT)
 %       OriWeights      weights of the orientations
-%       mwFreq, DetFreq, DetPhase  microwave and detection frame frequency
-%                       (GHz), and detection phases
-%       nPoints, DetWindow, DetIntegrate, Sequence
-%     Opt             options, parsed by saffron, including
-%       propEvents      events, with the wave forms of all settings of the
+%       mwFreq, DetFreq, DetPhase, DetOperator  microwave and detection
+%                       frame frequency (GHz), detection phases and operators
+%       nPoints, DetWindow, DetIntegrate, Sequence, rfPhaseLocked
+%     Opt             options, parsed by saffron; uses
+%       Relaxation      relaxation on/off, one value or one per element of
+%                       Exp.Sequence
+%       rfEnhancement   true to include the hyperfine enhancement of RF
+%                       pulses
+%       crystalSample, nOctants   sample type and grid octants
+%     Sim             data computed by saffron (see saffron_single); uses
+%       Events          events, with the wave forms of all settings of the
 %                       pulses in the phase cycle, from sf_buildevents
-%       propVary        indirect dimensions, from sf_buildevents
-%       propCycleRuns   propagation runs of the phase cycle: settings of
+%       Vary            indirect dimensions, from sf_buildevents
+%       cycleRuns       propagation runs of the phase cycle: settings of
 %                       each pulse and signal weight, from phaseCycleRuns
 %                       in saffron
-%       propPathways    electron coherence orders of the selected pathways,
+%       pathwayOrders   electron coherence orders of the selected pathways,
 %                       from sf_pathwayorders in saffron
-%       FrameShift      simulation frame frequency (GHz), from sf_buildevents
-%       Relaxation      relaxation on/off, one value or one per event
-%       relaxationFromSys  true if the user did not give Opt.Relaxation
 %     Orientations    orientations (phi,theta,chi) in radians, one per row
 %     nOrientations   number of orientations
 %     averageOverChi  true if the orientations are averaged over the third
@@ -42,44 +45,33 @@
 %                      orientations of a partial-sphere grid were added,
 %                      "none" otherwise
 
-function [y,info] = sf_engine_full(Sys,Exp,Opt,Orientations,nOrientations,averageOverChi)
+function [y,info] = sf_engine_full(Sys,Exp,Opt,Sim,Orientations,nOrientations,averageOverChi)
 
 info = struct;
-Events = Opt.propEvents;
-Vary = Opt.propVary;
-cycleRuns = Opt.propCycleRuns;
-pathwayOrders = Opt.propPathways;
-Opt = rmfield(Opt,{'propEvents','propVary','propCycleRuns','propPathways'});
+Events = Sim.Events;
+Vary = Sim.Vary;
+cycleRuns = Sim.cycleRuns;
+pathwayOrders = Sim.pathwayOrders;
 nCycleRuns = numel(cycleRuns);
 
-if ~isscalar(Opt.Relaxation) || Opt.relaxationFromSys
+% A single relaxation setting applies to all events. If the user did not
+% give Opt.Relaxation, it depends on the spin system (see saffron_single),
+% so sf_buildevents could not set it. Settings per element of Exp.Sequence
+% are already in the events.
+if isscalar(Opt.Relaxation)
   for iEvent = 1:numel(Events)
-    if isscalar(Opt.Relaxation)
-      Events{iEvent}.Relaxation = Opt.Relaxation;
-    else
-      Events{iEvent}.Relaxation = Opt.Relaxation(iEvent);
-    end
+    Events{iEvent}.Relaxation = Opt.Relaxation;
   end
 end
 
 logmsg(1,'-processing Sys structure------------------------------');
 
-% Detection frame (validated in saffron)
-if isfield(Exp,'DetFreq') && ~isempty(Exp.DetFreq)
-  Opt.DetFreq = Exp.DetFreq;
-elseif isfield(Exp,'mwFreq')
-  Opt.DetFreq = Exp.mwFreq;
-else
-  Opt.DetFreq = 0;  % no microwave carrier: lab frame
-end
-if isfield(Exp,'DetPhase')
-  Opt.DetPhase = Exp.DetPhase;
-end
+[Sys, Sigma, Det, Events, Relaxation] = sf_propagationsetup(Sys,Exp,Opt,Events);
 
-[Sys, Sigma, Det, Events, Relaxation] = sf_propagationsetup(Sys,Events,Opt);
-
-% Simulation frame: shift by the frame frequency along the total electron Sz
-shiftedFrame = Opt.FrameShift~=0;
+% Simulation frame: shift by the frame frequency along the total electron
+% Sz (the same for all events)
+frameShift = Events{1}.FrameShift;  % GHz
+shiftedFrame = frameShift~=0;
 if shiftedFrame
   logmsg(1,'  using secular Hamiltonian (shifted simulation frame)');
 end
@@ -272,7 +264,7 @@ end
 % rfOperators), and average over the RF field direction in powders (see
 % rfDirectionAverage): over half a turn with a random RF phase (n and -n
 % differ only by the RF phase pi), over a full turn with a phase-locked RF
-rfEnhancement = ~isfield(Opt,'rfEnhancement') || Opt.rfEnhancement;
+rfEnhancement = Opt.rfEnhancement;
 if rfRandomPhase
   chiRange = pi;
 else
@@ -355,7 +347,7 @@ parfor (iOrientation = 1 : nOrientations, maxWorkers)
     Sigma_(~keep) = 0;
   end
 
-  Ham = Ham - Opt.FrameShift*1e3*Sz_total;  % simulation frame (MHz)
+  Ham = Ham - frameShift*1e3*Sz_total;  % simulation frame (MHz)
 
   % Relaxation superoperator, in the product basis and in the eigenbasis V
   % of Ham (the latter for the nuclear RF frame)

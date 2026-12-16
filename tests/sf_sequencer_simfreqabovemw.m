@@ -12,12 +12,12 @@ Exp.Field = 340;
 Exp.mwFreq = 9.5;  % GHz
 
 Opt.SimFreq = 10;  % GHz, 0.5 GHz above the pulses
-[~,~,OptAbove] = runprivate('sf_buildevents',Exp,Opt);
+[~,~,SetupAbove] = runprivate('sf_buildevents',Exp,Opt);
 Opt.SimFreq = 9;   % GHz, 0.5 GHz below the pulses
-[~,~,OptBelow] = runprivate('sf_buildevents',Exp,Opt);
+[~,~,SetupBelow] = runprivate('sf_buildevents',Exp,Opt);
 
-ok(1) = OptAbove.IntTimeStep>0;
-ok(2) = OptAbove.IntTimeStep==OptBelow.IntTimeStep;
+ok(1) = SetupAbove.IntTimeStep>0;
+ok(2) = SetupAbove.IntTimeStep==SetupBelow.IntTimeStep;
 
 % A sufficiently small user-provided time step is accepted
 Opt.SimFreq = 10;

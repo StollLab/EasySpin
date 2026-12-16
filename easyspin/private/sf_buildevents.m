@@ -1,6 +1,7 @@
 % sf_buildevents  Build events and indirect dimensions for the full engine
 %
-%   [Events,Vary,Opt] = sf_buildevents(Exp,Opt)
+%   [Events,Vary,Setup] = sf_buildevents(Exp,Opt)
+%   [Events,Vary,Setup] = sf_buildevents(Exp,Opt,Sim)
 %
 %   Parses the pulse sequence specified in Exp, using settings from Opt, to
 %   create the Events and Vary structures needed for the simulation by
@@ -21,23 +22,25 @@
 %       mwPolarization      'linear' (default) or 'circular'
 %       ResonatorFrequency, ResonatorQL, FrequencyResponse, ResonatorMode
 %                           resonator, see resonator()
-%       pulseCycles         phases of each pulse in the phase cycle, cell
-%                           array with one element per pulse, one phase
-%                           (radians, added to Pulse.Phase) per row;
-%                           optional, default 0
 %     Opt  options structure, with fields
-%       rfGammaRef          gyromagnetic ratio (MHz/mT) for nominal RF flip
-%                           angles
-%       rfEnhancement       true (default) to include the hyperfine
-%                           enhancement of RF pulses
-%       maxTransitionFreq   upper bound on the transition frequencies (MHz)
-%                           of the spin systems; needed for RF pulses in the
-%                           lab frame with rfEnhancement (see rfTimeStep)
+%       rfEnhancement       true to include the hyperfine enhancement of RF
+%                           pulses; needed for RF pulses
 %       SimFreq             simulation frame frequency (GHz), optional
 %       IntTimeStep         integration time step (µs), optional
 %       Relaxation          true/false, or one value per element of
 %                           Exp.Sequence, to turn on relaxation during
 %                           the events
+%     Sim  data computed by saffron (see saffron_single), optional, with
+%          optional fields
+%       pulsePhases         phases of each pulse in the phase cycle, cell
+%                           array with one element per pulse, one phase
+%                           (radians, added to Pulse.Phase) per row;
+%                           default 0
+%       rfGammaRef          gyromagnetic ratio (MHz/mT) for nominal RF flip
+%                           angles, needed for RF pulses without B2
+%       maxTransitionFreq   upper bound on the transition frequencies (MHz)
+%                           of the spin systems; needed for RF pulses in the
+%                           lab frame with rfEnhancement (see rfTimeStep)
 %
 %   Output:
 %     Events  cell array of structures, one per event (the elements of
@@ -60,7 +63,7 @@
 %       Ideal               true for ideal pulses
 %       Channel             'mw' or 'rf'
 %       PhaseCycle          phases (radians), one row per phase cycle step
-%                           (from Exp.pulseCycles)
+%                           (from Sim.pulsePhases)
 %       FrameOffset         carrier frequency (GHz) in the simulation frame;
 %                           for RF pulses, see rfFrameParameters
 %       FrameFreq, FrameBand  RF pulses only: in a shifted simulation frame,
@@ -82,13 +85,15 @@
 %                           (waveforms and time axes), array Ringing (if
 %                           any), and, for RF pulses, FrameOffsets,
 %                           FrameFreqs, FrameBands and TimeSteps
-%     Opt     input structure, with the fields
+%     Setup   structure with the settings used, with fields
 %       SinglePointDetection  true for single-point detection
 %       FrameShift            simulation frame frequency (GHz)
 %       IntTimeStep           integration time step (µs)
 
 
-function varargout = sf_buildevents(Exp,Opt)
+function [Events,Vary,Setup] = sf_buildevents(Exp,Opt,Sim)
+
+if nargin<3, Sim = struct; end
 
 logmsg(1,'-parsing pulse sequence-----------------------------');
 
@@ -104,8 +109,6 @@ if isfield(Exp,'rfFreq')
 else
   rfCarrier = 0;
 end
-
-Opt.SinglePointDetection = false;
 
 pulsePositions = find(cellfun(@isstruct,Exp.Sequence));
 
@@ -157,7 +160,7 @@ if detectWholeSequence
   logmsg(1,'  detection during the whole sequence');
   detectEvents = true(1,numel(Exp.Sequence));
   % a sequence of a single zero-length delay is a single point
-  Opt.SinglePointDetection = isscalar(Exp.Sequence) && ~isstruct(Exp.Sequence{1}) && Exp.Sequence{1}==0;
+  Setup.SinglePointDetection = isscalar(Exp.Sequence) && ~isstruct(Exp.Sequence{1}) && Exp.Sequence{1}==0;
 else
   % Update Exp.Sequence based on Exp.DetWindow (saffron checks that the
   % window does not overlap with a pulse)
@@ -170,8 +173,8 @@ else
     % if the last Sequence entry is a free-evolution period, adjust its time
     Exp.Sequence{end} = Exp.Sequence{end} + Exp.DetWindow(1);
   end
-  Opt.SinglePointDetection = isscalar(Exp.DetWindow) || Exp.DetWindow(1) == Exp.DetWindow(2);
-  if Opt.SinglePointDetection
+  Setup.SinglePointDetection = isscalar(Exp.DetWindow) || Exp.DetWindow(1) == Exp.DetWindow(2);
+  if Setup.SinglePointDetection
     Exp.Sequence{end+1} = 0;
     logmsg(1,'  single-point detection');
   else
@@ -283,8 +286,7 @@ else
   freqShift = freqShift - frameShift;
 end
 
-% Store in Opt output structure
-Opt.FrameShift = frameShift;
+Setup.FrameShift = frameShift;
 
 % Reporting
 logmsg(1,'    simulation frame frequency: %d GHz',frameShift);
@@ -365,6 +367,8 @@ else
   
 end
 
+Setup.IntTimeStep = Opt.IntTimeStep;
+
 logmsg(1,'  the integration time step is %0.2e microseconds',Opt.IntTimeStep);
 logmsg(1,'  the detection time step is %0.2e microseconds',Exp.DetTimeStep);
 
@@ -415,8 +419,8 @@ for iEvent = 1:length(Exp.Sequence)
     Events{iEvent}.type = 'pulse';
     
     % Phases of this pulse in the phase cycle, one per row
-    if isfield(Exp,'pulseCycles') && ~isempty(Exp.pulseCycles)
-      thisPhaseCycle = Exp.pulseCycles{iPulse};
+    if isfield(Sim,'pulsePhases')
+      thisPhaseCycle = Sim.pulsePhases{iPulse};
     else
       thisPhaseCycle = 0;
     end
@@ -484,15 +488,15 @@ for iEvent = 1:length(Exp.Sequence)
         % In the lab frame with the hyperfine enhancement, the RF operator
         % includes the electron magnetic moment, so the sampling of the RF
         % field must not drive the electron transitions (see rfTimeStep)
-        labEnhancement = ~Pulse.rfFrame && (~isfield(Opt,'rfEnhancement') || Opt.rfEnhancement);
+        labEnhancement = ~Pulse.rfFrame && Opt.rfEnhancement;
         if labEnhancement
-          Pulse.maxTransitionFreq = Opt.maxTransitionFreq;  % MHz
+          Pulse.maxTransitionFreq = Sim.maxTransitionFreq;  % MHz
         else
           Pulse.maxTransitionFreq = 0;
         end
         Pulse.TimeStep = rfTimeStep(Pulse,Exp.DetTimeStep);
-        if ~isfield(Pulse,'B2') && isfield(Opt,'rfGammaRef')
-          Pulse.rfGammaRef = Opt.rfGammaRef;
+        if ~isfield(Pulse,'B2') && isfield(Sim,'rfGammaRef') && ~isempty(Sim.rfGammaRef)
+          Pulse.rfGammaRef = Sim.rfGammaRef;
         end
       else
         Pulse.TimeStep = Opt.IntTimeStep;
@@ -539,7 +543,7 @@ for iEvent = 1:length(Exp.Sequence)
       end
       
       % Wave forms of all steps of the phase cycle
-      [t,Events{iEvent}.IQ,ringing] = userWaveforms(tIQ,userIQ,thisPhaseCycle,Opt,includeResonator,Resonator,Exp);
+      [t,Events{iEvent}.IQ,ringing] = userWaveforms(tIQ,userIQ,thisPhaseCycle,Opt,frameShift,includeResonator,Resonator,Exp);
       if ~isempty(ringing)
         Events{iEvent}.Ringing = ringing;
       end
@@ -738,8 +742,8 @@ if isfield(Exp,'nPoints')
       % changed
       FullString = Exp.(dimX){iLine,1};
       
-      % changed values are seperated with commas
-      SplitStrings = regexp(FullString,',','split');
+      % changed values are seperated with commas, optionally with spaces
+      SplitStrings = strtrim(regexp(FullString,',','split'));
       
       % Loops over all entries in the current line
       for iModifiedEvent = 1 : length(SplitStrings)
@@ -1045,7 +1049,7 @@ if isfield(Exp,'nPoints')
           % Wave forms of all steps of the phase cycle
           checkUserIQ(userIQ,pulses{iPulse}.EventIndex);
           [t,Vary.Pulses{iPulse}.IQs{ArrayIndex{:}},ringing] = userWaveforms(tIQ,userIQ,...
-            pulses{iPulse}.PhaseCycle,Opt,includeResonator,Resonator,Exp);
+            pulses{iPulse}.PhaseCycle,Opt,frameShift,includeResonator,Resonator,Exp);
           if ~isempty(ringing)
             Vary.Pulses{iPulse}.Ringing(ArrayIndex{:}) = ringing;
           end
@@ -1157,8 +1161,6 @@ if isfield(Exp,'nPoints')
   end
 end
 
-varargout = {Events,Vary,Opt};
-
 logmsg(1,'  pulse sequence parsed successfully!');
 
 end
@@ -1254,7 +1256,7 @@ end
 %-------------------------------------------------------------------------------
 % userWaveforms  Wave forms of a user-defined pulse for all phase cycle steps
 %
-%   [t,IQ,ringing] = userWaveforms(tIQ,userIQ,PhaseCycle,Opt,includeResonator,Resonator,Exp)
+%   [t,IQ,ringing] = userWaveforms(tIQ,userIQ,PhaseCycle,Opt,frameShift,includeResonator,Resonator,Exp)
 %
 %   Each step of the phase cycle shifts the phase of the waveform. The
 %   waveform, upconverted with the carrier at Exp.mwFreq, is passed
@@ -1264,7 +1266,8 @@ end
 %     tIQ               time axis of the waveform (µs)
 %     userIQ            waveform (Pulse.IQ), vector
 %     PhaseCycle        phases (radians), one row per step
-%     Opt               options; uses IntTimeStep, FrameShift
+%     Opt               options; uses IntTimeStep
+%     frameShift        simulation frame frequency (GHz)
 %     includeResonator  true to include the resonator
 %     Resonator         resonator parameters, fields Arg1, Arg2, Arg3 are
 %                       the arguments of resonator()
@@ -1274,7 +1277,7 @@ end
 %     t        time axis (µs)
 %     IQ       wave forms in the simulation frame, one row per step
 %     ringing  duration (µs) of the resonator ringing, empty without resonator
-function [t,IQ,ringing] = userWaveforms(tIQ,userIQ,PhaseCycle,Opt,includeResonator,Resonator,Exp)
+function [t,IQ,ringing] = userWaveforms(tIQ,userIQ,PhaseCycle,Opt,frameShift,includeResonator,Resonator,Exp)
 ringing = [];
 Opt.dt = Opt.IntTimeStep;
 nSteps = size(PhaseCycle,1);
@@ -1287,7 +1290,7 @@ for iStep = 1:nSteps
     [tStep,IQstep] = resonator(tStep,IQstep,Exp.mwFreq,Resonator.Arg1,Resonator.Arg2,Resonator.Arg3);
     ringing = tStep(end) - tIQ(end);
   end
-  [t,IQstep] = rfmixer(tStep,IQstep,-Opt.FrameShift,'IQshift',Opt);
+  [t,IQstep] = rfmixer(tStep,IQstep,-frameShift,'IQshift',Opt);
   if iStep==1, IQ = zeros(nSteps,numel(IQstep)); end
   IQ(iStep,:) = IQstep;
 end

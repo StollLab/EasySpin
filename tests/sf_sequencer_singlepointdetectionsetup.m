@@ -53,7 +53,7 @@ end
 % Events, lengths of the free evolution events (-1 for pulses), detection
 % flags, and whether the detection is a single point
 function [Events,len,det,single] = events(Exp,Opt)
-[Events,~,Opt] = runprivate('sf_buildevents',Exp,Opt);
+[Events,~,Setup] = runprivate('sf_buildevents',Exp,Opt);
 len = -ones(1,numel(Events));
 det = zeros(1,numel(Events));
 for k = 1:numel(Events)
@@ -62,5 +62,5 @@ for k = 1:numel(Events)
   end
   det(k) = Events{k}.Detection;
 end
-single = Opt.SinglePointDetection;
+single = Setup.SinglePointDetection;
 end

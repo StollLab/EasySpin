@@ -14,11 +14,11 @@ Opt = struct;
 
 Exp1 = Exp;
 Exp1.DetWindow = 'sequence';
-[Events1,~,Opt1] = runprivate('sf_buildevents',Exp1,Opt);
+[Events1,~,Setup1] = runprivate('sf_buildevents',Exp1,Opt);
 
-[Events2,~,Opt2] = runprivate('sf_buildevents',Exp,Opt);
+[Events2,~,Setup2] = runprivate('sf_buildevents',Exp,Opt);
 
 det = cellfun(@(E)E.Detection,Events1);
 ok(1) = numel(Events1)==numel(Exp.Sequence) && all(det);
-ok(2) = ~Opt1.SinglePointDetection;
-ok(3) = isequal(Events1,Events2) && isequal(Opt1.SinglePointDetection,Opt2.SinglePointDetection);
+ok(2) = ~Setup1.SinglePointDetection;
+ok(3) = isequal(Events1,Events2) && isequal(Setup1.SinglePointDetection,Setup2.SinglePointDetection);

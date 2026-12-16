@@ -1,6 +1,6 @@
 % sf_propagationsetup  Spin system setup and input checking for the full engine
 %
-%   [Sys,Sigma0,Det,Events,Relaxation] = sf_propagationsetup(Sys,Events,Opt)
+%   [Sys,Sigma0,Det,Events,Relaxation] = sf_propagationsetup(Sys,Exp,Opt,Events)
 %
 %   Validates the spin system and sets up the initial state, the excitation
 %   operators of the pulses, the detection operators and the equilibrium
@@ -8,13 +8,17 @@
 %
 %   Input:
 %     Sys     spin system, including optional T1, T2 (µs), eqState, initState
-%     Events  cell array of events, from sf_buildevents
-%     Opt     options structure, with fields
+%     Exp     experiment, with optional fields
 %       DetOperator  detection operators (cell array of sop strings or
 %                    matrices), default S+ of all electrons
-%       DetFreq      detection frame frequency (GHz)
-%       DetPhase     detection phase (radians) of each detection operator
+%       DetFreq      detection frame frequency (GHz), default mwFreq, or 0
+%                    (lab frame) without microwave carrier
+%       DetPhase     detection phase (radians) of each detection operator,
+%                    default 0
+%       mwFreq       microwave carrier frequency (GHz)
+%     Opt     options structure, with fields
 %       Relaxation   relaxation on/off
+%     Events  cell array of events, from sf_buildevents
 %
 %   Output:
 %     Sys         validated spin system, with T1 and T2 (0 if not given)
@@ -39,7 +43,7 @@
 %       equilibriumState  equilibrium density matrix (empty if set up by
 %                         the caller)
 
-function [Sys,Sigma0,Det,Events,Relaxation] = sf_propagationsetup(Sys,Events,Opt)
+function [Sys,Sigma0,Det,Events,Relaxation] = sf_propagationsetup(Sys,Exp,Opt,Events)
 
 % Check spin system structure
 % --------------------------------------------------------------------------------------
@@ -256,40 +260,47 @@ end
 % -------------------------------------------------------------------------
 logmsg(1,'  setting up the detection operators');
 
-useDefaultDetOperator = ~isfield(Opt,'DetOperator') || isempty(Opt.DetOperator);
+useDefaultDetOperator = ~isfield(Exp,'DetOperator') || isempty(Exp.DetOperator);
 
 
 if useDefaultDetOperator
   % default value, equals to S+ for all electron spins 
   DetOps{1} = totSpinOps{1}+1i*totSpinOps{2}; 
 else
-  % Opt.DetOperator is a cell array (saffron wraps a single operator)
-  nDetOps = length(Opt.DetOperator);
+  % Exp.DetOperator is a cell array (saffron wraps a single operator)
+  nDetOps = length(Exp.DetOperator);
   
   % compute DetOperators if input was string or validate them if input was
   % matrix
   DetOps = cell(1,nDetOps);  
   for iDetectionOperator = 1 : nDetOps
-    if ischar(Opt.DetOperator{iDetectionOperator})
-      DetOps{iDetectionOperator} = sop(Sys.Spins,Opt.DetOperator{iDetectionOperator});
+    if ischar(Exp.DetOperator{iDetectionOperator})
+      DetOps{iDetectionOperator} = sop(Sys.Spins,Exp.DetOperator{iDetectionOperator});
     else
-      if size(Opt.DetOperator{iDetectionOperator})~=size(totSpinOps{1})
+      if size(Exp.DetOperator{iDetectionOperator})~=size(totSpinOps{1})
         error('The size of the provided detection operator does not match the defined spin system.');
       end
-      DetOps{iDetectionOperator} = Opt.DetOperator{iDetectionOperator};
+      DetOps{iDetectionOperator} = Exp.DetOperator{iDetectionOperator};
     end
   end
 end
 
 % Detection frame: signals and states are returned in the frame rotating
-% at Opt.DetFreq (see sf_propagate). Det.Phase is the phase of the detection
+% at Exp.DetFreq (see sf_propagate). Det.Phase is the phase of the detection
 % reference for each detection operator (Exp.DetPhase).
+if isfield(Exp,'DetFreq') && ~isempty(Exp.DetFreq)
+  detFreq = Exp.DetFreq;
+elseif isfield(Exp,'mwFreq')
+  detFreq = Exp.mwFreq;
+else
+  detFreq = 0;  % no microwave carrier: lab frame
+end
 Det.Ops = DetOps;
 Det.M = M;
-if isfield(Opt,'DetPhase') && ~isempty(Opt.DetPhase)
-  Det.Phase = Opt.DetPhase;
+if isfield(Exp,'DetPhase') && ~isempty(Exp.DetPhase)
+  Det.Phase = Exp.DetPhase;
 else
   Det.Phase = zeros(1,numel(DetOps));
 end
-Det.FrameOffset = Opt.DetFreq - Events{1}.FrameShift;  % GHz
+Det.FrameOffset = detFreq - Events{1}.FrameShift;  % GHz
 logmsg(1,'  spin system validation finished successfully!');

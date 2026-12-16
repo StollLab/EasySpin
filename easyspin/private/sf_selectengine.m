@@ -54,10 +54,9 @@ requested = char(Opt.Method);
 seq = [];
 reasons = {};
 if ~strcmp(requested,'full')
-  idealPulses = isfield(Opt,'IdealPulses') && Opt.IdealPulses;
-  relaxation = [];
+  relaxation = [];  % not given: set for each spin system (see saffron_single)
   if isfield(Opt,'Relaxation'), relaxation = Opt.Relaxation; end
-  [seq,reasons] = sf_parsesequence(Exp,idealPulses,relaxation);
+  [seq,reasons] = sf_parsesequence(Exp,Opt.IdealPulses,relaxation);
 end
 
 % Spin system features
@@ -148,7 +147,7 @@ end
 
 % Ideal pulses with an excitation window (Opt.IdealPulses) are only
 % supported by the manifold engine
-if strcmp(method,'full') && isfield(Opt,'IdealPulses') && Opt.IdealPulses
+if strcmp(method,'full') && Opt.IdealPulses
   if strcmp(requested,'full')
     error('The full engine (Opt.Method = ''full'') does not support Opt.IdealPulses = true.');
   else

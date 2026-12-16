@@ -17,21 +17,20 @@ Exp.DetWindow = [0 0.1];  % µs
 Exp.DetTimeStep = 1e-3;  % µs
 Opt.IntTimeStep = 1e-5;  % µs
 Opt.SimFreq = 9;  % GHz
-Opt.DetFreq = Exp.mwFreq;
 
 SysT.S = 1;
 SysT.D = 30;  % MHz
-OptT = Opt;
-OptT.DetOperator = {'x1','+1','z1'};
+ExpT = Exp;
+ExpT.DetOperator = {'x1','+1','z1'};
 
 SysE.S = [1/2 1/2];
 SysE.g = gfree*[9.505; 9.51]/9.505;  % Zeeman frequencies 9.505 and 9.51 GHz
 SysE.J = 5;  % MHz
-OptE = Opt;
-OptE.DetOperator = {'x1','x2','+1','+2','z1'};
+ExpE = Exp;
+ExpE.DetOperator = {'x1','x2','+1','+2','z1'};
 
-[sT,sTstep] = signals(SysT,Exp,OptT);
-[sE,sEstep] = signals(SysE,Exp,OptE);
+[sT,sTstep] = signals(SysT,ExpT,Opt);
+[sE,sEstep] = signals(SysE,ExpE,Opt);
 
 ok(1) = areequal(sTstep,sT,tol,'abs');
 ok(2) = areequal(sEstep,sE,tol,'abs');
@@ -42,15 +41,15 @@ end
 % evolution, set up as in the full engine of saffron (single
 % orientation, molecular frame = lab frame)
 function [sig,sigStep] = signals(Sys,Exp,Opt)
-[Events,Vary,Opt] = runprivate('sf_buildevents',Exp,Opt);
-[Sys,Sigma,Det,Events,Relaxation] = runprivate('sf_propagationsetup',Sys,Events,Opt);
+[Events,Vary,Setup] = runprivate('sf_buildevents',Exp,Opt);
+[Sys,Sigma,Det,Events,Relaxation] = runprivate('sf_propagationsetup',Sys,Exp,Opt,Events);
 H = ham(Sys,Exp.Field*[0 0 1]);
 H = runprivate('sf_secularham',H,Sys.Spins,Sys.nElectrons);
 Sz_total = 0;
 for iSpin = 1:Sys.nElectrons
   Sz_total = Sz_total + sop(Sys.Spins,[iSpin,3]);
 end
-H = H - Opt.FrameShift*1e3*Sz_total;  % simulation frame (MHz)
+H = H - Setup.FrameShift*1e3*Sz_total;  % simulation frame (MHz)
 % A single propagation run: no phase cycle (the only setting of each pulse)
 % and no pathway selection
 nPulses = sum(cellfun(@(ev)strcmp(ev.type,'pulse'),Events));
