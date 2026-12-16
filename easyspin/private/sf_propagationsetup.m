@@ -221,7 +221,7 @@ for iEvent = 1: length(Events)
       error('RF pulses need nuclei in the spin system.');
     end
     % The RF excitation operator depends on the orientation (chemical
-    % shielding) and is set up by sf_engine_full for each orientation.
+    % shielding) and is set up by sf_rfaverage for each orientation.
     Events{iEvent}.xOp = [];
     Events{iEvent}.yOp = [];
     Events{iEvent}.CoherenceOrder = [];

@@ -20,7 +20,7 @@
 %                 sf_propagationsetup, with the optional fields
 %       vertRes     vertical resolution of the pulse lookup table, default 1024
 %       rfFrame     RF pulses in a shifted simulation frame: eigenbasis and
-%                   labels of the nuclear RF frame, from sf_engine_full
+%                   labels of the nuclear RF frame, from sf_rfaverage
 %                   (see rfFramePropagators)
 %       rfStepped   RF pulses in a shifted simulation frame: true to step
 %                   the pulse with the lab-frame field instead (see
@@ -251,7 +251,7 @@ for iPoints = 1 : nPoints
     rfEnvelope = isfield(Events{iEvent},'FrameFreq') && ~isempty(Events{iEvent}.FrameFreq);
     if rfEnvelope && ~isfield(Events{iEvent},'rfFrame')
       error(['The RF pulse at position %d has an envelope for the nuclear RF frame ' ...
-        '(shifted simulation frame), but no rfFrame (set up by sf_engine_full).'],iEvent);
+        '(shifted simulation frame), but no rfFrame (set up by sf_rfaverage).'],iEvent);
     end
     startPhase = 2*pi*Events{iEvent}.FrameOffset*1e3*tStart(iEvent);
     if rfEnvelope
@@ -271,7 +271,7 @@ for iPoints = 1 : nPoints
       % pulse: the carrier phase plus the frame phase at the start.
       startPhase = startPhase + 2*pi*Events{iEvent}.FrameFreq*tStart(iEvent);
       stepped = isfield(Events{iEvent},'rfStepped') && ...
-        LoadfromArray(Events{iEvent}.rfStepped,DimensionIndices);  % per point (see sf_engine_full)
+        LoadfromArray(Events{iEvent}.rfStepped,DimensionIndices);  % per point (see sf_rfaverage)
       if stepped
         % stepped with the lab-frame field, without the rotating-wave
         % approximation, with a copy of the wave form for each RF carrier
