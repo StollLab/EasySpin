@@ -45,12 +45,17 @@ nPoints = numel(xAxis);
 if isempty(Int), Int = ones(size(Pos)); end
 
 % Opposite field directions n and -n give lines with the same positions and widths,
-% but possibly different intensities. Reduce the data to n, with average intensities.
-% The average has the full symmetry of the point group, as needed for the interpolation.
-% The intensities for n alone can lack its mirror planes.
+% but possibly different intensities. Reduce the data to n. Without ordering, n and -n are
+% equally populated, so that only the average intensity matters. With ordering, keep the
+% intensities for -n separately.
+oppositeInt = Int;
 if Opt.antipodes
+  oppositeInt = Int(:,end/2+1:end);
+  Int = Int(:,1:end/2);
+  if ~Opt.partiallyOrderedSample
+    Int = (Int + oppositeInt)/2;
+  end
   Pos = Pos(:,1:end/2);
-  Int = (Int(:,1:end/2) + Int(:,end/2+1:end))/2;
   Wid = Wid(:,1:end/2);
   Exp.OriWeights = 2*Exp.OriWeights(1:end/2);
 end
@@ -136,19 +141,17 @@ if axialGrid
 else
   idxCorners = tri.idx.';
   weights = tri.areas;
-  if Opt.partiallyOrderedSample
-    % Triangle centers, transformed from grid frame to molecular frame. Averaging
-    % vectors instead of angles also works for triangles across phi = 0.
-    centers = grid.vecs(:,idxCorners(1,:)) + grid.vecs(:,idxCorners(2,:)) + ...
-      grid.vecs(:,idxCorners(3,:));
-    [centerPhi,centerTheta] = vec2ang(Opt.GridFrame.'*centers);
-    orderingWeights = orifun_M2L(Exp.Ordering,Opt.R_L2S{1},centerPhi,centerTheta);
-    if any(orderingWeights<0), error('User-supplied orientation distribution gives negative values.'); end
-    if all(orderingWeights==0), error('User-supplied orientation distribution is all-zero.'); end
-    weights = weights(:).*orderingWeights(:);
-    weights = 4*pi*weights/sum(weights);
-  end
   logmsg(1,'  %d triangles (%d orientations), %d transitions',numel(weights),numel(theta),nTransitions);
+end
+
+% Populations of n and -n for partially ordered samples. Normalize such that their sum is 1
+% on average over the sphere.
+if Opt.partiallyOrderedSample
+  populations = gridpopulations(grid.vecs,Exp.Ordering,Opt);
+  sumPop = sum(populations,1).';
+  meanPop = sum(weights(:).'.*mean(sumPop(idxCorners),1))/(4*pi);
+  if meanPop==0, error('User-supplied orientation distribution is all-zero.'); end
+  populations = populations/meanPop;
 end
 
 % Interpolation modes for gridinterp (G global, L local; 1 linear, 3 cubic)
@@ -165,7 +168,10 @@ if doInterpolation
   end
   logmsg(1,'  interpolation (factor %d): positions %s, intensities and widths %s',...
     interpFactor,posMode,localMode);
+  interpPos = @(y)gridinterp(y,Opt.GridParams,phi,theta,posMode);
+  interpLocal = @(y)gridinterp(y,Opt.GridParams,phi,theta,localMode);
 else
+  [interpPos,interpLocal] = deal(@(y)y);
   logmsg(1,'  no interpolation');
 end
 
@@ -182,18 +188,15 @@ sumBroadening = 0;
 
 for iTrans = 1:nTransitions
 
-  thisPos = Pos(iTrans,:);
-  thisInt = Int(iTrans,:);
-  if doInterpolation
-    thisPos = gridinterp(thisPos,Opt.GridParams,phi,theta,posMode);
-    thisInt = gridinterp(thisInt,Opt.GridParams,phi,theta,localMode);
+  thisPos = interpPos(Pos(iTrans,:));
+  thisInt = interpLocal(Int(iTrans,:));
+  if Opt.partiallyOrderedSample
+    thisOppositeInt = interpLocal(oppositeInt(iTrans,:));
+    thisInt = populations(1,:).*thisInt + populations(2,:).*thisOppositeInt;
   end
 
   if ~useProjection
-    thisWid = Wid(iTrans,:);
-    if doInterpolation
-      thisWid = gridinterp(thisWid,Opt.GridParams,phi,theta,localMode);
-    end
+    thisWid = interpLocal(Wid(iTrans,:));
     [linePos,lineInt,lineWid,broadening] = ...
       gridlines(idxCorners,weights,thisPos,thisInt,thisWid,Opt.Smoothing);
     thisspec = lisum1i(Template.y,Template.x,Template.lw,linePos,lineInt,lineWid,xAxis);
@@ -217,6 +220,52 @@ end
 if ~useProjection
   logmsg(1,'  Smoothness: overall %0.4g, worst %0.4g\n   (<0.5: probably bad, 0.5-3: ok, >3: overdone)',...
     sumBroadening/nTransitions,minBroadening);
+end
+
+end
+
+
+%===============================================================================
+% Relative populations of the grid directions n and the opposite directions -n in a
+% partially ordered sample. Directions that are related by a rotation of the point group
+% give the same spectrum. Each grid direction represents all of them, so their populations
+% are added up.
+%
+%   vecs         grid directions n, in the grid frame, one per column
+%   Ordering     ordering function, see orifun_M2L
+%   populations  first row: n, second row: -n; not normalized
+function populations = gridpopulations(vecs,Ordering,Opt)
+
+% Rotations that map the grid region onto one half of the sphere. Together with -n, each
+% direction is then covered exactly once. The grid region spans phi from 0 to maxPhi. For
+% open phi intervals (see gridparam), maxPhi is the angle of the smallest rotation about z.
+% For closed ones, it is half of this angle, and a C2 rotation about y is needed as well.
+% Axial grids are a single meridian and only need the rotations about z.
+closedPhi = Opt.GridParams(3);
+maxPhi = Opt.GridParams(5);
+axialGrid = Opt.nOctants==0;
+if axialGrid
+  nRotations = 72;  % approximates a continuous rotation
+else
+  nRotations = round((1+~closedPhi)*pi/maxPhi);
+end
+for k = nRotations:-1:1
+  R(:,:,k) = erot(2*pi*k/nRotations,0,0);
+end
+if closedPhi && ~axialGrid
+  C2y = diag([-1 1 -1]);
+  R = cat(3,R,pagemtimes(R,C2y));
+end
+
+% Transform from grid frame to molecular frame (one page per rotation), and add up the
+% populations of equivalent directions
+vecsM = pagemtimes(pagemtimes(Opt.GridFrame.',R),vecs);
+addpopulations = @(v)sum(reshape(orifun_M2L(Ordering,Opt.R_L2S{1},v),[],size(R,3)),2).';
+populations = [addpopulations(vecsM); addpopulations(-vecsM)];
+
+% The full-sphere grid already contains -n
+if strcmp(Opt.GridSymmetry,'C1')
+  populations(2,:) = 0;
 end
 
 end

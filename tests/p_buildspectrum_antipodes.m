@@ -1,13 +1,15 @@
 function ok = test(opt) %#ok<FNDEF>
 
 % Powder spectra from a grid region and the opposite region must be equal to the ones from
-% a full-sphere grid, for all point groups. This uses synthetic data: positions and widths
-% are equal for opposite directions, intensities are only invariant under rotations.
+% a full-sphere grid, for all point groups, without and with partial ordering. This uses
+% synthetic data: positions and widths are equal for opposite directions, intensities are
+% only invariant under rotations. The ordering function has no symmetry.
 
 groups = {'Ci','C2h','D2h','C4h','D4h','S6','D3d','C6h','D6h','Th','Oh','Dinfh'};
 xAxis = linspace(95,125,100);
 GridSize = [43 1; 15 3];  % without and with interpolation
 tol = [0.005 0.03];
+ordering = @(alpha,beta,gamma) exp(3*cos(beta)+sin(beta).*cos(gamma-0.3)+0.3*sin(beta).*sin(alpha));
 
 ok = [];
 for iGroup = 1:numel(groups)
@@ -21,11 +23,13 @@ for iGroup = 1:numel(groups)
     [ExpC1,OptC1] = gridsetup('C1',GridSize(iSize,:));
     [PosC1,IntC1,WidC1] = peakdata(ang2vec(ExpC1.phi,ExpC1.theta),R);
 
-    for useWidths = [true false]
-      if ~useWidths, [Wid,WidC1] = deal([]); end
-      spcC1 = build(PosC1,IntC1,WidC1,ExpC1,OptC1);
-      spc = build([Pos Pos],[Int IntOpposite],[Wid Wid],Exp2,Opt2);
-      spcOneSided = build(Pos,Int,Wid,Exp,Opt);
+    for variant = 1:4
+      ordered = variant>2;
+      useWidths = mod(variant,2)==1;
+      if useWidths, [W,WC1] = deal(Wid,WidC1); else, [W,WC1] = deal([]); end
+      spcC1 = build(PosC1,IntC1,WC1,ExpC1,OptC1,ordered);
+      spc = build([Pos Pos],[Int IntOpposite],[W W],Exp2,Opt2,ordered);
+      spcOneSided = build(Pos,Int,W,Exp,Opt,ordered);
       % Compare integrated spectra, to average out ripples due to the finite grid
       deviation = @(y)max(abs(cumsum(y-spcC1)))/sum(spcC1);
 
@@ -33,8 +37,8 @@ for iGroup = 1:numel(groups)
       ok(end+1) = deviation(spc)<tol(iSize) && deviation(spcOneSided)>3*tol(iSize); %#ok<AGROW>
 
       if opt.Display
-        fprintf('%-5s [%d %d], widths %d: deviation %0.4f, without opposite directions %0.4f\n',...
-          groups{iGroup},GridSize(iSize,:),useWidths,deviation(spc),deviation(spcOneSided));
+        fprintf('%-5s [%d %d], widths %d, ordered %d: deviation %0.4f, without opposite directions %0.4f\n',...
+          groups{iGroup},GridSize(iSize,:),useWidths,ordered,deviation(spc),deviation(spcOneSided));
       end
     end
   end
@@ -43,14 +47,19 @@ end
 % Isotropic system: single orientation, and the opposite one
 [Exp,Opt] = gridsetup('O3',[5 1]);
 [Exp2,Opt2] = addantipodes(Exp,Opt);
-spc = build([110 110],[1 3],[2 2],Exp2,Opt2);
-ok(end+1) = areequal(spc,build(110,2,2,Exp,Opt),1e-10,'rel');
+spc = build([110 110],[1 3],[2 2],Exp2,Opt2,false);
+ok(end+1) = areequal(spc,build(110,2,2,Exp,Opt,false),1e-10,'rel');
 
 % No resonances
-ok(end+1) = all(build(zeros(0,2),[],[],Exp2,Opt2)==0);
-ok(end+1) = all(build([],[],[],Exp2,Opt2)==0);
+ok(end+1) = all(build(zeros(0,2),[],[],Exp2,Opt2,false)==0);
+ok(end+1) = all(build([],[],[],Exp2,Opt2,false)==0);
 
-  function spc = build(Pos,Int,Wid,Exp,Opt)
+  function spc = build(Pos,Int,Wid,Exp,Opt,ordered)
+    if ordered
+      Exp.Ordering = ordering;
+      Opt.partiallyOrderedSample = true;
+      Opt.R_L2S = {erot(0.4,0.9,0.2)};
+    end
     spc = runprivate('p_buildspectrum',Pos,Int,Wid,[],xAxis,Exp,Opt);
   end
 
