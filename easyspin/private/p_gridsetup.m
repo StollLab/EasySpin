@@ -18,7 +18,6 @@
 %     Exp.MolFrame
 %     Exp.phi
 %     Exp.theta
-%     Exp.tri
 %     Opt.GridSymmetry
 %     Opt.GridFrame
 %     Opt.GridParams
@@ -111,11 +110,10 @@ if tiltedFrame
 end
 
 % Get spherical grid
-[grid,tri] = sphgrid(Opt.GridSymmetry,Opt.GridSize(1));
+grid = sphgrid(Opt.GridSymmetry,Opt.GridSize(1));
 Vecs = grid.vecs;
 Opt.nOctants = grid.nOctants;
 Exp.OriWeights = grid.weights;
-Exp.tri = tri;
 
 % Transform grid vectors to molecular frame representation, convert to
 % polar angles, and store in Exp.MolFrame

@@ -17,10 +17,10 @@
 %                x (center), lw (width), see lisum1i; [] for Gaussian
 %     xAxis      sweep axis (row vector)
 %     Exp        experiment structure, processed by p_gridsetup; uses
-%                OriWeights, phi, theta, tri, Ordering
+%                OriWeights, Ordering
 %     Opt        options structure, processed by p_sampletype and p_gridsetup;
 %                uses partiallyOrderedSample, R_L2S, nOctants, GridSymmetry,
-%                GridSize, GridParams, Smoothing, separate, and
+%                GridFrame, GridSize, GridParams, Smoothing, separate, and
 %                allowNegIntensities (true if lines can be emissive)
 %
 %   Output:
@@ -105,18 +105,14 @@ if any(Wid(:)<0)
   error('Negative widths encountered! Please report!');
 end
 
-% Orientational grid for spectrum construction
-doInterpolation = Opt.GridSize(2)>1;
-if doInterpolation
-  nKnots = (Opt.GridSize(1)-1)*Opt.GridSize(2) + 1;
-  [grid,tri] = sphgrid(Opt.GridSymmetry,nKnots);
-  phi = grid.phi;
-  theta = grid.theta;
-else
-  phi = Exp.phi;
-  theta = Exp.theta;
-  tri = Exp.tri;
-end
+% Orientational grid for spectrum construction (phi and theta are in the grid
+% frame). Without interpolation (factor 0 or 1), this is the grid of the peak data.
+interpFactor = max(Opt.GridSize(2),1);
+doInterpolation = interpFactor>1;
+nKnots = (Opt.GridSize(1)-1)*interpFactor + 1;
+[grid,tri] = sphgrid(Opt.GridSymmetry,nKnots);
+phi = grid.phi;
+theta = grid.theta;
 
 % Corners and solid angles of grid segments or triangles. Solid angles sum to 4*pi.
 if axialGrid
@@ -127,8 +123,11 @@ else
   idxCorners = tri.idx.';
   weights = tri.areas;
   if Opt.partiallyOrderedSample
-    centerPhi = mean(phi(idxCorners));
-    centerTheta = mean(theta(idxCorners));
+    % Triangle centers, transformed from grid frame to molecular frame. Averaging
+    % vectors instead of angles also works for triangles across phi = 0.
+    centers = grid.vecs(:,idxCorners(1,:)) + grid.vecs(:,idxCorners(2,:)) + ...
+      grid.vecs(:,idxCorners(3,:));
+    [centerPhi,centerTheta] = vec2ang(Opt.GridFrame.'*centers);
     orderingWeights = orifun_M2L(Exp.Ordering,Opt.R_L2S{1},centerPhi,centerTheta);
     if any(orderingWeights<0), error('User-supplied orientation distribution gives negative values.'); end
     if all(orderingWeights==0), error('User-supplied orientation distribution is all-zero.'); end
@@ -151,7 +150,7 @@ if doInterpolation
     posMode = 'G3';
   end
   logmsg(1,'  interpolation (factor %d): positions %s, intensities and widths %s',...
-    Opt.GridSize(2),posMode,localMode);
+    interpFactor,posMode,localMode);
 else
   logmsg(1,'  no interpolation');
 end
