@@ -18,6 +18,8 @@
 %    Opt.crystalSample
 %    Opt.R_L2S
 %    Opt.rotatedSample
+%    Opt.evenPopulations    true if opposite orientations are equally populated for
+%                           sure: disordered samples and built-in ordering function
 
 function [Exp,Opt] = p_sampletype(Exp,Opt)
 
@@ -53,6 +55,9 @@ end
 
 % Check whether sample is rotated
 Opt.rotatedSample = any(Exp.SampleFrame(:)) || (isfield(Exp,'SampleRotation') && ~isempty(Exp.SampleRotation));
+
+% The built-in ordering function (given by a number) depends on cos(beta)^2
+Opt.evenPopulations = ~crystalSample && isnumeric(Exp.Ordering);
 
 % Process Exp.Ordering
 if partiallyOrderedSample

@@ -9,7 +9,9 @@
 %     Pos        line positions, same units as xAxis, one row per transition
 %                and one column per orientation (crystals: one column per site
 %                and orientation, all sites of the first orientation first);
-%                NaN for missing resonances
+%                NaN for missing resonances. If Opt.antipodes is true, the
+%                second half of the columns is for the opposite directions of
+%                the magnetic field, in the same order.
 %     Int        line intensities, same size as Pos; [] for equal intensities
 %     Wid        line widths (FWHM), same size as Pos; [] for spectra
 %                without line broadening
@@ -19,9 +21,10 @@
 %     Exp        experiment structure, processed by p_gridsetup; uses
 %                OriWeights, Ordering
 %     Opt        options structure, processed by p_sampletype and p_gridsetup;
-%                uses partiallyOrderedSample, R_L2S, nOctants, GridSymmetry,
-%                GridFrame, GridSize, GridParams, Smoothing, separate, and
-%                allowNegIntensities (true if lines can be emissive)
+%                uses partiallyOrderedSample, R_L2S, nOctants, antipodes,
+%                GridSymmetry, GridFrame, GridSize, GridParams, Smoothing,
+%                separate, and allowNegIntensities (true if lines can be
+%                emissive)
 %
 %   Output:
 %     spec       absorption spectrum, integrated over orientations (phi,theta)
@@ -40,6 +43,17 @@ nTransitions = size(Pos,1);
 nPoints = numel(xAxis);
 
 if isempty(Int), Int = ones(size(Pos)); end
+
+% Opposite field directions n and -n give lines with the same positions and widths,
+% but possibly different intensities. Reduce the data to n, with average intensities.
+% The average has the full symmetry of the point group, as needed for the interpolation.
+% The intensities for n alone can lack its mirror planes.
+if Opt.antipodes
+  Pos = Pos(:,1:end/2);
+  Int = (Int(:,1:end/2) + Int(:,end/2+1:end))/2;
+  Wid = Wid(:,1:end/2);
+  Exp.OriWeights = 2*Exp.OriWeights(1:end/2);
+end
 
 % Default template: integrated Gaussian, zero-based with increment 1 (for lisum1i)
 if isempty(Template)

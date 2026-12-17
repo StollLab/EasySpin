@@ -62,7 +62,7 @@ is inverted. Consequently, only the 13 centrosymmetric point groups C<sub>i</sub
 C<sub>2h</sub>, D<sub>2h</sub>, C<sub>4h</sub>, D<sub>4h</sub>, S<sub>6</sub>,
 D<sub>3d</sub>, C<sub>6h</sub>,
 D<sub>6h</sub>, T<sub>h</sub>, O<sub>h</sub>, D<sub>infh</sub>
-and O<sub>3</sub> are possible. The only exceptions are spin systems with a transition dipole moment for photoselection (<code>tdm</code>). For these, <code>hamsymm</code> always returns <code>'C1'</code>.
+and O<sub>3</sub> are possible.
 </p>
 
 <p>
@@ -93,11 +93,7 @@ In some cases, <code>hamsymm</code> returns a lower symmetry than the actual one
 </p>
 
 <p>
-<code>hamsymm</code> does not consider line widths. If <code>lwAnisoG</code> or strains (see <a href="broadenings.html">broadenings</a>) have a lower symmetry than the spin Hamiltonian, a powder simulation with the symmetry from <code>hamsymm</code> is inaccurate. In this case, use <code>Opt.GridSymmetry = 'Ci'</code> and <code>Opt.GridFrame = [0 0 0]</code>.
-</p>
-
-<p>
-<code>hamsymm</code> also does not consider non-equilibrium states given in <code>initState</code>. <a class="esf" href="pepper.html">pepper</a> and <a class="esf" href="salt.html">salt</a> take these into account if they determine the grid symmetry automatically.
+<code>hamsymm</code> considers only the Hamiltonian. The powder spectrum can have lower symmetry due to anisotropic line widths (<code>lwAnisoG</code> and strains, see <a href="broadenings.html">broadenings</a>), a non-equilibrium state (<code>initState</code>), or photoselection (<code>tdm</code>). <a class="esf" href="pepper.html">pepper</a> and <a class="esf" href="salt.html">salt</a> take all of these into account if they determine the grid symmetry automatically.
 </p>
 
 <div class="subtitle">Examples</div>

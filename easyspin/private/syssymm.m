@@ -21,7 +21,8 @@
 %   Two field directions that are related by a rotation of the point group give
 %   the same spectrum. Inversion of the field direction corresponds to time
 %   reversal. It gives the same spectrum, except for intensities if the state in
-%   Sys.initState is not invariant under time reversal. This is not checked here.
+%   Sys.initState is not invariant under time reversal. This is not checked here
+%   (see timeevenstate).
 %
 %   'Dinfh' is also returned for axial systems without perpendicular C2 axes, since
 %   sphgrid has no other axial grid. This occurs only for states that are not
@@ -56,6 +57,15 @@ function [pointGroup,R_M2S] = syssymm(Sys)
 % Tolerance for comparing tensors, relative to their anisotropy. It allows tilts of about
 % 0.001 deg, to accept rounded input angles such as 1.5708.
 tol = 5e-5;
+
+% A state with coherences between zero-field eigenstates depends on the phases of these
+% eigenstates, which are arbitrary. Therefore, no rotational symmetry can be assumed.
+if ~isempty(Sys.initState) && strcmp(Sys.initState{2},'zerofield') && ...
+    ~isvector(Sys.initState{1}) && ~isdiag(Sys.initState{1})
+  pointGroup = 'Ci';
+  R_M2S = eye(3);
+  return
+end
 
 % Collect everything that is fixed in the molecular frame
 %-------------------------------------------------------------------------------
@@ -446,8 +456,8 @@ end
 
 %===============================================================================
 % Non-equilibrium density matrix, without the isotropic part. Returns [] for thermal
-% equilibrium and for states that are defined via the eigenstates of the Hamiltonian,
-% since these have the symmetry of the Hamiltonian.
+% equilibrium and for populations of eigenstates of the Hamiltonian, since these have the
+% symmetry of the Hamiltonian.
 function op = stateoperator(Sys)
 
 op = [];
