@@ -1,7 +1,7 @@
 function ok = test() %#ok<FNDEF>
 
-% With a transition dipole moment (photoselection), the full sphere is needed,
-% independent of the symmetry of the Hamiltonian
+% With a transition dipole moment (photoselection), C1 is returned, independent of the
+% symmetry of the Hamiltonian
 
 Sys.S = 1;
 Sys.g = 2;

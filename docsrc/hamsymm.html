@@ -29,7 +29,7 @@
 <div class="functitle">hamsymm</div>
 
 <p>
-Determines point group symmetry of a spin system.
+Determines the point group symmetry of the Hamiltonian of a spin system.
 </p>
 
 <!-- ====================================================== -->
@@ -44,17 +44,15 @@ PointGroup = hamsymm(SpinSystem)
 <div class="subtitle">Description</div>
 
 <p>
-This function determines the point group symmetry of the spin system
-given in <code>SpinSystem</code> (more correctly, of its Hamiltonian's eigenvalues)
-and returns its Sch&ouml;nflies symbol in
+This function determines the point group symmetry of the Hamiltonian of the spin system
+given in <code>SpinSystem</code> and returns its Sch&ouml;nflies symbol in
 <code>PointGroup</code> and the orientation of the symmetry frame in
 <code>RMatrix</code>.
 </p>
 
 <p>
-The point group symmetry of a spin system depends on the
-behavior of its energy eigenvalues when the orientation of the
-system with respect to an external magnetic field is changed.
+The point group describes which orientations of the spin system relative to an external magnetic field are equivalent, i.e. have the same energy levels.
+The higher the symmetry, the fewer orientations are needed to simulate a powder spectrum.
 </p>
 
 <p>
@@ -64,7 +62,7 @@ is inverted. Consequently, only the 13 centrosymmetric point groups C<sub>i</sub
 C<sub>2h</sub>, D<sub>2h</sub>, C<sub>4h</sub>, D<sub>4h</sub>, S<sub>6</sub>,
 D<sub>3d</sub>, C<sub>6h</sub>,
 D<sub>6h</sub>, T<sub>h</sub>, O<sub>h</sub>, D<sub>infh</sub>
-and O<sub>3</sub> are possible. The only exception are spin systems with a transition dipole moment for photoselection (<code>tdm</code>). For these, <code>hamsymm</code> always returns <code>'C1'</code>.
+and O<sub>3</sub> are possible. The only exceptions are spin systems with a transition dipole moment for photoselection (<code>tdm</code>). For these, <code>hamsymm</code> always returns <code>'C1'</code>.
 </p>
 
 <p>
@@ -79,7 +77,7 @@ molecular frame of the spin system. It is the transformation matrix from the mol
 <code>RMatrix(1,:)</code> is the x axis of the symmetry frame,
 <code>RMatrix(2,:)</code> the y axis, and
 <code>RMatrix(3,:)</code> the z axis.
-The z axis is along the rotation axis of highest order. The only exception is T<sub>h</sub>, where it is along one of the two-fold axes. For C<sub>i</sub>, the orientation of the frame is arbitrary.
+The z axis is along the rotation axis of highest order. The only exception is T<sub>h</sub>, where it is along one of the two-fold axes. If there are two-fold axes perpendicular to the z axis, one of them is along the y axis. For C<sub>i</sub>, the orientation of the frame is arbitrary.
 </p>
 
 <p>
@@ -87,11 +85,19 @@ The z axis is along the rotation axis of highest order. The only exception is T<
 </p>
 
 <p>
-In some cases, <code>hamsymm</code> returns a lower symmetry than the actual one, for example for several identical tensors with different orientations. Simulated powder spectra are still correct in this case, but take longer to calculate.
+<code>hamsymm</code> takes equivalent spins into account, i.e. spins with identical parameters except for the orientation of their tensors. For example, three equivalent nuclei arranged around a three-fold axis can give D<sub>3d</sub> symmetry.
+</p>
+
+<p>
+In some cases, <code>hamsymm</code> returns a lower symmetry than the actual one, for example for a tetrahedral arrangement of equivalent nuclei that is tilted relative to the molecular frame. Simulated powder spectra are still correct in this case, but take longer to calculate.
 </p>
 
 <p>
 <code>hamsymm</code> does not consider line widths. If <code>lwAnisoG</code> or strains (see <a href="broadenings.html">broadenings</a>) have a lower symmetry than the spin Hamiltonian, a powder simulation with the symmetry from <code>hamsymm</code> is inaccurate. In this case, use <code>Opt.GridSymmetry = 'Ci'</code> and <code>Opt.GridFrame = [0 0 0]</code>.
+</p>
+
+<p>
+<code>hamsymm</code> also does not consider non-equilibrium states given in <code>initState</code>. <a class="esf" href="pepper.html">pepper</a> and <a class="esf" href="salt.html">salt</a> take these into account if they determine the grid symmetry automatically.
 </p>
 
 <div class="subtitle">Examples</div>
@@ -109,7 +115,7 @@ Sy.A = [100 150 200];
 
 <pre class="mloutput">
 Gr =
-  D2h
+    'D2h'
 </pre>
 
 <p>
@@ -124,20 +130,33 @@ Sy.AFrame = [10 20 30]*pi/180;
 
 <pre class="mloutput">
 Gr =
-  Ci
+    'Ci'
+</pre>
+
+<p>
+In a CF<sub>3</sub> radical, the three equivalent <sup>19</sup>F nuclei are related by rotations around a three-fold axis. The symmetry is D<sub>3d</sub>.
+</p>
+
+<pre class="matlab">
+Sy = struct('S',1/2,'g',2,'Nucs','19F,19F,19F');
+Sy.A = [1;1;1]*[80 87 262]*2.8;   % MHz
+Sy.AFrame = [0 18 0; 120 18 0; 240 18 0]*pi/180;
+[Gr,R] = hamsymm(Sy); Gr
+</pre>
+
+<pre class="mloutput">
+Gr =
+    'D3d'
 </pre>
 
 <div class="subtitle">Algorithm</div>
 
 <p>
-If all interaction tensors in the spin system are given by their principal values and Euler angles, and there are no other orientation-dependent terms,
-<code>hamsymm</code> determines the symmetry of each tensor and uses simple geometrical
-comparisons to determine the total symmetry.
+<code>hamsymm</code> looks for rotations of the spin system that leave the spin Hamiltonian unchanged. A rotation does this if it leaves every interaction tensor unchanged or turns it into the tensor of an equivalent spin. Stevens operator terms, crystal-field terms, and higher-order Zeeman terms must be unchanged as well.
 </p>
 
 <p>
-Otherwise (full 3x3 matrices, Stevens operator terms, crystal-field terms, or higher-order Zeeman terms), the symmetry of the spin Hamiltonian is determined by diagonalizing
-it for a few selected orientations and by comparing the resulting sets of eigenvalues.
+The axes of all tensors, the axes of the molecular frame, and a few axes derived from them are tested as possible rotation axes. The point group follows from the rotations found. Differences between tensor orientations of less than about 0.001 degrees, for example from rounded Euler angles, are ignored.
 </p>
 
 <div class="subtitle">See also</div>
