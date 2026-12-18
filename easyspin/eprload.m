@@ -49,6 +49,8 @@
 %      'G':   divide by receiver gain
 %      'T':   multiply by temperature in kelvin
 %      'c':   divide by conversion/sampling time in milliseconds
+%
+%   For DSC/DTA data, 'P', 'G' and 'c' work only for cw EPR data.
 
 function varargout = eprload(FileName,Scaling)
 
@@ -133,7 +135,7 @@ switch upper(strtrim(FileExtension))
     end
 end
 
-% Scaling works only for par/spc files (ECS106, ESP, etc)
+% Scaling works only for Bruker files (DTA/DSC and par/spc)
 if ~isempty(Scaling) && (strcmp(FileFormat,'BrukerBES3T') || strcmp(FileFormat,'BrukerESP'))
   S_ = Scaling;
   S_(S_=='n' | S_=='P' | S_=='G' | S_=='T' | S_=='c') = [];

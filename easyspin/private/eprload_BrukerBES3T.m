@@ -71,6 +71,9 @@ if isfield(Parameters,'IRFMT')
   if numel(parts)~=nDataValues
     error('Problem in BES3T DSC file: inconsistent IKKF and IRFMT fields.');
   end
+  if ~all(strcmpi(parts,parts{1}))
+    error('Cannot read BES3T data with mixed number formats (IRFMT=%s).',Parameters.IRFMT);
+  end
   for k = 1:nDataValues
     switch upper(parts{k})
       case 'C', NumberFormat = 'int8';
@@ -127,8 +130,8 @@ for a = 3:-1:1
     end
   end
   if strcmp(AxisType,'IDX')
-    Minimum(a) = sscanf(Parameters.([AxisNames{a} 'MIN']),'%f');
-    Width(a) = sscanf(Parameters.([AxisNames{a} 'WID']),'%f');
+    Minimum(a) = readNumber(Parameters,[AxisNames{a} 'MIN']);
+    Width(a) = readNumber(Parameters,[AxisNames{a} 'WID']);
     if Width(a)==0
       fprintf('Warning: %s range has zero width.\n',AxisNames{a});
       Minimum(a) = 1;
@@ -147,8 +150,35 @@ end
 % Read data matrix.
 Data = getmatrix([FullBaseName,SpcExtension],Dimensions,NumberFormat,ByteOrder,isComplex);
 
+% Make sure data are in a cell array, with one cell per data value
+if ~iscell(Data), Data = {Data}; end
+
+% IRTOF, IRTSP, IITOF, IITSP: offset and slope for real and imaginary part
+% Intensity = offset + slope*(stored value), see BES3T 2.0 manual, p. 32
+transformKeys = {'IRTOF','IRTSP','IITOF','IITSP'};
+if any(isfield(Parameters,transformKeys))
+  transform = repmat([0;1;0;1],1,nDataValues);
+  for t = find(isfield(Parameters,transformKeys))
+    values = readNumber(Parameters,transformKeys{t});
+    if numel(values)~=nDataValues
+      error('%s in the .DSC file must have one number for each data value.',transformKeys{t});
+    end
+    transform(t,:) = values;
+  end
+  for k = 1:nDataValues
+    c = transform(:,k);
+    if isComplex(k)
+      Data{k} = complex(c(1)+c(2)*real(Data{k}),c(3)+c(4)*imag(Data{k}));
+    else
+      Data{k} = c(1)+c(2)*Data{k};
+    end
+  end
+end
+
 % Scale spectrum/spectra
 if ~isempty(Scaling)
+  
+  scaleFactor = 1;
   
   % #SPL/EXPT: type of experiment
   cwExperiment = strcmp(Parameters.EXPT,'CW');
@@ -171,26 +201,31 @@ if ~isempty(Scaling)
     if DataPreScaled
       error('Scaling by number of scans not possible,\nsince data in DSC/DTA are already averaged\nover %d scans.',nAverages);
     else
-      Data = Data/nAverages;
+      % AVGS is 0 for a single scan without averaging
+      scaleFactor = scaleFactor/max(nAverages,1);
     end
   end
   
   % Receiver gain
-  if cwExperiment
-    if any(Scaling=='G')
-      % #SPL/RCAG: receiver gain in decibels
-      if ~isfield(Parameters,'RCAG')
-        error('Cannot scale by receiver gain, since RCAG in the DSC file is missing.');
-      end
-      ReceiverGaindB = sscanf(Parameters.RCAG,'%f');
-      ReceiverGain = 10^(ReceiverGaindB/20);
-      % Xenon (according to Feb 2011 manual) uses 20*10^(RCAG/20)
-      Data = Data/ReceiverGain;
+  if any(Scaling=='G')
+    if ~cwExperiment
+      error('Cannot scale by receiver gain, since these are not CW-EPR data.');
     end
+    % #SPL/RCAG: receiver gain in decibels
+    if ~isfield(Parameters,'RCAG')
+      error('Cannot scale by receiver gain, since RCAG in the DSC file is missing.');
+    end
+    ReceiverGaindB = readNumber(Parameters,'RCAG');
+    ReceiverGain = 10^(ReceiverGaindB/20);
+    % Xenon (according to Feb 2011 manual) uses 20*10^(RCAG/20)
+    scaleFactor = scaleFactor/ReceiverGain;
   end
   
   % Conversion/sampling time
-  if cwExperiment && any(Scaling=='c')
+  if any(Scaling=='c')
+    if ~cwExperiment
+      error('Cannot scale by conversion time, since these are not CW-EPR data.');
+    end
     %if ~DataPreScaled
     % #SPL/SPTP: sampling time in seconds
     if ~isfield(Parameters,'SPTP')
@@ -200,28 +235,25 @@ if ~isempty(Scaling)
     % normalization is specified (SctNorm=True). Question: which units are used?
     % Xepr (2.6b.2) scales by conversion time even if data normalization is
     % switched off!
-    ConversionTime = sscanf(Parameters.SPTP,'%f'); % in seconds
+    ConversionTime = readNumber(Parameters,'SPTP'); % in seconds
     ConversionTime = ConversionTime*1000; % s -> ms
-    Data = Data/ConversionTime;
+    scaleFactor = scaleFactor/ConversionTime;
     %else
     %error('Scaling by conversion time not possible,\nsince data in DSC/DTA are already scaled.');
     %end
   end
   
   % Microwave power
-  if cwExperiment
-    if any(Scaling=='P')
-      % #SPL/MWPW: microwave power in watt
-      if ~isfield(Parameters,'MWPW')
-        error('Cannot scale by power, since MWPW is absent in parameter file.');
-      end
-      mwPower = sscanf(Parameters.MWPW,'%f')*1000; % in milliwatt
-      Data = Data/sqrt(mwPower);
-    end
-  else
-    if any(Scaling=='P')
+  if any(Scaling=='P')
+    if ~cwExperiment
       error('Cannot scale by microwave power, since these are not CW-EPR data.');
     end
+    % #SPL/MWPW: microwave power in watt
+    if ~isfield(Parameters,'MWPW')
+      error('Cannot scale by power, since MWPW is absent in parameter file.');
+    end
+    mwPower = readNumber(Parameters,'MWPW')*1000; % in milliwatt
+    scaleFactor = scaleFactor/sqrt(mwPower);
   end
   
   % Temperature
@@ -230,13 +262,33 @@ if ~isempty(Scaling)
     if ~isfield(Parameters,'STMP')
       error('Cannot scale by temperature, since STMP in the DSC file is missing.');
     end
-    Temperature = sscanf(Parameters.STMP,'%f');
-    Data = Data*Temperature;
+    Temperature = readNumber(Parameters,'STMP');
+    scaleFactor = scaleFactor*Temperature;
+  end
+  
+  for k = 1:nDataValues
+    Data{k} = Data{k}*scaleFactor;
   end
   
 end
 
+if nDataValues==1, Data = Data{1}; end
+
 Parameters = parsefieldparams(Parameters);
+end
+%-------------------------------------------------------------------------------
+
+
+%-------------------------------------------------------------------------------
+% Get number, or comma-separated list of numbers, from descriptor file entry.
+% Text after the numbers (unit, comment) is ignored. Units in square brackets
+% can have a prefix that changes the number (4 [mW]) and are not supported.
+function value = readNumber(Parameters,key)
+text = Parameters.(key);
+if contains(strtok(text,'*'),'[')
+  error('Cannot read %s = %s in the .DSC file, since units in brackets are not supported.',key,text);
+end
+value = sscanf(text,'%f,');
 end
 %-------------------------------------------------------------------------------
 
@@ -257,6 +309,8 @@ else
   return
 end
 
+isContinued = endsWith(allLines,'\');
+
 for k=1:numel(allLines)
   
   line = allLines{k};
@@ -264,15 +318,15 @@ for k=1:numel(allLines)
   % Go to next if line is empty
   if isempty(line); continue; end
   
-  % If line is terminated by \, append next line
-  if (line(end)=='\')
-    k2 = k+1;
-    while (allLines{k2}(end)=='\')
-      line = [line(1:end-1) allLines{k2}];
-      allLines{k2} = '';
-      k2 = k2 + 1;
-    end
-    line(end) = '';
+  % If line is terminated by \, append following lines, up to and including
+  % the first one that is not terminated by \
+  if isContinued(k)
+    last = k;
+    while last<numel(allLines) && isContinued(last), last = last+1; end
+    line = strjoin(allLines(k:last).',newline);
+    line = strrep([line newline],['\' newline],'');
+    allLines(k+1:last) = {''};
+    isContinued(k+1:last) = false;
     % Replace all \n with newline character
     line = strrep(line,'\n',newline);
   end

@@ -101,7 +101,7 @@ In addition, several older academic file formats are supported:
 
 
 <p>
-Depending on the nature of the data, a real or complex 1D, 2D or 3D array is returned in <code>y</code>.
+Depending on the nature of the data, a real or complex 1D, 2D or 3D array is returned in <code>y</code>. If a BES<sup>3</sup>T file contains several data values for each point (for example, from two detection channels), <code>y</code> is a cell array with one array for each of them.
 </p>
 
 <p>
@@ -123,7 +123,7 @@ Note that BES<sup>3</sup>T files stored in ASCII format cannot be read by <code>
 For example, <code>'nGP'</code> would scale the spectrum by the number of scans, the receiver gain, and the square root of the microwave power.
 
 <p>
-If <code>Scaling</code> is omitted, no scaling is performed. Currently, <code>Scaling</code> is only supported for Bruker par/spc files.
+If <code>Scaling</code> is omitted, no scaling is performed. <code>Scaling</code> is only supported for Bruker files (DTA/DSC and par/spc). For DTA/DSC files, <code>'G'</code>, <code>'P'</code> and <code>'c'</code> work only for cw EPR data.
 </p>
 
 <!-- ================================================================ -->
