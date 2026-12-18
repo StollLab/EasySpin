@@ -127,6 +127,9 @@ This gives the temperature, or list of temperatures, for which magnetization dat
 <p>
 Populations are computed for all energy levels assuming thermal (Boltzmann) equilibrium and are included in the calculation of the magnetic moment and the magnetic susceptibility.
 </p>
+<p>
+A temperature of zero is possible. Then, all states of the lowest energy level are equally populated, and all others are empty. At very low temperatures, results within <code>Opt.deltaB</code> of zero field or of a level crossing depend on <code>Opt.deltaB</code> and can differ between the two values of <code>Opt.Method</code>.
+</p>
 
 <p>
 <code>Temperature</code> has to be provided. 

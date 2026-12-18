@@ -139,7 +139,6 @@ logmsg(1,'  number of temperature values: %d',nTemperatures);
 if any(T<0)
   error('Negative temperatures are not possible.')
 end
-zeroTemp = any(T==0);
 
 % Detect sample type (disordered, partially ordered, crystal)
 [Exp,Opt] = p_sampletype(Exp,Opt);
@@ -311,8 +310,6 @@ obsOpzM = obsOpzM*c;  % MHz/mT -> J/T
 [Orientations,nOrientations,nSites,~] = p_crystalorientations(Exp,Opt);
 Exp.OriWeights = Exp.OriWeights/4/pi;
 
-beta = 1./T/boltzm;
-
 % Initialize output arrays
 muz = zeros(nFields,nTemperatures);
 if calculateMuVec
@@ -328,7 +325,7 @@ end
 % All calculations are done in the molecular frame.
 
 % Define utility functions
-calcmu = @(Vecs,muOp,pop) (real(diag(Vecs'*muOp*Vecs)).'*pop)./sum(pop,1);
+calcmu = @(Vecs,muOp,pop) real(diag(Vecs'*muOp*Vecs)).'*pop;
 getmuproj = @(nM) nM(1)*muOpxM + nM(2)*muOpyM + nM(3)*muOpzM;
 getobsproj = @(nM) nM(1)*obsOpxM + nM(2)*obsOpyM + nM(3)*obsOpzM;
 
@@ -358,11 +355,7 @@ for iOri = 1:nOrientations
       % Calculate mu with magnetic-moment operators, chi as numerical derivative
       %-------------------------------------------------------------------------
       [V,E] = eig(H0 - B(iB)*muOpzL);
-      E = diag(E);  % J
-      populations = exp(-(E-E(1))*beta);
-      if zeroTemp
-        populations(1) = 1;
-      end
+      populations = thermalpopulations(diag(E),T);
       
       % Calculate expectation value of zL-component of magnetic moment
       % for each spin state and do population average
@@ -377,11 +370,7 @@ for iOri = 1:nOrientations
         % Solve eigenproblem at slightly higher field
         B_ = B(iB) + dB;
         [V,E] = eig(H0 - B_*muOpzL);
-        E = diag(E);  % J
-        populations = exp(-(E-E(1))*beta);
-        if zeroTemp
-          populations(1) = 1;
-        end
+        populations = thermalpopulations(diag(E),T);
         
         % Calculate population-weighted average.
         muz2_ = calcmu(V,obsOpzL,populations);
@@ -394,28 +383,22 @@ for iOri = 1:nOrientations
       
     else
       
-      % Calculate mu and chi using logarithm of partition function
+      % Calculate mu and chi as derivatives of the free energy F = -kT ln(Z)
       %-------------------------------------------------------------------------
-      lnZ = @(E,Emin) log(sum(exp(-(E-Emin)*beta),1));  % log of partition function
-      
-      E1 = eig(H0 - (B(iB)-dB)*muOpzL);
-      E3 = eig(H0 - (B(iB)+dB)*muOpzL);
-      Emin = min([E1;E3]);
-      lnZ1 = lnZ(E1,Emin);
-      lnZ3 = lnZ(E3,Emin);
+      F1 = freeenergy(eig(H0 - (B(iB)-dB)*muOpzL),T);
+      F3 = freeenergy(eig(H0 - (B(iB)+dB)*muOpzL),T);
       if calculateChi
-        E2 = eig(H0 - B(iB)*muOpzL);
-        lnZ2 = lnZ(E2,Emin);
+        F2 = freeenergy(eig(H0 - B(iB)*muOpzL),T);
       end
       
-      % Calculate mu via symmetric difference quotient of ln(Z).
+      % Calculate mu = -dF/dB via symmetric difference quotient.
       if calculateMu
-        muz_ = (lnZ3-lnZ1)/(2*dB)./beta;
+        muz_ = -(F3-F1)/(2*dB);
       end
       
-      % Calculate chi via symmetric second difference quotient of ln(Z).
+      % Calculate chi = -d^2F/dB^2 via symmetric second difference quotient.
       if calculateChi
-        chizz_ = (lnZ3-2*lnZ2+lnZ1)/(dB^2)./beta;
+        chizz_ = -(F3-2*F2+F1)/dB^2;
       end
       
     end
@@ -684,3 +667,31 @@ end
 
 % Report performance
 logmsg(1,'=end=curry========%s=================\n',elapsedtime(toc(startTime)));
+
+
+%-------------------------------------------------------------------------------
+function pops = thermalpopulations(E,T)
+% Normalized Boltzmann populations of the states with energies E (J, column)
+% at the temperatures T (K, row), one column per temperature. At T = 0, all
+% states of the ground level share the population equally, which is the limit
+% T -> 0. States closer in energy than the numerical accuracy of the
+% eigenvalues count as degenerate.
+
+degenTol = 1e-10*max(abs(E));
+E = E - min(E);
+pops = exp(-E./(boltzm*T));
+zeroT = T==0;
+pops(:,zeroT) = repmat(E<=degenTol,1,nnz(zeroT));
+pops = pops./sum(pops,1);
+
+
+%-------------------------------------------------------------------------------
+function F = freeenergy(E,T)
+% Helmholtz free energy F = -kT ln(Z) (J) of the states with energies E (J,
+% column) at the temperatures T (K, row). At T = 0, F is the ground-state
+% energy, which is the limit T -> 0.
+
+E0 = min(E);
+kT = boltzm*T;
+F = E0 - kT.*log(sum(exp(-(E-E0)./kT),1));
+F(T==0) = E0;
