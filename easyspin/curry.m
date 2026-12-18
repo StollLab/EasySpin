@@ -51,7 +51,8 @@
 %    The size of outputs is nB x nT, where nB is the number of field values in
 %    Exp.Field and nT is the number of temperature values in Exp.Temperature.
 %
-%   If no output argument is given, the computed data are plotted.
+%   If no output argument is given, the computed data are plotted. For a
+%   single field and temperature, the values are printed instead.
 
 function varargout = curry(Sys,Exp,Opt)
 
@@ -222,7 +223,7 @@ end
 logmsg(1,'  number of outputs: %d',numel(keywords));
 
 if calculateMuVec && doPlot
-  error('Cannot plot results when calculating full magentic moment vector.');
+  error('Cannot plot results when calculating full magnetic moment vector.');
 end
 
 % Parse unit system in Opt.Units
@@ -457,161 +458,77 @@ end
 % Graphical plotting
 %-------------------------------------------------------------------------------
 if doPlot
-  DataDimensionality = (nFields>1) + (nTemperatures>1);
-  if DataDimensionality==0
-    % do nothing
-    clf
-    
-  elseif DataDimensionality==1
-    if nFields==1
+
+  % Quantities to plot (nFields x nTemperatures), in the selected units
+  if useCGSunits
+    mumol = muz_CGS*avogadro;
+    chimol = chizz_CGS*avogadro;
+    unitLabels = {'erg G^{-1} mol^{-1}','cm^3 mol^{-1}','K cm^3 mol^{-1}'};
+    unitTexts = {'erg/(G mol)','cm^3/mol','K cm^3/mol'};
+  else
+    mumol = muz_SI*avogadro;
+    chimol = chizz_SI*avogadro;
+    unitLabels = {'J T^{-1} mol^{-1}','m^3 mol^{-1}','K m^3 mol^{-1}'};
+    unitTexts = {'J/(T mol)','m^3/mol','K m^3/mol'};
+  end
+  plotData = {muz_SI/bmagn, mumol, chimol, chimol.*T};  % mu/muB is the same in SI and CGS-emu
+  plotLabels = {'\mu_z/\mu_B,  \mu_{mol,z}/(N_A\mu_B)', ...
+    ['\mu_{mol,z}  (' unitLabels{1} ')'], ...
+    ['\chi_{mol,zz}  (' unitLabels{2} ')'], ...
+    ['\chi_{mol,zz}T  (' unitLabels{3} ')']};
+  fieldmT = Exp.Field(:);  % mT
+
+  if nFields==1 && nTemperatures==1
+    % Single field and temperature: print the values
+    fprintf('B = %g mT, T = %g K\n',fieldmT,T);
+    fprintf('  mu_z/mu_B      %g\n',plotData{1});
+    fprintf('  mu_mol,z       %g %s\n',plotData{2},unitTexts{1});
+    fprintf('  chi_mol,zz     %g %s\n',plotData{3},unitTexts{2});
+    fprintf('  chi_mol,zz*T   %g %s\n',plotData{4},unitTexts{3});
+
+  elseif min(nFields,nTemperatures)<=10
+    % Curves along the axis with more values, one curve per value of the other
+    sweepField = nFields>=nTemperatures;
+    if sweepField
+      x = fieldmT;
+      xLabel = 'magnetic field (mT)';
+      curveLabels = compose('%g K',T);
+    else
       x = T;
       xLabel = 'temperature (K)';
-    else
-      x = B;
-      xLabel = 'magnetic field (T)';
+      curveLabels = compose('%g mT',fieldmT);
     end
-    
     clf
-    
-    % magnetic moment, z component
-    subplot(2,2,1)
-    plot(x,muz_SI/bmagn); % SI and CGS-emu value are numerically identical
-    ylabel('\mu_z/\mu_B,  \mu_{mol,z}/(N_A\mu_B)')
-    axis tight
-    grid on
-    
-    % molar magnetic moment, z component
-    subplot(2,2,2)
-    if useCGSunits
-      plot(x,muz_CGS*avogadro);
-      ylabel('\mu_{mol,z}  (erg G^{-1} mol^{-1})')
-    else
-      plot(x,muz_SI*avogadro);
-      ylabel('\mu_{mol,z}  (J T^{-1} mol^{-1})')
-    end
-    axis tight
-    grid on
-    
-    % molar magnetic susceptibility, zz component
-    subplot(2,2,3)
-    if useCGSunits
-      plot(x,chizz_CGS*avogadro);
-      ylabel('\chi_{mol,zz}  (cm^3 mol^{-1})');
-    else
-      plot(x,chizz_SI*avogadro);
-      ylabel('\chi_{mol,zz}  (m^3 mol^{-1})');
-    end
-    axis tight
-    grid on
-    
-    % molar magnetic susceptibility, zz component, times temperature
-    subplot(2,2,4)
-    if useCGSunits
-      plot(x,chizz_CGS*avogadro.*T);
-      ylabel('\chi_{mol,zz}T  (K cm^3 mol^{-1})');
-    else
-      plot(x,chizz_SI*avogadro.*T);
-      ylabel('\chi_{mol,zz}T  (K m^3 mol^{-1})');
-    end
-    axis tight
-    grid on
-    
-    for i = 1:4
-      subplot(2,2,i);
+    for k = 1:4
+      subplot(2,2,k);
+      if sweepField
+        plot(x,plotData{k});
+      else
+        plot(x,plotData{k}.');
+      end
+      axis tight
+      grid on
       xlabel(xLabel);
-      xlim([min(x) max(x)]);
+      ylabel(plotLabels{k});
+      if k==1
+        legend(curveLabels,'Location','best');
+      end
     end
-    
-  else % 2D data
-    cla
-    Plot2D = (nFields>10);
-    chizzT_SI = chizz_SI.*repmat(T,nFields,1);
-    if Plot2D
-      subplot(2,2,1);
-      surf(T,B,muz_SI/bmagn); % SI and CGS-emu values are numerically identical
+
+  else
+    % Surfaces over temperature and field
+    clf
+    for k = 1:4
+      subplot(2,2,k);
+      surf(T,fieldmT,plotData{k});
       shading flat
-      zlabel(' \mu_z/\mu_B,  \mu_{mol,z}/(N_A\mu_B)')
-      
-      subplot(2,2,2);
-      if useCGSunits
-        surf(T,B,muz_CGS*avogadro);
-        zlabel(' \mu_{mol,z}  (J T^{-1} mol^{-1})')
-      else
-        surf(T,B,muz_SI*avogadro);
-        zlabel(' \mu_{mol,z}  (erg G^{-1} mol^{-1})')
-      end
-      shading flat
-      
-      subplot(2,2,3);
-      if useCGSunits
-        surf(T,B,chizz_CGS);
-        zlabel('\chi_{mol,zz}  (cm^3 mol^{-1})');
-      else
-        surf(T,B,chizz_SI);
-        zlabel('\chi_{mol,zz}  (m^3 mol^{-1})');
-      end
-      shading flat
-      
-      subplot(2,2,4);
-      if useCGSunits
-        surf(T,B,chizzT_SI);
-        zlabel('\chi_{mol,zz}T  (K cm^3 mol^{-1})');
-      else
-        surf(T,B,chizzT_SI);
-        zlabel('\chi_{mol,zz}T  (K m^3 mol^{-1})');
-      end
-      shading flat
-      
-      for i = 1:4
-        subplot(2,2,i);
-        xlabel('T (K)');
-        ylabel('B (T)')
-        xlim([min(T) max(T)]);
-        ylim([min(B) max(B)]);
-      end
-      
-    else
-      subplot(2,2,1)
-      plot(T,muz_SI/bmagn); % SI and CGS-emu value are numerically identical
       axis tight
-      ylabel('\mu_z (\mu_B), \mu_{mol,z} (N_A\mu_B)')
-      
-      subplot(2,2,2)
-      if useCGSunits
-        plot(T,muz_CGS*avogadro);
-        ylabel('\mu_{mol,z} (erg G^{-1} mol^{-1})')
-      else
-        plot(T,muz_SI*avogadro);
-        ylabel('\mu_{mol,z} (J T^{-1} mol^{-1})')
-      end
-      axis tight
-      
-      subplot(2,2,3)
-      if useCGSunits
-        plot(T,chizz_CGS);
-        ylabel('\chi_{mol,zz} (cm^3 mol^{-1})');
-      else
-        plot(T,chizz_SI);
-        ylabel('\chi_{mol,zz} (m^3 mol^{-1})');
-      end
-      
-      subplot(2,2,4)
-      if useCGSunits
-        plot(T,chizzT_CGS);
-        ylabel('\chi_{mol,zz}T (K cm^3 mol^{-1})');
-      else
-        plot(T,chizzT_SI);
-        ylabel('\chi_{mol,zz}T (K m^3 mol^{-1})');
-      end
-      
-      for i = 1:4
-        subplot(2,2,i);
-        xlabel('temperature (K)');
-        xlim([min(T) max(T)]);
-      end
-      
-    end % if Plot2D
-  end % DataDimensionality
+      xlabel('temperature (K)');
+      ylabel('magnetic field (mT)');
+      zlabel(plotLabels{k});
+    end
+
+  end
 end % if doPlot
 
 %-------------------------------------------------------------------------------

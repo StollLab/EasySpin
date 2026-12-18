@@ -57,7 +57,7 @@ See also the <a href="userguide_curry.html">user guide</a> on how to use <code>c
 <div class="subtitle2">Outputs</div>
 
 <p>
-There are up to two default output arguments (in the absence of <code>Opt.Output</code> - see below), <code>muBM</code> and <code>chimol</code>. If <code>Opt.Output</code> is given, the number and types of outputs depend on the entries in <code>Opt.Output</code>. If no output argument is requested, <code>curry</code> plots the calculated curves.
+There are up to two default output arguments (in the absence of <code>Opt.Output</code> - see below), <code>muBM</code> and <code>chimol</code>. If <code>Opt.Output</code> is given, the number and types of outputs depend on the entries in <code>Opt.Output</code>. If no output argument is requested, <code>curry</code> plots the magnetic moment, the molar magnetic moment, the molar susceptibility and the molar susceptibility times temperature, in the units given in <code>Opt.Units</code>. If both fields and temperatures are given as lists, it plots one curve for each value of the shorter list, or surfaces if both lists have more than 10 values. For a single field and temperature, <code>curry</code> prints the values instead.
 
 <div class="optionfield"><code>muBM</code></div>
 <div class="optiondescr">
