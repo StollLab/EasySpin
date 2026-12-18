@@ -271,7 +271,11 @@ if ~isempty(Scaling)
   
 end
 
-Parameters = parsefieldparams(Parameters);
+% Convert parameters from text to numbers (slow, so only if requested)
+if nargout>=3
+  Parameters = parsefieldparams(Parameters);
+end
+
 end
 %-------------------------------------------------------------------------------
 

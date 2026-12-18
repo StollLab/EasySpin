@@ -274,7 +274,11 @@ end
 
 if nDataValues==1, Data = Data{1}; end
 
-Parameters = parsefieldparams(Parameters);
+% Convert parameters from text to numbers (slow, so only if requested)
+if nargout>=3
+  Parameters = parsefieldparams(Parameters);
+end
+
 end
 %-------------------------------------------------------------------------------
 
@@ -299,40 +303,42 @@ function [Parameters,err] = readDSCfile(DSCFileName)
 Parameters = [];
 err = [];
 
-if exist(DSCFileName,'file')
-  fh = fopen(DSCFileName);
-  allLines = textscan(fh,'%s','whitespace','','delimiter','\n');
-  allLines = allLines{1};
-  fclose(fh);
-else
+fh = fopen(DSCFileName);
+if fh<0
   err = sprintf('Cannot find the file %s.',DSCFileName);
   return
 end
+contents = fread(fh,[1 inf],'*char');
+fclose(fh);
 
-isContinued = endsWith(allLines,'\');
+% A line that ends with \ is continued on the next line. Mark these line ends,
+% split into lines, then remove the marks and replace all \n in continued lines
+% with newline characters.
+mark = char(0);
+contents = regexprep(contents,'\\(\r\n|\n|\r|$)',mark);
+allLines = regexp(contents,'\r\n|\n|\r','split');
+isContinued = contains(allLines,mark);
+allLines(isContinued) = strrep(strrep(allLines(isContinued),mark,''),'\n',newline);
 
-for k=1:numel(allLines)
+% Key and value are separated by whitespace. Find the end of the key in all
+% lines at once (faster than getting key and value with a single regexp).
+allLines = strtrim(allLines);
+keyEnd = regexp(allLines,'\s','once');
+
+for k = 1:numel(allLines)
   
   line = allLines{k};
   
   % Go to next if line is empty
   if isempty(line); continue; end
   
-  % If line is terminated by \, append following lines, up to and including
-  % the first one that is not terminated by \
-  if isContinued(k)
-    last = k;
-    while last<numel(allLines) && isContinued(last), last = last+1; end
-    line = strjoin(allLines(k:last).',newline);
-    line = strrep([line newline],['\' newline],'');
-    allLines(k+1:last) = {''};
-    isContinued(k+1:last) = false;
-    % Replace all \n with newline character
-    line = strrep(line,'\n',newline);
+  if isempty(keyEnd{k})
+    Key = line;
+    Value = '';
+  else
+    Key = line(1:keyEnd{k}-1);
+    Value = strtrim(line(keyEnd{k}:end));
   end
-  
-  [Key,Value] = strtok(line);
-  if isempty(Key); continue; end
   
   % If key is not valid, go to next line.
   if ~isletter(Key(1))
@@ -340,8 +346,6 @@ for k=1:numel(allLines)
     if strcmpi(Key,'#MHL'); break; end
     continue;
   end
-  
-  Value = deblank(Value(end:-1:1)); Value = deblank(Value(end:-1:1));
   
   if ~isempty(Value)
     if Value([1 end])==''''

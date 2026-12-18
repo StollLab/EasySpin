@@ -22,18 +22,16 @@ if CloseStatus<0, error('Unable to close data file %s',FileName); end
 
 % Reshape data and combine real and imaginary data to complex.
 datalist = reshape(datalist,nRealsPerPoint,prod(Dims));
+row = 1;
 for k = 1:nDataValuesPerPoint
   if isComplex(k)
-    data{k} = complex(datalist(k,:),datalist(k+1,:)).';
-    datalist(k+1,:) = [];
+    data = complex(datalist(row,:),datalist(row+1,:));
+    row = row+2;
   else
-    data{k} = datalist(k,:);
+    data = datalist(row,:);
+    row = row+1;
   end
-end
-
-% Reshape to matrix and permute dimensions if wanted.
-for k = 1:nDataValuesPerPoint
-  out{k} = reshape(data{k},Dims);
+  out{k} = reshape(data,Dims);
 end
 
 if numel(out)==1, out = out{1}; end
