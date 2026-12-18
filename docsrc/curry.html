@@ -104,7 +104,7 @@ In addition, there is one field that is specific to <code>curry</code>:
 <div class="optionfield"><code>TIP</code></div>
 <div class="optiondescr">
 <p>
-Temperature-independent paramagnetism that is added to the magnetic susceptibility. EasySpin takes <code>TIP</code> to be a molar susceptibility in SI units (m<sup>3</sup> mol<sup>-1</sup>).
+Temperature-independent paramagnetism that is added to the magnetic susceptibility. It is not added to spin-selective susceptibilities (see <code>Opt.Spins</code>). EasySpin takes <code>TIP</code> to be a molar susceptibility in SI units (m<sup>3</sup> mol<sup>-1</sup>).
 </p>
 <pre class="matlab">
 TIP_CGS = 7e-4;                 % TIP in CGS-emu units (cm^3 mol^-1)
@@ -299,7 +299,7 @@ Specifies the calculation method used by <code>curry</code>, either <code>'opera
 <div class="optionfield"><code>Spins</code></div>
 <div class="optiondescr">
 <p>
-List of indices of the electron spins to include in the calculation. For example, for a spin system with two electron spins (two entries in <code>Sys.S</code>), <code>Opt.Spins = 1</code> requests spin-specific magnetic moments and susceptibilities for the first spin, <code>Opt.Spins = 2</code> the same for the second spin. If this field is omitted, all spins are included in the calculation by default.
+List of indices of electron spins whose contributions to the magnetic moment and the susceptibility <code>curry</code> should return. For example, for a spin system with two electron spins (two entries in <code>Sys.S</code>), <code>Opt.Spins = 1</code> requests the magnetic moment and susceptibility of the first spin, and <code>Opt.Spins = 2</code> the same for the second spin. The calculation always uses the full spin system, so all couplings between the spins and all Zeeman interactions are included. The contributions of all electron spins add up to the total, apart from the small contributions of nuclei and the contributions of orbital angular momenta. <code>Sys.TIP</code> is not a spin contribution, so it is not added. If this field is omitted, the total magnetic moment and susceptibility are returned, including the contributions of nuclear spins and orbital angular momenta. <code>Opt.Spins</code> requires <code>Opt.Method = 'operator'</code>.
 </p>
 
 </div>

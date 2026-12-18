@@ -11,7 +11,8 @@
 %    Input:
 %      Sys    spin system
 %        .TIP          temperature-independent molar susceptibility
-%                      (in SI units, m^3 mol^-1)
+%                      (in SI units, m^3 mol^-1), not added if Opt.Spins
+%                      is given
 %
 %      Exp    experimental parameter
 %        .Field        list of field values (mT)
@@ -32,9 +33,12 @@
 %                   '1/chimol'  inverse of chimol
 %                   The default is 'muBM chimol'.
 %        .Units     'SI' (for SI units, default) or 'CGS' (for CGS-emu units)
-%        .Method    calculation method, 'operator' (default) or 'energies'
+%        .Method    calculation method, 'operator' (default) or
+%                   'partitionfunction'
 %        .GridSize  grid size for powder average
-%        .Spins     electron spin indices, for spin-selective calculation
+%        .Spins     electron spin indices, for spin-selective calculation:
+%                   the outputs are the contributions of these electron
+%                   spins, calculated with the full spin system
 %        .deltaB    field step to use to calculate susceptibility (mT)
 %
 %
@@ -253,8 +257,14 @@ logmsg(1,'  calculation method: %s',Opt.Method);
 if ~isfield(Opt,'Spins')
   Opt.Spins = [];
 elseif ~isempty(Opt.Spins)
-  if any(Opt.Spins<1) || any(Opt.Spins>numel(Sys.S))
-    error('Opt.Spins must contain electron spin indices between 1 and %d.',numel(Sys.S));
+  [fullSys,err] = validatespinsys(Sys);
+  error(err);
+  nElectrons = fullSys.nElectrons;
+  if any(Opt.Spins<1) || any(Opt.Spins>nElectrons) || any(mod(Opt.Spins,1))
+    error('Opt.Spins must contain electron spin indices between 1 and %d.',nElectrons);
+  end
+  if numel(unique(Opt.Spins))<numel(Opt.Spins)
+    error('Opt.Spins must not contain duplicate spin indices.');
   end
   if ~useOperatorMethod
     error('To use Opt.Spins, you must use Opt.Method = ''operator''.');    
@@ -265,12 +275,19 @@ end
 % Set up Hamiltonian and magnetic dipole moment operators
 %-------------------------------------------------------------------------------
 % zero-field Hamiltonian H0 (MHz)
-% magnetic dipole moment operators muOpxM, muOpyM, muOpzM (MHz/mT)
+% magnetic dipole moment operators muOpxM, muOpyM, muOpzM (MHz/mT) of the
+%   full spin system, which define the Zeeman Hamiltonian
+% observed magnetic dipole moment operators obsOpxM, obsOpyM, obsOpzM (MHz/mT),
+%   which are restricted to the electron spins in Opt.Spins if given
 %   all are in the molecular frame
 logmsg(1,'-Hamiltonian-------------------------------------------')
 [H0,muOpxM,muOpyM,muOpzM] = ham(Sys);
-if ~isempty(Opt.Spins)
-  [muOpxM,muOpyM,muOpzM] = ham_ez(Sys,Opt.Spins);
+if isempty(Opt.Spins)
+  obsOpxM = muOpxM;
+  obsOpyM = muOpyM;
+  obsOpzM = muOpzM;
+else
+  [obsOpxM,obsOpyM,obsOpzM] = ham_ez(Sys,Opt.Spins);
 end
 
 % Zero-field spin Hamiltonian
@@ -281,6 +298,9 @@ c = 1e6*1e3*planck;  % conversion factor, MHz/mT -> J/T
 muOpxM = muOpxM*c;  % MHz/mT -> J/T
 muOpyM = muOpyM*c;  % MHz/mT -> J/T
 muOpzM = muOpzM*c;  % MHz/mT -> J/T
+obsOpxM = obsOpxM*c;  % MHz/mT -> J/T
+obsOpyM = obsOpyM*c;  % MHz/mT -> J/T
+obsOpzM = obsOpzM*c;  % MHz/mT -> J/T
 
 % Set up sample orientations
 %-------------------------------------------------
@@ -310,6 +330,7 @@ end
 % Define utility functions
 calcmu = @(Vecs,muOp,pop) (real(diag(Vecs'*muOp*Vecs)).'*pop)./sum(pop,1);
 getmuproj = @(nM) nM(1)*muOpxM + nM(2)*muOpyM + nM(3)*muOpzM;
+getobsproj = @(nM) nM(1)*obsOpxM + nM(2)*obsOpyM + nM(3)*obsOpzM;
 
 % Orientation loop
 logmsg(1,'-orientation loop--------------------------------------')
@@ -321,12 +342,13 @@ end
 for iOri = 1:nOrientations
   [xL_M,yL_M,zL_M] = erot(Orientations(iOri,:),'rows');
   
-  % Projection of magnetic moment operator onto lab-frame axes
+  % Projection of magnetic moment operators onto lab-frame axes
   % (field direction is along z axis of lab frame, zL)
-  muOpzL = getmuproj(zL_M);  % J/T
+  muOpzL = getmuproj(zL_M);  % J/T, for Zeeman Hamiltonian
+  obsOpzL = getobsproj(zL_M);  % J/T, for expectation values
   if calculateMuVec
-    muOpxL = getmuproj(xL_M);  % J/T
-    muOpyL = getmuproj(yL_M);  % J/T
+    obsOpxL = getobsproj(xL_M);  % J/T
+    obsOpyL = getobsproj(yL_M);  % J/T
   end
   
   for iB = 1:nFields
@@ -344,10 +366,10 @@ for iOri = 1:nOrientations
       
       % Calculate expectation value of zL-component of magnetic moment
       % for each spin state and do population average
-      muz_ = calcmu(V,muOpzL,populations);
+      muz_ = calcmu(V,obsOpzL,populations);
       if calculateMuVec
-        mux_ = calcmu(V,muOpxL,populations);
-        muy_ = calcmu(V,muOpyL,populations);
+        mux_ = calcmu(V,obsOpxL,populations);
+        muy_ = calcmu(V,obsOpyL,populations);
       end
       
       if calculateChi
@@ -362,7 +384,7 @@ for iOri = 1:nOrientations
         end
         
         % Calculate population-weighted average.
-        muz2_ = calcmu(V,muOpzL,populations);
+        muz2_ = calcmu(V,obsOpzL,populations);
         
         % Calculate zz component of susceptibility tensor as numerical
         % derivative of muz.
@@ -438,7 +460,10 @@ if calculateMuVec
   end
 end
 if calculateChi
-  chizz_SI = chizz*mu0 + Sys.TIP/avogadro;  % single-center SI, add TIP
+  chizz_SI = chizz*mu0;  % single-center SI
+  if isempty(Opt.Spins)
+    chizz_SI = chizz_SI + Sys.TIP/avogadro;  % add TIP, not part of spin contributions
+  end
   if useCGSunits
     chizz_CGS = chizz_SI/(4*pi*1e-6);  % SI -> CGS-emu unit conversion
   end

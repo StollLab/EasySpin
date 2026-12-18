@@ -67,6 +67,7 @@ $ReleaseID$
 <li>Fixed a bug in crystal simulations and fixed transition sorting for multiple sites in <a class="esf" href="resfields.html">resfields</a>.</li>
 <li><a class="esf" href="voigtian.html">voigtian</a>: Fixed a bug in the dispersion line shape.</li>
 <li><a class="esf" href="curry.html">curry</a>: Fixed a crash with crystal space groups.</li>
+<li><a class="esf" href="curry.html">curry</a>: Fixed spin-selective calculations (<code>Opt.Spins</code>). Previously, the Zeeman interactions of the electron spins not listed in <code>Opt.Spins</code>, of nuclei, and of orbital angular momenta were omitted from the spin Hamiltonian, so that results for coupled spins were wrong. Now the calculation uses the full spin system, and the contributions of all electron spins add up to the total. <code>Sys.TIP</code> is no longer added to spin-selective susceptibilities.</li>
 <li><a class="esf" href="chili.html">chili</a>: Fixed a warning/bug occurring with two nuclei.</li>
 <li>Fixed a bug involving Stevens operators and multiple spins in the zero-field interaction.</li>
 <li>Fixed a bug in the calculation of orbital angular momentum contributions.</li>
