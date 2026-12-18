@@ -1,4 +1,4 @@
-function [ok,data] = test(opt,olddata)
+function [ok,data] = test(opt,olddata) %#ok<FNDEF>
 
 % Test calculation of effective magnetic moment for a Gd(III)-Cu(II) complex.
 % This reproduces Fig. 1 from Hatscher et al, Pure Appl. Chem. 77, 497 (2005).
@@ -11,7 +11,6 @@ T = 0:0.1:125; % K
 Exp.Temperature = T;
 
 Opt.Output = 'mueff';
-Opt.deltaB = 0.00001;
 
 Exp.Field = 10; % mT
 mueff1 = curry(Sys,Exp,Opt);

@@ -14,7 +14,7 @@
 %                      (in SI units, m^3 mol^-1), not added if Opt.Spins
 %                      is given
 %
-%      Exp    experimental parameter
+%      Exp    experimental parameters
 %        .Field        list of field values (mT)
 %        .Temperature  list of temperatures (K)
 %
@@ -31,20 +31,17 @@
 %                                 component along field
 %                   'chimolT'   chimol times temperature
 %                   '1/chimol'  inverse of chimol
-%                   The default is 'muBM chimol'.
+%                   The default is 'muBM chimol', or 'muBM' for one output.
 %        .Units     'SI' (for SI units, default) or 'CGS' (for CGS-emu units)
-%        .Method    calculation method, 'operator' (default) or
-%                   'partitionfunction'
 %        .GridSize  grid size for powder average
 %        .Spins     electron spin indices, for spin-selective calculation:
 %                   the outputs are the contributions of these electron
 %                   spins, calculated with the full spin system
-%        .deltaB    field step to use to calculate susceptibility (mT)
-%
+%        .Verbosity amount of log output (0, 1, 2)
 %
 %    Output depends on the settings in Opt.Output. If Opt.Output is not given,
-%    two outputs are provided:
-%      muzBM    magnetic moment along zL axis, as multiple of Bohr magnetons
+%    up to two outputs are provided:
+%      muBM     magnetic moment along zL axis, as multiple of Bohr magnetons
 %                 (value is the same in SI and CGS-emu)
 %      chimol   molar susceptibility, zLzL component, in SI units (m^3 mol^-1)
 %
@@ -176,10 +173,12 @@ end
 if ~isfield(Opt,'GridFrame')
   Opt.GridFrame = [];  % needed for p_gridsetup
 end
-if ~isfield(Opt,'deltaB')
-  Opt.deltaB = 1;  % mT
+if isfield(Opt,'deltaB')
+  warning('Opt.deltaB is obsolete and is ignored. curry calculates the susceptibility without numerical derivatives.');
 end
-dB = Opt.deltaB*1e-3;  % mT -> T
+if isfield(Opt,'Method')
+  warning('Opt.Method is obsolete and is ignored. curry calculates the susceptibility without numerical derivatives.');
+end
 
 % Parse output quantity list in Opt.Output
 if ~isfield(Opt,'Output')
@@ -191,35 +190,19 @@ if ~isfield(Opt,'Output')
     case 2
       Opt.Output = 'muBM chimol';
     otherwise
-      error('Incorrect number of outputs (1 or 2 expected if Opt.Output is not given.');
+      error('Incorrect number of outputs (1 or 2 expected if Opt.Output is not given).');
   end
 end
 logmsg(1,'  output: %s',Opt.Output);
 
-calculateMu = nargout==0;
-calculateChi = nargout==0 || nargout>1;
-calculateMuVec = false;
-if ~isempty(Opt.Output)
-  keywords = textscan(Opt.Output,'%s');
-  keywords = keywords{1};
-else
-  keywords = {};
+keywords = textscan(Opt.Output,'%s');
+keywords = keywords{1};
+knownKeywords = {'mu','mumol','muBM','muvec','mueff','chi','chimol','chimolT','1/chimol'};
+unknownKeywords = setdiff(keywords,knownKeywords);
+if ~isempty(unknownKeywords)
+  error('''%s'' keyword in Opt.Output is not known.',unknownKeywords{1});
 end
-for k = 1:numel(keywords)
-  switch keywords{k}
-    case 'mu', calculateMu = true;
-    case 'mumol', calculateMu = true;
-    case 'muBM', calculateMu = true;
-    case 'mueff', calculateChi = true;
-    case 'muvec', calculateMu = true; calculateMuVec = true;
-    case 'chi', calculateChi = true;
-    case 'chimol', calculateChi = true;
-    case 'chimolT', calculateChi = true;
-    case '1/chimol', calculateChi = true;
-    otherwise
-      error('''%s'' keyword in Opt.Output is not known.',keywords{k});
-  end
-end
+calculateMuVec = any(strcmp(keywords,'muvec'));
 logmsg(1,'  number of outputs: %d',numel(keywords));
 
 if calculateMuVec && doPlot
@@ -237,21 +220,7 @@ switch upper(Opt.Units)
     error('Unknown units ''%s'' in Opt.Units. Use either ''SI'' or ''CGS''.',...
       Opt.Units);
 end
-logmsg(1,' units: %s',upper(Opt.Units));
-
-% Parse calculation method in Opt.Method
-if ~isfield(Opt,'Method')
-  Opt.Method = 'operator';
-end
-switch lower(Opt.Method)
-  case 'operator'
-    useOperatorMethod = true;
-  case 'partitionfunction'
-    useOperatorMethod = false;
-  otherwise
-    error('Opt.Method can be ''operator'' or ''partitionfunction''!');
-end
-logmsg(1,'  calculation method: %s',Opt.Method);
+logmsg(1,'  units: %s',upper(Opt.Units));
 
 % Spin indices for spin-selective magnetic moment calculation
 if ~isfield(Opt,'Spins')
@@ -265,9 +234,6 @@ elseif ~isempty(Opt.Spins)
   end
   if numel(unique(Opt.Spins))<numel(Opt.Spins)
     error('Opt.Spins must not contain duplicate spin indices.');
-  end
-  if ~useOperatorMethod
-    error('To use Opt.Spins, you must use Opt.Method = ''operator''.');    
   end
 end
 
@@ -293,14 +259,11 @@ end
 % Zero-field spin Hamiltonian
 H0 = H0*1e6*planck; % MHz -> J
 
-% Magnetic-dipole operators, in molecular frame
+% Projections of the magnetic moment operators onto a direction nM (molecular
+% frame), in J/T
 c = 1e6*1e3*planck;  % conversion factor, MHz/mT -> J/T
-muOpxM = muOpxM*c;  % MHz/mT -> J/T
-muOpyM = muOpyM*c;  % MHz/mT -> J/T
-muOpzM = muOpzM*c;  % MHz/mT -> J/T
-obsOpxM = obsOpxM*c;  % MHz/mT -> J/T
-obsOpyM = obsOpyM*c;  % MHz/mT -> J/T
-obsOpzM = obsOpzM*c;  % MHz/mT -> J/T
+getmuproj = @(nM) c*(nM(1)*muOpxM + nM(2)*muOpyM + nM(3)*muOpzM);
+getobsproj = @(nM) c*(nM(1)*obsOpxM + nM(2)*obsOpyM + nM(3)*obsOpzM);
 
 % Set up sample orientations
 %-------------------------------------------------
@@ -309,26 +272,30 @@ obsOpzM = obsOpzM*c;  % MHz/mT -> J/T
 
 % Process crystal orientations, crystal symmetry, and frame transforms
 [Orientations,nOrientations,nSites,~] = p_crystalorientations(Exp,Opt);
-Exp.OriWeights = Exp.OriWeights/4/pi;
+
+% Orientational weights, normalized to sum to 1
+if crystalSample
+  weights = ones(1,nOrientations)/nSites;
+else
+  weights = Exp.OriWeights/(4*pi);
+end
 
 % Initialize output arrays
-muz = zeros(nFields,nTemperatures);
+muz = zeros(nFields,nTemperatures);  % J/T
 if calculateMuVec
-  mux = zeros(nFields,nTemperatures);
-  muy = zeros(nFields,nTemperatures);
+  mux = zeros(nFields,nTemperatures);  % J/T
+  muy = zeros(nFields,nTemperatures);  % J/T
 end
-if calculateChi
-  chizz = zeros(nFields,nTemperatures);
-end
+chiVV = zeros(nFields,nTemperatures);  % Van Vleck part of dmu/dB, J/T^2
+chiCT = zeros(nFields,nTemperatures);  % Curie part of dmu/dB times T, J K/T^2
 
 % Calculation of magnetic moment and susceptibility
 %-------------------------------------------------------------------------------
-% All calculations are done in the molecular frame.
-
-% Define utility functions
-calcmu = @(Vecs,muOp,pop) real(diag(Vecs'*muOp*Vecs)).'*pop;
-getmuproj = @(nM) nM(1)*muOpxM + nM(2)*muOpyM + nM(3)*muOpzM;
-getobsproj = @(nM) nM(1)*obsOpxM + nM(2)*obsOpyM + nM(3)*obsOpzM;
+% All calculations are done in the molecular frame. The magnetic moment is the
+% thermal average of the expectation values of the magnetic moment operator
+% along the field. The susceptibility is calculated from its derivative with
+% respect to the field, which is obtained analytically from the eigenstates at
+% the same field (see magneticresponse below).
 
 % Orientation loop
 logmsg(1,'-orientation loop--------------------------------------')
@@ -348,77 +315,30 @@ for iOri = 1:nOrientations
     obsOpxL = getobsproj(xL_M);  % J/T
     obsOpyL = getobsproj(yL_M);  % J/T
   end
-  
+  w = weights(iOri);
+
   for iB = 1:nFields
     
-    if useOperatorMethod
-      
-      % Calculate mu with magnetic-moment operators, chi as numerical derivative
-      %-------------------------------------------------------------------------
-      [V,E] = eig(H0 - B(iB)*muOpzL);
-      populations = thermalpopulations(diag(E),T);
-      
-      % Calculate expectation value of zL-component of magnetic moment
-      % for each spin state and do population average
-      muz_ = calcmu(V,obsOpzL,populations);
-      if calculateMuVec
-        mux_ = calcmu(V,obsOpxL,populations);
-        muy_ = calcmu(V,obsOpyL,populations);
-      end
-      
-      if calculateChi
-        
-        % Solve eigenproblem at slightly higher field
-        B_ = B(iB) + dB;
-        [V,E] = eig(H0 - B_*muOpzL);
-        populations = thermalpopulations(diag(E),T);
-        
-        % Calculate population-weighted average.
-        muz2_ = calcmu(V,obsOpzL,populations);
-        
-        % Calculate zz component of susceptibility tensor as numerical
-        % derivative of muz.
-        chizz_ = (muz2_-muz_)/dB;
-        
-      end
-      
+    % Eigenstates, and moment operators in the eigenbasis
+    [V,E] = eig(H0 - B(iB)*muOpzL);
+    E = diag(E);
+    obsOp = V'*obsOpzL*V;
+    if isempty(Opt.Spins)
+      muOp = obsOp;
     else
-      
-      % Calculate mu and chi as derivatives of the free energy F = -kT ln(Z)
-      %-------------------------------------------------------------------------
-      F1 = freeenergy(eig(H0 - (B(iB)-dB)*muOpzL),T);
-      F3 = freeenergy(eig(H0 - (B(iB)+dB)*muOpzL),T);
-      if calculateChi
-        F2 = freeenergy(eig(H0 - B(iB)*muOpzL),T);
-      end
-      
-      % Calculate mu = -dF/dB via symmetric difference quotient.
-      if calculateMu
-        muz_ = -(F3-F1)/(2*dB);
-      end
-      
-      % Calculate chi = -d^2F/dB^2 via symmetric second difference quotient.
-      if calculateChi
-        chizz_ = -(F3-2*F2+F1)/dB^2;
-      end
-      
+      muOp = V'*muOpzL*V;
     end
     
+    % Thermal averages of the magnetic moment and its derivative
+    [muz_,chiVV_,chiCT_,populations] = magneticresponse(E,obsOp,muOp,T);
+
     % Accumulate
-    if crystalSample
-      w = 1/nSites;
-    else
-      w = Exp.OriWeights(iOri);
-    end
-    if calculateMu
-      muz(iB,:) = muz(iB,:) + w*muz_;
-    end
+    muz(iB,:) = muz(iB,:) + w*muz_;
+    chiVV(iB,:) = chiVV(iB,:) + w*chiVV_;
+    chiCT(iB,:) = chiCT(iB,:) + w*chiCT_;
     if calculateMuVec
-      mux(iB,:) = mux(iB,:) + w*mux_;
-      muy(iB,:) = muy(iB,:) + w*muy_;
-    end
-    if calculateChi
-      chizz(iB,:) = chizz(iB,:) + w*chizz_;
+      mux(iB,:) = mux(iB,:) + w*real(diag(V'*obsOpxL*V)).'*populations;
+      muy(iB,:) = muy(iB,:) + w*real(diag(V'*obsOpyL*V)).'*populations;
     end
     
   end % loop over field values
@@ -429,28 +349,34 @@ end % loop over orientations
 % Unit conversions
 %-------------------------------------------------------------------------------
 logmsg(1,'  performing unit conversions')
-if calculateMu
-  muz_SI = muz;  % single-center magnetic moment, SI units
-  if useCGSunits
-    muz_CGS = muz_SI/1e-3;  % single-center magnetic moment, CGS-emu units
-  end
+
+% Single-center susceptibility in SI units (m^3), chi = mu0*dmu/dB, from the
+% Van Vleck and Curie parts of dmu/dB, and susceptibility times temperature
+% (K m^3), which is finite also at T = 0. At T = 0, the Curie part of the
+% susceptibility is infinite unless it is zero.
+chiC = chiCT./T;
+chiC(chiCT==0) = 0;
+chizz = mu0*(chiVV + chiC);
+chizzT = mu0*(chiVV.*T + chiCT);
+if isempty(Opt.Spins)
+  % add TIP, which is not part of the spin contributions
+  chizz = chizz + Sys.TIP/avogadro;
+  chizzT = chizzT + Sys.TIP/avogadro*T;
 end
-if calculateMuVec
-  mux_SI = mux;  % single-center magnetic moment, SI units
-  muy_SI = muy;  % single-center magnetic moment, SI units
-  if useCGSunits
-    mux_CGS = mux_SI/1e-3;  % single-center magnetic moment, CGS-emu units
-    muy_CGS = muy_SI/1e-3;  % single-center magnetic moment, CGS-emu units
+
+% Quantities that are identical in SI and CGS-emu units
+muzBM = muz/bmagn;  % magnetic moment, in Bohr magnetons
+mueff = sqrt(3*boltzm*chizzT/(mu0*bmagn^2));  % effective Bohr magneton number
+
+% Conversion to CGS-emu units
+if useCGSunits
+  muz = muz*1e3;  % J/T -> erg/G
+  if calculateMuVec
+    mux = mux*1e3;  % J/T -> erg/G
+    muy = muy*1e3;  % J/T -> erg/G
   end
-end
-if calculateChi
-  chizz_SI = chizz*mu0;  % single-center SI
-  if isempty(Opt.Spins)
-    chizz_SI = chizz_SI + Sys.TIP/avogadro;  % add TIP, not part of spin contributions
-  end
-  if useCGSunits
-    chizz_CGS = chizz_SI/(4*pi*1e-6);  % SI -> CGS-emu unit conversion
-  end
+  chizz = chizz/(4*pi*1e-6);  % m^3 -> cm^3
+  chizzT = chizzT/(4*pi*1e-6);  % K m^3 -> K cm^3
 end
 
 
@@ -461,17 +387,13 @@ if doPlot
 
   % Quantities to plot (nFields x nTemperatures), in the selected units
   if useCGSunits
-    mumol = muz_CGS*avogadro;
-    chimol = chizz_CGS*avogadro;
     unitLabels = {'erg G^{-1} mol^{-1}','cm^3 mol^{-1}','K cm^3 mol^{-1}'};
     unitTexts = {'erg/(G mol)','cm^3/mol','K cm^3/mol'};
   else
-    mumol = muz_SI*avogadro;
-    chimol = chizz_SI*avogadro;
     unitLabels = {'J T^{-1} mol^{-1}','m^3 mol^{-1}','K m^3 mol^{-1}'};
     unitTexts = {'J/(T mol)','m^3/mol','K m^3/mol'};
   end
-  plotData = {muz_SI/bmagn, mumol, chimol, chimol.*T};  % mu/muB is the same in SI and CGS-emu
+  plotData = {muzBM, muz*avogadro, chizz*avogadro, chizzT*avogadro};
   plotLabels = {'\mu_z/\mu_B,  \mu_{mol,z}/(N_A\mu_B)', ...
     ['\mu_{mol,z}  (' unitLabels{1} ')'], ...
     ['\chi_{mol,zz}  (' unitLabels{2} ')'], ...
@@ -532,83 +454,123 @@ if doPlot
 end % if doPlot
 
 %-------------------------------------------------------------------------------
-% Calculate and assign outputs
+% Assign outputs
 %-------------------------------------------------------------------------------
-
-% Assign unit-ful values
-if useCGSunits
-  if calculateMu, muz = muz_CGS; end
-  if calculateMuVec, mux = mux_CGS; muy = muy_CGS; end
-  if calculateChi, chizz = chizz_CGS; end
-  muB = bmagn/1e-3;  % Bohr magneton in CGS-emu units (erg/G = abA cm^2)
-  kB = boltzm/1e-7;  % Boltzmann constant in CGS units (erg/K)
-  c = 3*kB/muB^2;  % conversion factor needed for 'mueff'
-else
-  if calculateMu, muz = muz_SI; end
-  if calculateMuVec, mux = mux_SI; muy = muy_SI; end
-  if calculateChi, chizz = chizz_SI; end
-  muB = bmagn;  % Bohr magneton in SI units (J/T = A m^2)
-  kB = boltzm;  % Boltmann constant in SI units (J/K)
-  c = 3*kB/muB^2/mu0;  % conversion factor needed for 'mueff'
-end
-
-% Calculate and assign outputs
 for n = numel(keywords):-1:1
-  
   switch keywords{n}
-    case 'mu'
-      outval = muz;
-    case 'mumol'
-      outval = muz*avogadro;
-    case 'muBM'
-      outval = muz/muB;
-    case 'muvec'
-      outval = [mux; muy; muz];
-    case 'chi'
-      outval = chizz;
-    case 'chimol'
-      outval = chizz*avogadro;
-    case 'chimolT'
-      outval = chizz*avogadro.*repmat(T,nFields,1);
-    case '1/chimol'
-      outval = 1./(chizz*avogadro);
-    case 'mueff'
-      outval = sqrt(chizz.*repmat(T,nFields,1)*c);
-    otherwise
-      error('Keyword %s in Opt.Output is unknown.',keywords{n});
+    case 'mu', varargout{n} = muz;
+    case 'mumol', varargout{n} = muz*avogadro;
+    case 'muBM', varargout{n} = muzBM;
+    case 'muvec', varargout{n} = [mux; muy; muz];
+    case 'chi', varargout{n} = chizz;
+    case 'chimol', varargout{n} = chizz*avogadro;
+    case 'chimolT', varargout{n} = chizzT*avogadro;
+    case '1/chimol', varargout{n} = 1./(chizz*avogadro);
+    case 'mueff', varargout{n} = mueff;
   end
-  
-  varargout{n} = outval;
-  
 end
 
 % Report performance
 logmsg(1,'=end=curry========%s=================\n',elapsedtime(toc(startTime)));
 
+end
+
 
 %-------------------------------------------------------------------------------
-function pops = thermalpopulations(E,T)
-% Normalized Boltzmann populations of the states with energies E (J, column)
-% at the temperatures T (K, row), one column per temperature. At T = 0, all
-% states of the ground level share the population equally, which is the limit
-% T -> 0. States closer in energy than the numerical accuracy of the
-% eigenvalues count as degenerate.
+function [mu,chiVV,chiCT,pops] = magneticresponse(E,O,M,T)
+% Thermal average mu = <O> of a magnetic moment component O, and its derivative
+% chi = d<O>/dB with respect to the field B, for the Hamiltonian H = H0 - B*M.
+%
+% Input:
+%   E      energies of the eigenstates of H (J), column
+%   O, M   matrices of the moment operators in the eigenbasis of H (J/T)
+%   T      temperatures (K), row
+% Output:
+%   mu     <O> (J/T), row, one element per temperature
+%   chiVV  Van Vleck part of chi (J/T^2), row
+%   chiCT  Curie part of chi times T (J K/T^2), row, so that
+%          chi = chiVV + chiCT/T
+%   pops   normalized Boltzmann populations of the eigenstates, one column per
+%          temperature
+%
+% With the populations p_n = exp(-E_n/kT)/Z, the derivatives of the energies
+% dE_n/dB = -M_nn (Hellmann-Feynman theorem), and the first-order change of
+% the eigenstates d|n>/dB = sum_m |m> M_mn/(E_m-E_n) (m in other levels than
+% n), the derivative of <O> = sum_n p_n O_nn is
+%
+%   chi = sum_nm Re(O_nm M_mn) K_nm - <O><M>/kT
+%
+% with K_nm = (p_n-p_m)/(E_m-E_n) for states n and m in different levels, and
+% K_nm = p_n/kT for states in the same level (including n = m). For states in
+% the same level, the eigenstates are not unique, but these sums do not depend
+% on the choice. This expression is the static isothermal susceptibility of
+% linear response theory,
+%
+%   chi = int_0^(1/kT) <exp(lambda*H) O exp(-lambda*H) M> dlambda - <O><M>/kT
+%
+% (R. Kubo, J. Phys. Soc. Jpn. 12, 570 (1957),
+% https://doi.org/10.1143/JPSJ.12.570), written out in the eigenbasis of H.
+% It is valid at all fields and for O different from M. At zero field and for
+% O = M, it is the Van Vleck equation (J. H. Van Vleck, The Theory of Electric
+% and Magnetic Susceptibilities, Oxford University Press, 1932).
+%
+% The terms within the levels give the Curie part chi_C = chiCT/T, with
+%
+%   chiCT = 1/k sum_nm p_n Re(O'_nm M'_mn)   (n,m in the same level)
+%
+% where O' = O - <O> and M' = M - <M> (subtracted on the diagonal), which
+% avoids loss of precision. The terms between levels give the Van Vleck part
+%
+%   chiVV = sum_n p_n sum_m (W_nm+W_mn)/(E_m-E_n)   (m in other levels than n)
+%
+% with W_nm = Re(O_nm M_mn). This form loses precision for pairs of levels much
+% closer than kT, as their two terms nearly cancel. For these pairs, the
+% equivalent K_nm = p_n (1-exp(-(E_m-E_n)/kT))/(E_m-E_n) (E_n < E_m) is used.
+% With pairs closer than 1e-6 of the highest kT counted as close, the relative
+% rounding error of chi stays below about 1e-10.
+%
+% At T = 0, all states of the ground level are equally populated, which is the
+% limit T -> 0. Then chiCT is the Curie constant of the ground level, and the
+% Curie part of chi is infinite unless chiCT is zero. States closer in energy
+% than the numerical accuracy of the eigenvalues count as degenerate.
 
 degenTol = 1e-10*max(abs(E));
 E = E - min(E);
-pops = exp(-E./(boltzm*T));
+sameLevel = abs(E-E.') <= degenTol;
+kT = boltzm*T;
+
+% Boltzmann populations
+pops = exp(-E./kT);
 zeroT = T==0;
 pops(:,zeroT) = repmat(E<=degenTol,1,nnz(zeroT));
 pops = pops./sum(pops,1);
 
+% Thermal averages of O and M
+Odiag = real(diag(O));
+Mdiag = real(diag(M));
+mu = Odiag.'*pops;
+muM = Mdiag.'*pops;
 
-%-------------------------------------------------------------------------------
-function F = freeenergy(E,T)
-% Helmholtz free energy F = -kT ln(Z) (J) of the states with energies E (J,
-% column) at the temperatures T (K, row). At T = 0, F is the ground-state
-% energy, which is the limit T -> 0.
+% Curie part: terms within the levels
+W = real(O.*M.');  % Re(O_nm M_mn)
+Wsame = W.*(sameLevel & ~eye(numel(E)));  % off-diagonal terms within levels
+curieSum = sum(pops.*(Odiag-mu).*(Mdiag-muM),1) + sum(Wsame,2).'*pops;
+% At T = 0, remove rounding errors where the ground level has no Curie part
+tol = 1e-10*max(abs(O(:)))*max(abs(M(:)));
+curieSum(zeroT & abs(curieSum)<tol) = 0;
+chiCT = curieSum/boltzm;
 
-E0 = min(E);
-kT = boltzm*T;
-F = E0 - kT.*log(sum(exp(-(E-E0)./kT),1));
-F(T==0) = E0;
+% Van Vleck part: terms between levels
+Wsym = W + W.';  % W_nm + W_mn
+dE = E.' - E;  % E_m - E_n
+closePair = ~sameLevel & abs(dE) < 1e-6*max(kT);
+terms = Wsym./dE;
+terms(sameLevel | closePair) = 0;
+chiVV = sum(terms,2).'*pops;
+% Pairs of levels close compared to kT, with E_n < E_m
+idx = find(closePair & dE>0);
+[n,~] = ind2sub(size(dE),idx);
+K = pops(n,:).*(-expm1(-dE(idx)./kT))./dE(idx);
+chiVV = chiVV + Wsym(idx).'*K;
+
+end
