@@ -1,4 +1,4 @@
-% angstrom    Angstrom, molecular-scale length unit
+% angstrom  Angstrom, molecular-scale length unit
 % 
 %   A = angstrom
 %
