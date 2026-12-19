@@ -37,20 +37,21 @@ Elementary charge.
 
 <pre class="matlab">
 e = echarge
+[e,sigma] = echarge
 </pre>
 
 <!-- =================================================================== -->
 <div class="subtitle">Description</div>
 
 <p>
-<code>echarge</code> returns the value of the (positive) elementary electric charge in SI units (coulomb) in <code>e</code>.
+<code>echarge</code> returns the value of the (positive) elementary electric charge in SI units (coulomb) in <code>e</code> and the standard uncertainty in <code>sigma</code> (if two output arguments are specified).
 </p>
 
 <!-- =================================================================== -->
 <div class="subtitle">Reference</div>
 
 <p>
-The value is taken from the 2022 CODATA collection of recommended values. It is exact, as defined by the 2019 revision of the SI.
+The value is taken from the 2022 CODATA collection of recommended values. It is exact, as defined by the 2019 revision of the SI, so <code>sigma</code> is zero.
 </p>
 
 <!-- =================================================================== -->

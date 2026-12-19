@@ -1,4 +1,4 @@
-% nmass   neutron mass 
+% nmass  Neutron mass
 %
 %   mn = nmass
 %   [mn,sigma] = nmass

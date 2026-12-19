@@ -37,20 +37,21 @@ Reduced Planck constant, Planck constant over 2&pi;.
 
 <pre class="matlab">
 hb = hbar
+[hb,sigma] = hbar
 </pre>
 
 <!-- =================================================================== -->
 <div class="subtitle">Description</div>
 
 <p>
-<code>hbar</code> returns the value of the reduced Planck constant, h/2&pi;, in SI units (joule*second/radian) in <code>hb</code>.
+<code>hbar</code> returns the value of the reduced Planck constant, h/2&pi;, in SI units (joule*second) in <code>hb</code> and the standard uncertainty in <code>sigma</code> (if two output arguments are specified).
 </p>
 
 <!-- =================================================================== -->
 <div class="subtitle">Reference</div>
 
 <p>
-The value is taken from the 2022 CODATA collection of recommended values.
+The value is taken from the 2022 CODATA collection of recommended values. It is exact, since the Planck constant is defined exactly by the 2019 revision of the SI, so <code>sigma</code> is zero.
 </p>
 
 <!-- =================================================================== -->

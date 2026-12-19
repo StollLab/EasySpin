@@ -49,6 +49,8 @@
 %      'G':   divide by receiver gain
 %      'T':   multiply by temperature in kelvin
 %      'c':   divide by conversion/sampling time in milliseconds
+%
+%   For DSC/DTA data, 'P', 'G' and 'c' work only for cw EPR data.
 
 function varargout = eprload(FileName,Scaling)
 
@@ -63,9 +65,8 @@ if nargin<2, Scaling = ''; end
 if isstring(FileName)
   FileName = char(FileName);
 end
-LocationType = exist(FileName,'file');
 
-if LocationType==7 % a directory
+if isfolder(FileName)
   CurrDir = pwd;
   cd(FileName);
   [uiFile,uiPath] = uigetfile({...
@@ -133,7 +134,7 @@ switch upper(strtrim(FileExtension))
     end
 end
 
-% Scaling works only for par/spc files (ECS106, ESP, etc)
+% Scaling works only for Bruker files (DTA/DSC and par/spc)
 if ~isempty(Scaling) && (strcmp(FileFormat,'BrukerBES3T') || strcmp(FileFormat,'BrukerESP'))
   S_ = Scaling;
   S_(S_=='n' | S_=='P' | S_=='G' | S_=='T' | S_=='c') = [];
@@ -144,39 +145,43 @@ elseif ~isempty(Scaling)
   error('Scaling does not work for this file type.');
 end
 
-% Read data
+% Read data; request parameters from the reader only if they are needed
+out = cell(1,3);
+nOut = 2 + (nargout>=3);
 switch FileFormat
   case 'BrukerBES3T'
-    [Data,Abscissa,Parameters] = eprload_BrukerBES3T(FullBaseName,FileExtension,Scaling);
+    [out{1:nOut}] = eprload_BrukerBES3T(FullBaseName,FileExtension,Scaling);
   case 'BrukerESP'
-    [Data,Abscissa,Parameters] = eprload_BrukerESP(FullBaseName,FileExtension,Scaling);
+    [out{1:nOut}] = eprload_BrukerESP(FullBaseName,FileExtension,Scaling);
   case 'SpecMan'
-    [Data,Abscissa,Parameters] = eprload_specman(FileName);
+    [out{1:nOut}] = eprload_specman(FileName);
   case 'MagnettechBinary'
-    [Data,Abscissa,Parameters] = eprload_MagnettechBinary(FileName);
+    [out{1:nOut}] = eprload_MagnettechBinary(FileName);
   case 'MagnettechXML'
-    [Data,Abscissa,Parameters] = eprload_MagnettechXML(FileName);
+    [out{1:nOut}] = eprload_MagnettechXML(FileName);
   case 'ActiveSpectrum'
-    [Data,Abscissa,Parameters] = eprload_ActiveSpectrum(FileName);
+    [out{1:nOut}] = eprload_ActiveSpectrum(FileName);
   case 'CIQTEK'
-    [Data,Abscissa,Parameters] = eprload_CIQTEK(FileName);
+    [out{1:nOut}] = eprload_CIQTEK(FileName);
   case 'AdaniDAT'
-    [Data,Abscissa,Parameters] = eprload_AdaniDAT(FileName);
+    [out{1:nOut}] = eprload_AdaniDAT(FileName);
   case 'AdaniJSON'
-    [Data,Abscissa,Parameters] = eprload_AdaniJSON(FileName);
+    [out{1:nOut}] = eprload_AdaniJSON(FileName);
   case 'JEOL'
-    [Data,Abscissa,Parameters] = eprload_jeol(FileName);
+    [out{1:nOut}] = eprload_jeol(FileName);
   case 'qese/tryscore'
-    [Data,Abscissa,Parameters] = eprload_qeseETH(FileName);
+    [out{1:nOut}] = eprload_qeseETH(FileName);
   case 'MAGRES'
-    [Data,Abscissa,Parameters] = eprload_MAGRES(FileName);
+    [out{1:nOut}] = eprload_MAGRES(FileName);
   case 'VarianETH'
-    [Data,Abscissa,Parameters] = eprload_VarianE9ETH(FileName);
+    [out{1:nOut}] = eprload_VarianE9ETH(FileName);
   case 'WeizmannETH'
-    [Data,Abscissa,Parameters] = eprload_d00WISETH(FileName);
+    [out{1:nOut}] = eprload_d00WISETH(FileName);
   otherwise
     error('File format ''%s'' not implemented.',FileFormat);
 end
+
+[Data,Abscissa,Parameters] = out{:};
 
 switch nargout
   case 1

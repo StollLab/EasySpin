@@ -36,6 +36,7 @@ Speed of light.
 
 <pre class="matlab">
 value = clight
+[value,sigma] = clight
 </pre>
 
 <!-- =================================================================== -->
@@ -43,14 +44,14 @@ value = clight
 
 <p>
 <code>clight</code> returns the value of the vacuum speed of light in
-SI units (meters/second) in <code>value</code>.
+SI units (meters/second) in <code>value</code> and the standard uncertainty in <code>sigma</code> (if two output arguments are specified).
 </p>
 
 <!-- =================================================================== -->
 <div class="subtitle">Reference</div>
 
 <p>
-The value is taken from the 2022 CODATA collection of recommended values.
+The value is taken from the 2022 CODATA collection of recommended values. It is exact by definition of the SI, so <code>sigma</code> is zero.
 </p>
 
 <!-- =================================================================== -->

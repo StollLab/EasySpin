@@ -1,4 +1,4 @@
-function ok = test()
+function ok = test() %#ok<FNDEF>
 
 rng(5);
 
@@ -31,8 +31,8 @@ muB_CGS = muB_SI/1e-3;
 muBM_SI = mu_SI/muB_SI;
 muBM_CGS = mu_CGS/muB_CGS;
 
-fullerr = @(a,b)abs(max(a(:)-b(:)));
-err = 0;
+tol = 1e-12;
+ok = false(1,0);
 
 for k = 1:numel(keywords)
   
@@ -49,7 +49,7 @@ for k = 1:numel(keywords)
     case '1/chimol', test = 1./chimol_SI;
     case 'mueff', c = 3*boltzm/avogadro/bmagn^2/mu0; test = sqrt(chimolT_SI*c);
   end
-  err = err + fullerr(out,test);
+  ok(end+1) = areequal(out,test,tol,'rel'); %#ok<AGROW>
   
   Opt.Units = 'CGS';
   out = curry(Sys,Exp,Opt);
@@ -62,8 +62,9 @@ for k = 1:numel(keywords)
     case '1/chimol', test = 1./chimol_CGS;
     case 'mueff', c = 3*boltzm/avogadro/bmagn^2*10; test = sqrt(chimolT_CGS*c);
   end
-  err = err + fullerr(out,test);
+  % The CGS-emu formula for mueff assumes mu0 = 4*pi*1e-7 T m/A, which differs
+  % from the SI value of mu0 by about 1e-10
+  if strcmp(keywords{k},'mueff'), tolk = 1e-9; else, tolk = tol; end
+  ok(end+1) = areequal(out,test,tolk,'rel'); %#ok<AGROW>
   
 end
-
-ok = err < 1e-12;

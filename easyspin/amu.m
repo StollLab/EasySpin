@@ -1,9 +1,9 @@
-% amu  Atomic mass unit 
+% amu  Atomic mass constant
 %
 %   u = amu
 %   [u,sigma] = amu
 %
-%   Returns the atomic mass unit in SI units, kg. 
+%   Returns the atomic mass constant (atomic mass unit) in SI units, kg.
 %   sigma is the standard uncertainty.
 
 function [u,sigma] = amu

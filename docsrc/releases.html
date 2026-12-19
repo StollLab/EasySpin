@@ -67,6 +67,7 @@ $ReleaseID$
 <li>Fixed a bug in crystal simulations and fixed transition sorting for multiple sites in <a class="esf" href="resfields.html">resfields</a>.</li>
 <li><a class="esf" href="voigtian.html">voigtian</a>: Fixed a bug in the dispersion line shape.</li>
 <li><a class="esf" href="curry.html">curry</a>: Fixed a crash with crystal space groups.</li>
+<li><a class="esf" href="curry.html">curry</a>: Fixed spin-selective calculations (<code>Opt.Spins</code>). Previously, the Zeeman interactions of the electron spins not listed in <code>Opt.Spins</code>, of nuclei, and of orbital angular momenta were omitted from the spin Hamiltonian, so that results for coupled spins were wrong. Now the calculation uses the full spin system, and the contributions of all electron spins add up to the total. <code>Sys.TIP</code> is no longer added to spin-selective susceptibilities.</li>
 <li><a class="esf" href="chili.html">chili</a>: Fixed a warning/bug occurring with two nuclei.</li>
 <li>Fixed a bug involving Stevens operators and multiple spins in the zero-field interaction.</li>
 <li>Fixed a bug in the calculation of orbital angular momentum contributions.</li>
@@ -112,6 +113,7 @@ $ReleaseID$
 <li><code>Sys.HStrain</code> has been renamed to <code>Sys.lwAnisoG</code> (see <a href="broadenings.html#lwanisog">anisotropic residual line width</a>). <code>Sys.HStrain</code> still works but gives a warning, and will be removed in a future release.</li>
 <li>Perturbation theory (<a class="esf" href="resfields.html">resfields_perturb</a>, <code>resfreqs_perturb</code>, <code>Opt.Method='perturb'</code> in <a class="esf" href="pepper.html">pepper</a>) supports strains of g, A and D and their frames, but not strains of Q and sigma.</li>
 <li><a class="esf" href="makespec.html">makespec</a> now assigns each peak to the nearest point, consistent with <a class="esf" href="pepper.html">pepper</a> and <a class="esf" href="garlic.html">garlic</a>. Previously, it used the nearest point below the peak. The old behavior is available via the new <code>Method</code> input (<code>'floor'</code>), as is splitting peaks between neighboring points (<code>'split'</code>).</li>
+<li><a class="esf" href="curry.html">curry</a> now calculates susceptibilities exactly instead of by numerical differentiation, which changes results slightly, mostly at low temperatures (for example by 0.1% at 0.5 K and 1 T). <code>Opt.Method</code> and <code>Opt.deltaB</code> are obsolete and ignored, with a warning. At zero temperature, the susceptibility is infinite if the lowest energy level consists of several states with different magnetic moments, for example for an S=1/2 at zero field.</li>
 </ul>
 
 <div class="subtitle">

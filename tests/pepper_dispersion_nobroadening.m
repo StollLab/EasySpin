@@ -14,7 +14,7 @@ gs = {[2 2.05 2.1], 2.05};
 for k = numel(gs):-1:1
   Sys.g = gs{k};
   try
-    pepper(Sys,Exp);
+    [~] = pepper(Sys,Exp);  % request output to avoid plotting
     ok(k) = false;
   catch err
     ok(k) = contains(err.message,'Exp.mwPhase');
