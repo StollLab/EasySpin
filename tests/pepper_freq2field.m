@@ -9,7 +9,7 @@ Exp.Field = [330 350];
 Opt.Freq2Field = 0;
 
 try
-  pepper(Sys,Exp,Opt);
+  [~] = pepper(Sys,Exp,Opt);  % request output to avoid plotting
   ok = false;
 catch err
   ok = contains(err.message,'Freq2Field');
