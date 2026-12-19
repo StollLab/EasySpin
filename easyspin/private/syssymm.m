@@ -355,6 +355,11 @@ end
     cols = 3*col + (-2:0);
     if isFull
       T = Sys.(field)(3*row+(-2:0),cols);
+      % Matrices built from J, dip and dvec can be combined with eeFrame
+      if strcmp(field,'ee') && any(Sys.eeFrame(row,:))
+        R_M2T = erot(Sys.eeFrame(row,:));
+        T = R_M2T.'*T*R_M2T;
+      end
       [V,~] = eig(T+T.');
       frameAxes = [frameAxes V(:,[3 2 1])];
       return
