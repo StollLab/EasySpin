@@ -9,6 +9,8 @@
 %   Opt.GridSymmetry (optional)
 %   Opt.GridFrame (optional)
 %   Opt.GridSize
+%   electronLabels, nucLabels (optional): numbers that indicate which spins the
+%     simulation treats differently, see syssymm
 %
 % sets
 %   for all samples
@@ -38,7 +40,10 @@
 %
 % A user-specified grid is used as given.
 
-function [Exp,Opt,nOrientations] = p_gridsetup(Sys,Exp,Opt)
+function [Exp,Opt,nOrientations] = p_gridsetup(Sys,Exp,Opt,electronLabels,nucLabels)
+
+if nargin<4, electronLabels = []; end
+if nargin<5, nucLabels = []; end
 
 logmsg(1,'-grid/orientations-------------------------------------');
 
@@ -93,7 +98,7 @@ if ~userGridSymmetry
   if ~isfield(Exp,'lightBeam') || isempty(Exp.lightBeam)
     Sys.tdm = [];
   end
-  [Opt.GridSymmetry,Opt.GridFrame] = syssymm(Sys);
+  [Opt.GridSymmetry,Opt.GridFrame] = syssymm(Sys,electronLabels,nucLabels);
   [~,isTimeEven] = timeevenstate(Sys);
   Opt.antipodes = ~isTimeEven;
   msg = '  grid: automatically determined grid symmetry and frame';

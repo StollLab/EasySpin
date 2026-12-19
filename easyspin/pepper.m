@@ -408,8 +408,20 @@ if Opt.evenPopulations && isempty(Opt.GridSymmetry)
   Sys = timeevenstate(Sys);
 end
 
+% Label nuclei by how they are treated: 1 perturbation theory, 0 matrix diagonalization
+useHybridMethod = any(Method==[6 15]);
+nucLabels = (usePerturbationTheory || useHybridMethod)*ones(1,Sys.nNuclei);
+if useHybridMethod && isfield(Opt,'HybridCoreNuclei')
+  nucLabels(Opt.HybridCoreNuclei) = 0;
+  nucLabels = nucLabels(1:Sys.nNuclei);  % invalid indices are detected later
+end
+if strcmpi(Opt.separate,'transitions')
+  % Perturbation theory gives separate transitions for each nucleus
+  nucLabels = nucLabels.*(1:Sys.nNuclei);
+end
+
 % Set up orientational grid
-[Exp,Opt,nOrientations] = p_gridsetup(Sys,Exp,Opt);
+[Exp,Opt,nOrientations] = p_gridsetup(Sys,Exp,Opt,[],nucLabels);
 
 %=======================================================================
 %=======================================================================

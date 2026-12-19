@@ -285,7 +285,12 @@ muOpzM = muOpzM*c;  % MHz/mT -> J/T
 % Set up sample orientations
 %-------------------------------------------------
 
-[Exp,Opt,~] = p_gridsetup(Sys,Exp,Opt);
+% Label electron spins by how often they are included
+electronLabels = [];
+if ~isempty(Opt.Spins)
+  electronLabels = sum(Opt.Spins(:)==1:numel(Sys.S),1);
+end
+[Exp,Opt,~] = p_gridsetup(Sys,Exp,Opt,electronLabels);
 
 % Process crystal orientations, crystal symmetry, and frame transforms
 [Orientations,nOrientations,nSites,~] = p_crystalorientations(Exp,Opt);

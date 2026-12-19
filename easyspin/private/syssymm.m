@@ -1,6 +1,7 @@
 % syssymm  Determine the symmetry of a spin system
 %
 %   [pointGroup,R_M2S] = syssymm(Sys)
+%   [pointGroup,R_M2S] = syssymm(Sys,electronLabels,nucLabels)
 %
 %   Determines the point group of everything in Sys that is fixed in the molecular
 %   frame: the spin Hamiltonian, the non-equilibrium state (initState), the
@@ -9,6 +10,12 @@
 %
 %   Input:
 %     Sys         spin system processed by validatespinsys
+%     electronLabels, nucLabels
+%                 one number per electron spin and per nucleus. Spins with different
+%                 numbers are not considered equivalent. Use this if a simulation
+%                 doesn't treat all spins equally, e.g. if only some of them are
+%                 detected. If empty or omitted, all electrons or nuclei have the
+%                 same label.
 %
 %   Output:
 %     pointGroup  Schoenflies symbol of one of the 13 point groups that are
@@ -52,7 +59,13 @@
 %     angular momenta, or with higher-order terms
 %   - rotations that swap any spins in systems with strains
 
-function [pointGroup,R_M2S] = syssymm(Sys)
+function [pointGroup,R_M2S] = syssymm(Sys,electronLabels,nucLabels)
+
+if nargin<2 || isempty(electronLabels), electronLabels = zeros(1,Sys.nElectrons); end
+if nargin<3 || isempty(nucLabels), nucLabels = zeros(1,Sys.nNuclei); end
+if numel(electronLabels)~=Sys.nElectrons || numel(nucLabels)~=Sys.nNuclei
+  error('One label per electron spin and per nucleus is required.');
+end
 
 % Tolerance for comparing tensors, relative to their anisotropy. It allows tilts of about
 % 0.001 deg, to accept rounded input angles such as 1.5708.
@@ -102,17 +115,18 @@ end
 % Find spins that can be equivalent
 %-------------------------------------------------------------------------------
 % The type of a spin is the index of the first spin of the same kind. Only spins of the
-% same type can be swapped by a rotation. Orbital angular momenta and higher-order terms
-% belong to individual electrons, and strains to individual spins of any kind, so these
-% spins are not swapped.
+% same type can be swapped by a rotation. Spins of the same type have the same label.
+% Orbital angular momenta and higher-order terms belong to individual electrons, and
+% strains to individual spins of any kind, so these spins are not swapped.
 nElectrons = Sys.nElectrons;
 nSpins = nElectrons + Sys.nNuclei;
 spinType = 1:nSpins;
-if nElectrons==2 && Sys.S(1)==Sys.S(2) && Sys.nL==0 && isempty(terms)
+if nElectrons==2 && Sys.S(1)==Sys.S(2) && electronLabels(1)==electronLabels(2) && ...
+    Sys.nL==0 && isempty(terms)
   spinType(2) = 1;
 end
 for k = 1:Sys.nNuclei
-  sameKind = strcmp(Sys.Nucs,Sys.Nucs{k}) & Sys.n==Sys.n(k);
+  sameKind = strcmp(Sys.Nucs,Sys.Nucs{k}) & Sys.n==Sys.n(k) & nucLabels==nucLabels(k);
   spinType(nElectrons+k) = nElectrons + find(sameKind,1);
 end
 canSwapSpins = any(spinType~=1:nSpins) && ~hasStrains;

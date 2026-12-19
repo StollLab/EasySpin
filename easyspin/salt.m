@@ -386,8 +386,18 @@ if Sys.nNuclei==0
 end
 %====================================================================
 
+% Label nuclei by how often they are included
+nucLabels = ones(1,Sys.nNuclei);
+if isfield(Opt,'Nuclei') && ~isempty(Opt.Nuclei)
+  nucLabels = sum(Opt.Nuclei(:)==1:Sys.nNuclei,1);
+end
+if Method==2 && strcmpi(Opt.separate,'transitions')
+  % Perturbation theory gives separate transitions for each nucleus
+  nucLabels(nucLabels>0) = find(nucLabels>0);
+end
+
 % Set up orientational grid
-[Exp,Opt,nOrientations] = p_gridsetup(Sys,Exp,Opt);
+[Exp,Opt,nOrientations] = p_gridsetup(Sys,Exp,Opt,[],nucLabels);
 
 
 %==========================================================================
