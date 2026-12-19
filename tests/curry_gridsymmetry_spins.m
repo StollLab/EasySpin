@@ -1,7 +1,7 @@
 function ok = test() %#ok<FNDEF>
 
-% Equivalent electron spins must not increase the grid symmetry if only one of them is
-% included
+% Equivalent electron spins must not increase the grid symmetry for spin-selective magnetic
+% moments
 
 Sys = struct('S',[1/2 1/2],'g',[2 2.2 3; 2 2.2 3],'J',3e4);
 Sys.gFrame = [0 pi/5 0; 0 -pi/5 0];

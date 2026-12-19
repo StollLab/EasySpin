@@ -8,14 +8,17 @@
 %   anisotropic line widths (lwAnisoG and strains), and the optical transition
 %   dipole moment (tdm). To leave any of these out, clear it before the call.
 %
+%   An observable is spin-selective if equivalent spins contribute differently to it,
+%   e.g. if only some of them are detected. It can have a lower symmetry than the spin
+%   system. To get the symmetry of such an observable, provide spin labels.
+%
 %   Input:
 %     Sys         spin system processed by validatespinsys
 %     electronLabels, nucLabels
-%                 one number per electron spin and per nucleus. Spins with different
-%                 numbers are not considered equivalent. Use this if a simulation
-%                 doesn't treat all spins equally, e.g. if only some of them are
-%                 detected. If empty or omitted, all electrons or nuclei have the
-%                 same label.
+%                 labels for spin-selective observables, one number per electron
+%                 spin and per nucleus. Equivalent spins must have different labels
+%                 if they contribute differently to the observable. If empty or
+%                 omitted, the observable is not electron- or nucleus-selective.
 %
 %   Output:
 %     pointGroup  Schoenflies symbol of one of the 13 point groups that are
@@ -36,8 +39,8 @@
 %   invariant under time reversal, e.g. if the spins are polarized along the axis.
 
 % A rotation Q is a symmetry rotation if it maps every property of the spin system
-% onto itself, or onto the one of an equivalent spin. The symmetry is determined as
-% follows:
+% onto itself, or onto the one of an equivalent spin with the same label. The symmetry
+% is determined as follows:
 %   1. Collect all second-rank tensors. Sum them over equivalent spins. These sums
 %      don't change if a rotation maps equivalent spins onto each other.
 %   2. Every symmetry axis is an eigenvector of all these sums. Candidates are the
@@ -112,12 +115,13 @@ for op = operators
   Tglobal(:,:,end+1) = secondranktensor(op); %#ok<AGROW>
 end
 
-% Find spins that can be equivalent
+% Find spins that can be swapped
 %-------------------------------------------------------------------------------
 % The type of a spin is the index of the first spin of the same kind. Only spins of the
-% same type can be swapped by a rotation. Spins of the same type have the same label.
-% Orbital angular momenta and higher-order terms belong to individual electrons, and
-% strains to individual spins of any kind, so these spins are not swapped.
+% same type can be swapped by a rotation. Spins with different labels are of different
+% type, since swapping them changes a spin-selective observable. Orbital angular momenta
+% and higher-order terms belong to individual electrons, and strains to individual spins
+% of any kind, so these spins are not swapped.
 nElectrons = Sys.nElectrons;
 nSpins = nElectrons + Sys.nNuclei;
 spinType = 1:nSpins;

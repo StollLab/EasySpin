@@ -1,7 +1,7 @@
 function ok = test(opt) %#ok<FNDEF>
 
-% Perturbation theory gives separate transitions for each nucleus, so equivalent nuclei must
-% not increase the grid symmetry
+% Equivalent nuclei must not increase the grid symmetry for nucleus-selective subspectra.
+% With perturbation theory, separate transitions depend on the states of individual nuclei.
 
 Sys = struct('g',[2 2.02 2.05],'Nucs','1H,1H','A',[20 30 120; 20 30 120],'lwpp',0.5);
 Sys.AFrame = [0 pi/5 0; 0 -pi/5 0];

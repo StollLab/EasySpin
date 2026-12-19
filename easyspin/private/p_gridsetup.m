@@ -9,8 +9,8 @@
 %   Opt.GridSymmetry (optional)
 %   Opt.GridFrame (optional)
 %   Opt.GridSize
-%   electronLabels, nucLabels (optional): numbers that indicate which spins the
-%     simulation treats differently, see syssymm
+%   electronLabels, nucLabels (only for spin-selective observables): labels for spins
+%     that contribute differently to the observable, see syssymm
 %
 % sets
 %   for all samples
@@ -33,6 +33,9 @@
 % fields in Exp list all -n after all n, in the same order. Opt.GridParams describes the
 % region of n. If intensities are linear in the state, -n can be avoided by calling this
 % function with the time-even part of the state (see timeevenstate).
+%
+% A spin-selective observable can have a lower symmetry than the spin system. Functions
+% that calculate one must provide spin labels, otherwise the grid can be too small.
 %
 % Partial ordering does not affect the grid. Directions that are equivalent by symmetry
 % give the same spectrum even if they are not equally populated. p_buildspectrum adds up

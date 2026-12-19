@@ -408,7 +408,8 @@ if Opt.evenPopulations && isempty(Opt.GridSymmetry)
   Sys = timeevenstate(Sys);
 end
 
-% Label nuclei by how they are treated: 1 perturbation theory, 0 matrix diagonalization
+% Label nuclei by how their contribution to the spectrum is calculated: 1 perturbation
+% theory, 0 matrix diagonalization. If both are used, the spectrum is nucleus-selective.
 useHybridMethod = any(Method==[6 15]);
 nucLabels = (usePerturbationTheory || useHybridMethod)*ones(1,Sys.nNuclei);
 if useHybridMethod && isfield(Opt,'HybridCoreNuclei')
@@ -416,7 +417,7 @@ if useHybridMethod && isfield(Opt,'HybridCoreNuclei')
   nucLabels = nucLabels(1:Sys.nNuclei);  % invalid indices are detected later
 end
 if strcmpi(Opt.separate,'transitions')
-  % Perturbation theory gives separate transitions for each nucleus
+  % With perturbation theory, the subspectra depend on the states of individual nuclei
   nucLabels = nucLabels.*(1:Sys.nNuclei);
 end
 

@@ -1,7 +1,7 @@
 function ok = test(opt) %#ok<FNDEF>
 
-% Equivalent nuclei must not increase the grid symmetry if only one of them is simulated, or
-% if they give separate subspectra
+% Equivalent nuclei must not increase the grid symmetry for nucleus-selective spectra: only
+% one nucleus included, or separate subspectra for each nucleus
 
 Sys = struct('g',[2 2.1 2.3],'Nucs','1H,1H','A',[2 3 12; 2 3 12],'lwEndor',0.5);
 Sys.AFrame = [0 pi/5 0; 0 -pi/5 0];

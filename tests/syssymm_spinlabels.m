@@ -1,6 +1,6 @@
 function ok = test() %#ok<FNDEF>
 
-% Spins with different labels are not equivalent
+% Spin-selective observables: equivalent spins with different labels must not be swapped
 
 Sys = struct('g',[2 2.1 2.3],'Nucs','63Cu,1H,1H','A',[50 50 400; 2 3 12; 2 3 12]);
 Sys.AFrame = [0 0 0; 0 pi/5 0; 0 -pi/5 0];

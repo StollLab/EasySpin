@@ -285,7 +285,7 @@ muOpzM = muOpzM*c;  % MHz/mT -> J/T
 % Set up sample orientations
 %-------------------------------------------------
 
-% Label electron spins by how often they are included
+% For spin-selective magnetic moments, label electron spins by how often they contribute
 electronLabels = [];
 if ~isempty(Opt.Spins)
   electronLabels = sum(Opt.Spins(:)==1:numel(Sys.S),1);
