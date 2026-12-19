@@ -20,7 +20,7 @@ S2 = hamsymm(Sys1);
 ok(1) = strcmp(S1,'D2h') && strcmp(S2,'D2h');
 
 
-% Adding a zero term forces eigenvalue analysis
+% A zero term must not have any effect
 Sys1.B1 = [0 0 0];
 S1 = hamsymm(Sys);
 S2 = hamsymm(Sys1);

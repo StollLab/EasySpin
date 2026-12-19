@@ -268,7 +268,12 @@ getobsproj = @(nM) c*(nM(1)*obsOpxM + nM(2)*obsOpyM + nM(3)*obsOpzM);
 % Set up sample orientations
 %-------------------------------------------------
 
-[Exp,Opt,~] = p_gridsetup(Sys,Exp,Opt);
+% For spin-selective magnetic moments, label electron spins by how often they contribute
+electronLabels = [];
+if ~isempty(Opt.Spins)
+  electronLabels = sum(Opt.Spins(:)==1:numel(Sys.S),1);
+end
+[Exp,Opt,~] = p_gridsetup(Sys,Exp,Opt,electronLabels);
 
 % Process crystal orientations, crystal symmetry, and frame transforms
 [Orientations,nOrientations,nSites,~] = p_crystalorientations(Exp,Opt);

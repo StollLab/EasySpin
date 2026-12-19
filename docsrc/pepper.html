@@ -222,7 +222,7 @@ plot(beta*180/pi,P);
 </pre>
 
 <p>
-If <code>Exp.Ordering</code> is a function handle, <code>pepper</code> calls the function to obtain the orientational distribution. The function must accept three input arguments (<code>alpha</code>, <code>beta</code> and <code>gamma</code>), in radians. The function must accept arrays and return an array <code>P</code> containing probabilities for each orientation, that is <code>P(k)</code> is the probability of finding the spin centers with orientation (relative to the sample frame) specified by <code>alpha(k)</code>, <code>beta(k)</code> and <code>gamma(k)</code>. Here is an example with an anonymous function:
+If <code>Exp.Ordering</code> is a function handle, <code>pepper</code> calls the function to obtain the orientational distribution. The function must accept either three input arguments (<code>alpha</code>, <code>beta</code> and <code>gamma</code>) or only <code>beta</code>, in radians. The function must accept arrays and return an array <code>P</code> containing probabilities for each orientation, that is <code>P(k)</code> is the probability of finding the spin centers with orientation (relative to the sample frame) specified by <code>alpha(k)</code>, <code>beta(k)</code> and <code>gamma(k)</code>. Here is an example with an anonymous function:
 </p>
 
 <pre class="matlab">
@@ -250,7 +250,7 @@ Include this in the simulation via <code>Exp.Ordering = @oridist</code>.
 </p>
 
 <p>
-When providing a function for <code>Exp.Ordering</code>, make sure that the grid symmetry used in the simulation is the same as or lower than the symmetry of the distribution. Otherwise, incorrect spectra are obtained. In cases of doubt, set <code>Opt.GridSymmetry='C1'</code>. This always gives correct results.
+The distribution does not need to have any symmetry. <code>pepper</code> evaluates it for all orientations, independent of the grid symmetry.
 </p>
 
 <p>
@@ -258,18 +258,18 @@ If the orientational distribution provided via <code>Exp.Ordering</code> is very
 </p>
 
 <p>
-The distributions in <code>Exp.Ordering</code> do not have to be normalized. <code>pepper</code> normalizes them internally. If you want to calculate the normalization factor, use numerical integration with <code>integral3</code>:
+The distributions in <code>Exp.Ordering</code> do not have to be normalized. <code>pepper</code> normalizes them internally. If you want to calculate the normalization factor, use numerical integration with <code>integral3</code>. Include the factor sin(&beta;), which accounts for the number of orientations at each &beta;:
 </p>
 
 <pre class="matlab">
 lambda = 3;
-P = @(alpha,beta,gamma) exp(lambda*(3*cos(beta).^2)/2);
-integral3(P,0,2*pi,0,pi,0,2*pi)
+P = @(alpha,beta,gamma) exp(lambda*(3*cos(beta).^2-1)/2);
+integral3(@(alpha,beta,gamma)P(alpha,beta,gamma).*sin(beta),0,2*pi,0,pi,0,2*pi)
 </pre>
 
 <pre class="mloutput">
 ans =
-   3.2090e+03
+  207.8399
 </pre>
 
 </div>
@@ -379,11 +379,19 @@ Opt.GridSize = [31 6];   % 3&deg; increments, 6-fold interpolation (giving 0.5&d
 </pre>
 </div>
 
-<div class="optionfield"><code>GridSymmetry</code>, <code>''</code> (default), <code>'Dinfh'</code>, <code>'D2h'</code>, <code>'C2h'</code> or <code>'Ci'</code>
+<div class="optionfield"><code>GridSymmetry</code>, <code>''</code> (default), <code>'Dinfh'</code>, <code>'D2h'</code>, <code>'C2h'</code>, <code>'Ci'</code>, <code>'C1'</code>, etc.
 </div>
 <div class="optiondescr">
 <p>
-Sets the symmetry of the orientational grid used for the powder simulation. <code>'Dinfh'</code> corresponds to a line from &theta;=0&deg; to &theta;=90&deg; (with &phi;=0&deg;), <code>'D2h'</code> to one octant, <code>'C2h'</code> to two octants, <code>'Ci'</code> to one hemisphere (four octants), and <code>'C1'</code> to the full sphere. If not given or <code>''</code>, then the required grid symmetry is determined automatically from the spin system parameters. With any other setting, EasySpin uses the specified grid symmetry, even if it is incorrect for the spin system. If <code>GridSymmetry</code> is given, <code>GridFrame</code> must be provided as well. See also <a class="esf" href="hamsymm.html">hamsymm</a>.
+Sets the symmetry of the orientational grid used for the powder simulation. <code>'Dinfh'</code> corresponds to a line from &theta;=0&deg; to &theta;=90&deg; (with &phi;=0&deg;), <code>'D2h'</code> to one octant, <code>'C2h'</code> to two octants, <code>'Ci'</code> to one hemisphere (four octants), and <code>'C1'</code> to the full sphere. If not given or <code>''</code>, then the required grid symmetry is determined automatically from the spin system. This takes into account the Hamiltonian, anisotropic line widths, strains, non-equilibrium states, and (if <code>Exp.lightBeam</code> is given) the transition dipole moment.
+</p>
+
+<p>
+With any other setting, EasySpin uses the specified grid symmetry, even if it is incorrect for the spin system. If <code>GridSymmetry</code> is given, <code>GridFrame</code> must be provided as well. See also <a class="esf" href="hamsymm.html">hamsymm</a>.
+</p>
+
+<p>
+All specified grids except <code>'C1'</code> assume that opposite orientations have the same spectrum. This is not the case for some spin-polarized systems, for example if the spins have a net polarization along a molecular axis. Use <code>'C1'</code> for these, or let EasySpin determine the grid.
 </p>
 </div>
 

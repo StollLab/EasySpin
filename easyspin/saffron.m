@@ -776,7 +776,19 @@ end
 
 % Set up grid
 if ~isfield(Exp,'OriWeights')
-  [Exp,Opt,nOrientations] = p_gridsetup(Sys,Exp,Opt);
+  % For spin-selective signals, label spins that contribute differently
+  electronLabels = [];
+  nucLabels = [];
+  if fastSimulationMode && isfield(Opt,'Nuclei')
+    nucLabels = sum(Opt.Nuclei(:)==1:Sys.nNuclei,1);  % how often they contribute
+  end
+  if (isfield(Sys,'T1') && ~isscalar(Sys.T1)) || (isfield(Sys,'T2') && ~isscalar(Sys.T2))
+    % Relaxation times of individual transitions can be different for equivalent spins,
+    % which then contribute differently to the signal
+    electronLabels = 1:Sys.nElectrons;
+    nucLabels = 1:Sys.nNuclei;
+  end
+  [Exp,Opt,nOrientations] = p_gridsetup(Sys,Exp,Opt,electronLabels,nucLabels);
 end
 
 % Process crystal orientations, crystal symmetry, and frame transforms

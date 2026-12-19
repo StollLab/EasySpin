@@ -1,4 +1,4 @@
-function [ok,data] = test(opt,olddata)
+function [ok,data] = test(opt,olddata) %#ok<FNDEF>
 
 % Spin system
 Sys.S = 1/2;
@@ -16,7 +16,6 @@ Exp.Field = 350;  % mT
 
 Exp.DetWindow = [-0.05 0.05];  % µs
 Exp.mwFreq = 9.3;  % GHz
-Exp.DetPhase = 0;
 
 Exp.MolFrame = [0 0 0];
 Exp.SampleFrame = [0 -pi/2 0];

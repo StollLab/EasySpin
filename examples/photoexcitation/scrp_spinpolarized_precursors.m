@@ -24,6 +24,13 @@ Exp.Harmonic = 0;
 
 Opt.separate = 'transitions';
 
+% Here, the populations of the triplet levels are meant relative to the magnetic
+% field. Since the Hamiltonian is isotropic, a single orientation with the field along
+% z is sufficient. (By default, pepper takes the state as fixed in the molecule and
+% averages over all orientations.)
+Opt.GridSymmetry = 'O3';
+Opt.GridFrame = [0 0 0];
+
 %% Option 1: Provide populations in coupled basis
 % Population vector: [popTp popT0 popTm popS] 
 % (see sop documentation for order)

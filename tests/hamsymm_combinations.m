@@ -44,7 +44,7 @@ systems = {
   % C2h + Dinfh (C2 axis of C2h is along y)
   'C2h',   gAx,  AxZ, xz,      AxY, z
   'C2h',   gAx,  AxZ, xz,      AxZ, xz2
-  'Ci',    gAx,  AxZ, xz,      AxZ, yz
+  'C2h',   gAx,  AxZ, xz,      AxZ, yz  % C2 rotation swaps the nuclei
   % C2h + D2h (C2 axis of C2h is along y)
   'C2h',   gAx,  AxZ, xz,      Rh,  z
   'C2h',   gAx,  AxZ, xz,      Rh,  xz2
@@ -58,7 +58,7 @@ Sys.Nucs = '1H,1H';
 tilts = {z,[0.4 0.8 1.2]};  % overall tilt of all tensors
 
 nSystems = size(systems,1);
-ok = false(nSystems,numel(tilts),2);
+ok = false(nSystems,numel(tilts));
 for s = 1:nSystems
   for t = 1:numel(tilts)
     R = erot(tilts{t});
@@ -68,15 +68,8 @@ for s = 1:nSystems
     Sys.A = [systems{s,3}; systems{s,5}];
     Sys.AFrame = [tilted(systems{s,4}); tilted(systems{s,6})];
 
-    % Geometric analysis
     [pointGroup,R_M2S] = hamsymm(Sys);
-    ok(s,t,1) = strcmp(pointGroup,systems{s,1}) && symmetryvalid(Sys,pointGroup,R_M2S);
-
-    % Eigenvalue analysis (can give a lower symmetry, but it must be valid)
-    SysE = Sys;
-    SysE.B1 = [0 0 0];  % zero term, forces eigenvalue analysis
-    [pointGroup,R_M2S] = hamsymm(SysE);
-    ok(s,t,2) = symmetryvalid(Sys,pointGroup,R_M2S);
+    ok(s,t) = strcmp(pointGroup,systems{s,1}) && symmetryvalid(Sys,pointGroup,R_M2S);
   end
 end
 

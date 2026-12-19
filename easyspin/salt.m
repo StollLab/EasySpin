@@ -386,8 +386,26 @@ if Sys.nNuclei==0
 end
 %====================================================================
 
+% For nucleus-selective spectra, label nuclei by how often they contribute
+nucLabels = ones(1,Sys.nNuclei);
+if isfield(Opt,'Nuclei') && ~isempty(Opt.Nuclei)
+  nucLabels = sum(Opt.Nuclei(:)==1:Sys.nNuclei,1);
+end
+if Method==2 && strcmpi(Opt.separate,'transitions')
+  % With perturbation theory, each subspectrum is selective for one nucleus
+  nucLabels(nucLabels>0) = find(nucLabels>0);
+end
+
 % Set up orientational grid
-[Exp,Opt,nOrientations] = p_gridsetup(Sys,Exp,Opt);
+[Exp,Opt,nOrientations] = p_gridsetup(Sys,Exp,Opt,[],nucLabels);
+
+% The automatic grids of orisel and salt can differ, e.g. for nucleus-selective spectra
+if suppliedOriWeights && ~crystalSample && numel(Opt.OriWeights)~=nOrientations
+  error(['Opt.OriWeights has %d elements, but the orientational grid has %d orientations.\n' ...
+    'If the weights are from orisel, use the same grid in both functions: Set the same\n' ...
+    'Opt.GridSize, Opt.GridSymmetry = ''C1'', and Opt.GridFrame = [0 0 0] for orisel and salt.'],...
+    numel(Opt.OriWeights),nOrientations);
+end
 
 
 %==========================================================================

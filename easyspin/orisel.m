@@ -81,7 +81,11 @@ else
     if ~isempty(Options.GridFrame)
       error('If Opt.GridFrame is given, Opt.GridSymmetry must be given as well.');
     end
-    [Options.GridSymmetry,GridFrame] = hamsymm(Sys);
+    % Use the same grid as salt, which includes the symmetry of the line widths. The
+    % transition dipole moment is not relevant without photoselection.
+    SymmSys = Sys;
+    SymmSys.tdm = [];
+    [Options.GridSymmetry,GridFrame] = syssymm(SymmSys);
   elseif isempty(Options.GridFrame)
     GridFrame = eye(3);
   elseif numel(Options.GridFrame)==3
