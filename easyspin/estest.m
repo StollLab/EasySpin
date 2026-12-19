@@ -74,7 +74,7 @@ if ~isfolder(testsDir)
   error('Test folder %s not found. estest requires the EasySpin source repository.',testsDir);
 end
 oldDir = cd(testsDir);
-restoreDir = onCleanup(@()cd(oldDir));  %#ok<NASGU>
+restoreDir = onCleanup(@()cd(oldDir));
 
 fid = 1;  % output to command window
 
@@ -130,7 +130,21 @@ for p = 1:numel(patterns)
   regex = ['^' regexptranslate('wildcard',pattern) '$'];
   matches = allTestNames(~cellfun(@isempty,regexp(allTestNames,regex,'once')));
   if isempty(matches)
-    fprintf('No tests matching ''%s''.\n',pattern);
+    if contains(pattern,'*')
+      fprintf('No tests matching ''%s''.\n',pattern);
+    else
+      % Without *, only exact matches are found: suggest a wildcard pattern
+      fprintf('No test named ''%s''.',pattern);
+      nStart = sum(startsWith(allTestNames,pattern));
+      nContain = sum(contains(allTestNames,pattern));
+      if nStart>0
+        fprintf(' Use ''%s*'' to run all tests starting with it (%d found).\n',pattern,nStart);
+      elseif nContain>0
+        fprintf(' Use ''*%s*'' to run all tests containing it (%d found).\n',pattern,nContain);
+      else
+        fprintf(' No test names contain ''%s''.\n',pattern);
+      end
+    end
   end
   selectedTests = [selectedTests matches];  %#ok<AGROW>
 end
@@ -287,7 +301,7 @@ for iTest = 1:nTests
   
   outcomeStr = outcomeStrings{testResults(iTest).outcome+1};
   if ~all(ok(:)) && ~displayTimings
-    outcomeStr = [outcomeStr '  ' num2str(find(~ok(:).'))];
+    outcomeStr = [outcomeStr '  ' num2str(find(~ok(:).'))];  %#ok<AGROW>
   end
   
   if ~isempty(data)
