@@ -399,6 +399,14 @@ end
 % Set up orientational grid
 [Exp,Opt,nOrientations] = p_gridsetup(Sys,Exp,Opt,[],nucLabels);
 
+% The automatic grids of orisel and salt can differ, e.g. for nucleus-selective spectra
+if suppliedOriWeights && ~crystalSample && numel(Opt.OriWeights)~=nOrientations
+  error(['Opt.OriWeights has %d elements, but the orientational grid has %d orientations.\n' ...
+    'If the weights are from orisel, use the same grid in both functions: Set the same\n' ...
+    'Opt.GridSize, Opt.GridSymmetry = ''C1'', and Opt.GridFrame = [0 0 0] for orisel and salt.'],...
+    numel(Opt.OriWeights),nOrientations);
+end
+
 
 %==========================================================================
 % Orientation pre-selection
