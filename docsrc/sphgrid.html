@@ -51,7 +51,11 @@ grid = sphgrid(GridSymmetry,GridSize)
 </p>
 
 <p>
-Since all spectra in EPR are invariant with respect to inversion of the system, only centrosymmetric point groups are supported. For each point group, <code>sphgrid</code> returns a grid only over its unique surface. The following table lists the possible values for <code>GridSymmetry</code> together with the unique surface boundaries.
+For most spin systems, the EPR spectrum does not change if the direction of the magnetic field is reversed. Therefore, only centrosymmetric point groups are needed. For each point group, <code>sphgrid</code> returns a grid only over its unique surface. The following table lists the possible values for <code>GridSymmetry</code> together with the unique surface boundaries. In addition, <code>'C1'</code> gives a grid over the full sphere.
+</p>
+
+<p>
+For some spin-polarized systems, opposite field directions give different spectra. In this case, use the opposite orientations <code>-grid.vecs</code> in addition to <code>grid.vecs</code>, each with weights <code>grid.weights/2</code>. <a class="esf" href="pepper.html">pepper</a> and <a class="esf" href="salt.html">salt</a> take this into account automatically.
 </p>
 
 <div class="eqn">

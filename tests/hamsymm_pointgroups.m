@@ -18,6 +18,7 @@ systems = {
   'D6h', 6,   [2 0 50; 12 12 1e-4]  % C12 axis along z, must not be mistaken for Dinfh
   'Th',  7/2, [4 0 50; 4 4 250; 6 2 5; 6 6 -5]
   'Oh',  7/2, [4 0 50; 4 4 250]
+  'Oh',  7/2, [4 0 50; 4 4 250; 6 0 10; 6 4 -210]
   'Dinfh', 7/2, [2 0 50; 4 0 3]
   };
 frames = [0 0 0; 0.3 0.7 1.1];  % non-tilted and tilted

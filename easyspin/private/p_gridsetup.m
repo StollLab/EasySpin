@@ -1,9 +1,9 @@
 % Symmetry determination and orientational grid
 %
 % requires
-%   Sys (for hamsymm() call)
-%   Sys.initState (optional)
+%   Sys (only for automatic determination of the grid symmetry)
 %   Exp.SampleFrame (for crystals)
+%   Exp.lightBeam (optional)
 %   Opt.disorderedSample (required)
 %   Opt.partiallyOrderedSample (required)
 %   Opt.GridSymmetry (optional)
@@ -14,18 +14,35 @@
 %   for all samples
 %     Exp.OriWeights
 %     Opt.nOctants
-%   for disordered samples:
+%     Opt.antipodes
+%   for disordered and partially ordered samples:
 %     Exp.MolFrame
 %     Exp.phi
 %     Exp.theta
-%     Exp.tri
 %     Opt.GridSymmetry
 %     Opt.GridFrame
 %     Opt.GridParams
+%
+% The grid covers a region that represents all directions n of the magnetic field in
+% the molecular frame, given the symmetry of everything that is fixed in this frame:
+% Hamiltonian, line widths, strains, non-equilibrium state, transition dipole moment. The
+% opposite directions -n are left out, since they give the same spectrum, unless the
+% non-equilibrium state is not time-even. In this case, Opt.antipodes is true, and the
+% fields in Exp list all -n after all n, in the same order. Opt.GridParams describes the
+% region of n. If intensities are linear in the state, -n can be avoided by calling this
+% function with the time-even part of the state (see timeevenstate).
+%
+% Partial ordering does not affect the grid. Directions that are equivalent by symmetry
+% give the same spectrum even if they are not equally populated. p_buildspectrum adds up
+% their populations.
+%
+% A user-specified grid is used as given.
 
 function [Exp,Opt,nOrientations] = p_gridsetup(Sys,Exp,Opt)
 
 logmsg(1,'-grid/orientations-------------------------------------');
+
+Opt.antipodes = false;  % true if the grid includes opposite directions
 
 
 % Crystal sample
@@ -55,7 +72,11 @@ end
 % Disordered or partially ordered sample
 %----------------------------------------------------------------------
 
-logmsg(1,'  disordered sample (randomly oriented centers)');
+if Opt.partiallyOrderedSample
+  logmsg(1,'  partially ordered sample');
+else
+  logmsg(1,'  disordered sample (randomly oriented centers)');
+end
 
 % If GridSymmetry and GridFrame are provided, both need to be given.
 userGridSymmetry = ~isempty(Opt.GridSymmetry);
@@ -66,32 +87,20 @@ end
 
 % Set grid symmetry group
 if ~userGridSymmetry
-  if Opt.disorderedSample
-    % Determine grid symmetry from Hamiltonian symmetry
-    [Opt.GridSymmetry,Opt.GridFrame] = hamsymm(Sys);
-    nonEquiPops = isfield(Sys,'initState') && ~isempty(Sys.initState);
-    if nonEquiPops && strcmp(Opt.GridSymmetry,'Dinfh')
-      logmsg(1,'  Hamiltonian symmetry is axial (Dinfh), non-equilibrium state given in Sys.initState\n   -> reducing symmetry to rhombic (D2h).');
-      Opt.GridSymmetry = 'D2h';
-      Opt.GridFrame = [0 0 0];
-    end
-  else
-    % Use Ci grid symmetry for partially ordered samples (since symmetry
-    % of ordering function is unknown)
-    if isempty(Opt.GridSymmetry)
-      Opt.GridSymmetry = 'Ci';
-      Opt.GridFrame = [0 0 0];
-    end
+  [Sys,err] = validatespinsys(Sys);
+  error(err);
+  % The transition dipole moment affects the spectrum only with photoselection
+  if ~isfield(Exp,'lightBeam') || isempty(Exp.lightBeam)
+    Sys.tdm = [];
   end
+  [Opt.GridSymmetry,Opt.GridFrame] = syssymm(Sys);
+  [~,isTimeEven] = timeevenstate(Sys);
+  Opt.antipodes = ~isTimeEven;
   msg = '  grid: automatically determined grid symmetry and frame';
 else
   msg = '  grid: user-specified grid symmetry and frame';
 end
 logmsg(1,msg);
-
-if Opt.partiallyOrderedSample && ~strcmp(Opt.GridSymmetry,'Ci')
-  error('For partially ordered samples, Ci grid symmetry is required.');
-end
 
 % Convert Euler angles to rotation matrix
 if numel(Opt.GridFrame)==3
@@ -108,11 +117,17 @@ if tiltedFrame
 end
 
 % Get spherical grid
-[grid,tri] = sphgrid(Opt.GridSymmetry,Opt.GridSize(1));
+grid = sphgrid(Opt.GridSymmetry,Opt.GridSize(1));
 Vecs = grid.vecs;
 Opt.nOctants = grid.nOctants;
+Opt.GridParams = [size(Vecs,2),Opt.GridSize(1),grid.closedPhi,grid.nOctants,grid.maxPhi];
 Exp.OriWeights = grid.weights;
-Exp.tri = tri;
+
+% Append opposite directions
+if Opt.antipodes
+  Vecs = [Vecs -Vecs];
+  Exp.OriWeights = [grid.weights grid.weights]/2;
+end
 
 % Transform grid vectors to molecular frame representation, convert to
 % polar angles, and store in Exp.MolFrame
@@ -120,8 +135,6 @@ Exp.tri = tri;
 chi = zeros(size(Exp.theta));
 Exp.MolFrame = [-chi; -Exp.theta; -Exp.phi].';
 nOrientations = numel(Exp.phi);
-
-Opt.GridParams = [nOrientations,Opt.GridSize(1),grid.closedPhi,Opt.nOctants,grid.maxPhi];
 
 % Display information about orientational grid
 switch grid.nOctants
@@ -134,9 +147,10 @@ switch grid.nOctants
   otherwise
     error('Unsupported number %d of grid octants.',Opt.nOctants);
 end
+if Opt.antipodes, str = [str ', and opposite directions']; end
 logmsg(1,'  integration region: %s',str);
 
 if nOrientations==1, plural = ''; else, plural = 's'; end
-logmsg(1,'  %d %s (GridSize = %d)',nOrientations,plural,Opt.GridSize(1));
+logmsg(1,'  %d orientation%s (GridSize = %d)',nOrientations,plural,Opt.GridSize(1));
 
 end

@@ -16,6 +16,8 @@
 %      lwAnisoG
 %      StrainPars, StrainFWHM, StrainCorr, StrainModes
 %      B2, B4, B6 etc.
+%      initState           non-equilibrium state {state,basis}
+%      tdm                 transition dipole moment, for photoselection
 %    Exp: experimental parameters
 %      mwFreq              microwave frequency, in GHz
 %                            field sweep: mwFreq (single value)
@@ -36,7 +38,9 @@
 %      CrystalSymmetry     crystal symmetry (space group etc.)
 %      MolFrame            Euler angles (in radians) for molecular frame orientation
 %      mwMode              excitation mode: 'perpendicular', 'parallel', {k_tilt alpha_pol}
-%      Ordering            coefficient for non-isotropic orientational distribution
+%      Ordering            coefficient or function for non-isotropic orientational distribution
+%      lightBeam           photoexcitation: '', 'perpendicular', 'parallel', 'unpolarized', {k alpha}
+%      lightScatter        isotropic fraction of photoexcitation, between 0 and 1
 %    Opt: computational options
 %      Method              'matrix', 'perturb1', 'perturb2'='perturb', 'hybrid', 'eig'
 %      separate            '', 'components', 'transitions', 'sites', 'orientations'
@@ -394,6 +398,15 @@ end
 % immediate binning)
 strainsUsed = StrainWidths && ~useEigenFields && ~Opt.BruteForce && ~Opt.ImmediateBinning;
 [Exp,derivsLeft] = p_harmonic(Exp,FieldSweep,strainsUsed||ConvolutionBroadening);
+
+% The time-odd part of a non-equilibrium state, e.g. a net polarization along a molecular
+% axis, gives intensities of opposite sign for opposite field directions. These cancel in
+% a powder if both directions are equally populated, since intensities are linear in the
+% state. Leaving out this part avoids the need for both directions in the grid. With a
+% user-specified grid, the full state is used, since the grid can be a single orientation.
+if Opt.evenPopulations && isempty(Opt.GridSymmetry)
+  Sys = timeevenstate(Sys);
+end
 
 % Set up orientational grid
 [Exp,Opt,nOrientations] = p_gridsetup(Sys,Exp,Opt);

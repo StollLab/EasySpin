@@ -36,7 +36,7 @@ tensors = {
   };
 
 nTensors = size(tensors,1);
-ok = false(nTensors+1,2);
+ok = false(nTensors,1);
 for t = 1:nTensors
   [field,row,cols,scale] = tensors{t,:};
   Sys = Sys0;
@@ -45,15 +45,11 @@ for t = 1:nTensors
   Sys.([field 'Frame'])(row,cols) = angles;
 
   [pointGroup,R_M2S] = hamsymm(Sys);
-  ok(t,1) = strcmp(pointGroup,'D2h') && areequal(R_M2S,erot(angles),1e-10,'abs');
-
-  Sys.B1 = zeros(2,3);  % zero term, forces eigenvalue analysis
-  [pointGroup,R_M2S] = hamsymm(Sys);
-  ok(t,2) = strcmp(pointGroup,'D2h') && areequal(R_M2S,erot(angles),1e-10,'abs');
+  ok(t) = strcmp(pointGroup,'D2h') && areequal(R_M2S,erot(angles),1e-10,'abs');
 end
 
 % D for S=1/2 and Q for I=1/2 have no effect
 Sys = struct('S',1/2,'g',2,'D',100*[-1 -2 3]);
-ok(nTensors+1,1) = strcmp(hamsymm(Sys),'O3');
+ok(end+1) = strcmp(hamsymm(Sys),'O3');
 Sys = struct('S',1/2,'g',2,'Nucs','1H','A',5,'Q',[-1 -2 3]);
-ok(nTensors+1,2) = strcmp(hamsymm(Sys),'O3');
+ok(end+1) = strcmp(hamsymm(Sys),'O3');

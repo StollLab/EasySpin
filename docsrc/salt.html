@@ -244,10 +244,6 @@ Include this in the simulation via <code>Exp.Ordering = @oridist</code>.
 </p>
 
 <p>
-When providing a function for <code>Exp.Ordering</code>, make sure that the symmetry used in the simulation is the same as or lower than the symmetry of the distribution. Otherwise, incorrect spectra are obtained. In cases of doubt, set <code>Opt.GridSymmetry='C1'</code>. This always gives correct results.
-</p>
-
-<p>
 If the orientational distribution provided via <code>Exp.Ordering</code> is very narrow, increase the number of knots in <code>Opt.GridSize</code>.
 </p>
 
@@ -336,7 +332,15 @@ Opt.GridSize = [31 6];   % 3&deg; increments, 6-fold interpolation (giving 0.5&d
 <code>'C2h'</code> or <code>'Ci'</code>
 <br>
 <p>
-Sets the symmetry of the orientational grid used for the powder simulation. <code>'Dinfh'</code> corresponds to a line from &theta;=0&deg; to &theta;=90&deg; (with &phi;=0&deg;), <code>'D2h'</code> to one octant, <code>'C2h'</code> to two octants, <code>'Ci'</code> to one hemisphere (four octants), and <code>'C1'</code> to the full sphere. If not given or <code>''</code>, then the required grid symmetry is determined automatically from the spin system parameters. With any other setting, EasySpin uses the specified grid symmetry, even if it is incorrect for the spin system. If <code>GridSymmetry</code> is given, <code>GridFrame</code> must be provided as well. See also <a class="esf" href="hamsymm.html">hamsymm</a>.
+Sets the symmetry of the orientational grid used for the powder simulation. <code>'Dinfh'</code> corresponds to a line from &theta;=0&deg; to &theta;=90&deg; (with &phi;=0&deg;), <code>'D2h'</code> to one octant, <code>'C2h'</code> to two octants, <code>'Ci'</code> to one hemisphere (four octants), and <code>'C1'</code> to the full sphere. If not given or <code>''</code>, then the required grid symmetry is determined automatically from the spin system. This takes into account the Hamiltonian, anisotropic line widths, and non-equilibrium states.
+</p>
+
+<p>
+With any other setting, EasySpin uses the specified grid symmetry, even if it is incorrect for the spin system. If <code>GridSymmetry</code> is given, <code>GridFrame</code> must be provided as well. See also <a class="esf" href="hamsymm.html">hamsymm</a>.
+</p>
+
+<p>
+All specified grids except <code>'C1'</code> assume that opposite orientations have the same spectrum. This is not the case for some spin-polarized systems, for example if the spins have a net polarization along a molecular axis. Use <code>'C1'</code> for these, or let EasySpin determine the grid.
 </p>
 </div>
 
