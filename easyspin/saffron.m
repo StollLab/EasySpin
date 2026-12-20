@@ -611,6 +611,10 @@ if ~isfield(Exp,'OriWeights')
     electronLabels = 1:Sys.nElectrons;
     nucLabels = 1:Sys.nNuclei;
   end
+  % The engines include the opposite field directions -n of partial grids themselves
+  % where they give a different signal (as field-reversed partners, or via the time-even
+  % part of the initial state), which is cheaper than doubling the grid
+  Opt.callerHandlesAntipodes = true;
   [Exp,Opt] = p_gridsetup(Sys,Exp,Opt,electronLabels,nucLabels);
 end
 
