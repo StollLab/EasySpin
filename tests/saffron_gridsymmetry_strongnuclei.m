@@ -4,7 +4,7 @@ function ok = test(opt) %#ok<FNDEF>
 % equivalent nuclei. The grid must have the lower symmetry of the resulting signal.
 
 % Three 1H that are related by a C3 axis along z. The largest matrix elements are 12, 9.5
-% and 9.5 MHz, so that only the first one exceeds the excitation width.
+% and 9.5 MHz, so that only the first one exceeds the excitation window.
 Sys = struct('S',1/2,'g',2,'Nucs','1H,1H,1H','A',[]);
 for phi = [0 2*pi/3 4*pi/3]
   R = erot(phi,0,0);
@@ -13,9 +13,9 @@ end
 
 Exp = struct('Sequence','2pESEEM','Field',330,'dt',0.01,'nPoints',100);
 Exp.mwFreq = 9.24;
-Exp.ExciteWidth = 11;  % MHz
+Exp.tp = 1/11;  % µs, excitation window 1/tp = 11 MHz
 
-Opt = struct('GridSize',31,'SimulationMode','fast');
+Opt = struct('GridSize',31,'Method','manifold','IdealPulses',true);
 [t,V] = saffron(Sys,Exp,Opt);
 Opt.GridSymmetry = 'Ci';
 Opt.GridFrame = eye(3);

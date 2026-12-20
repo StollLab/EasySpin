@@ -16,13 +16,14 @@ end
 
 Exp = struct('Sequence','2pESEEM','Field',330,'dt',0.01,'nPoints',100);
 Exp.mwFreq = 9.7;
-Exp.ExciteWidth = 50;  % MHz
+Exp.tp = 1/50;  % µs, excitation window 1/tp = 50 MHz
 Exp.SampleFrame = [0.2 0.6 0.3];
 
 % Automatic exclusion of nucleus 1, and user-specified nuclei
 Opts = {struct,struct('Nuclei',2),struct('Nuclei',[3 2]),struct('Nuclei',[2 1])};
 for k = numel(Opts):-1:1
-  Opts{k}.SimulationMode = 'fast';
+  Opts{k}.Method = 'manifold';
+  Opts{k}.IdealPulses = true;
   [t,V] = saffron(Sys,Exp,Opts{k});
   [t,Vfull] = saffron(SysFull,Exp,Opts{k});
   modulationDepth = max(real(V)) - min(real(V));
