@@ -50,6 +50,8 @@
 %      highField      whether to use the high-field approximation (true/false)  
 %      pImax          maximum nuclear coherence order for basis
 %      GridSize       grid size for powder simulation
+%      LiouvMethod    'fast' or 'general'; default: 'fast' if applicable
+%                       ('general' is needed e.g. for S>1/2, Sys.Q)
 %      PostConvNucs   nuclei to include perturbationally via post-convolution
 %      Verbosity      0: no display, 1: show info, 2: show more details
 %      GridSymmetry   grid symmetry to use for powder simulation
@@ -552,9 +554,22 @@ if ~isfield(Opt,'LLMK')
   end
 end
 
+% Determine whether the Liouvillian includes nuclear quadrupole interactions
+% (nuclei with I<1 have none, and post-convolution nuclei are not in the Liouvillian)
+includeNQI = false;
+for iNuc = 1:Sys.nNuclei
+  if Sys.I(iNuc)<1 || any(Opt.PostConvNucs==iNuc), continue; end
+  if Sys.fullQ
+    Q = Sys.Q(3*(iNuc-1)+(1:3),:);
+  else
+    Q = Sys.Q(iNuc,:);
+  end
+  includeNQI = includeNQI || any(Q(:));
+end
+
 % Determine default method for constructing Liouvillian
 if isempty(Opt.LiouvMethod)
-  if (Sys.nElectrons==1) && (Sys.S==1/2) && (Sys.nNuclei<=2) && ...
+  if (Sys.nElectrons==1) && (Sys.S==1/2) && (Sys.nNuclei<=2) && ~includeNQI && ...
       (~usePotential || oldStylePotential)
     Opt.LiouvMethod = 'fast';
   else
@@ -568,6 +583,9 @@ generalLiouvillian = LiouvMethod==2;
 
 if generalLiouvillian
   if any(Sys.Exchange~=0)
+    if includeNQI
+      error('Spin exchange (Sys.Exchange) cannot be combined with nuclear quadrupole interactions (Sys.Q).');
+    end
     error('Opt.LiouvMethod=''general'' does not support spin exchange (Sys.Exchange).');
   end
 else
@@ -579,6 +597,9 @@ else
   end
   if Sys.nNuclei>2
     error('Opt.LiouvMethod=''fast'' does not work more than 2 nuclei in the spin system.');
+  end
+  if includeNQI
+    error('Opt.LiouvMethod=''fast'' does not support nuclear quadrupole interactions (Sys.Q). Use ''general'', or remove Sys.Q.');
   end
   if usePotential
     if ~oldStylePotential
@@ -675,7 +696,6 @@ end
 
 % Calculate ISTOs and symmetry properties
 %-------------------------------------------------------------------------------
-includeNQI = false;
 [T,F,Sys,Symmetry,isFieldDep] = magint(Sys,SpinOps,CenterField,...
                                        Opt.IncludeNZI,includeNQI,...
                                        explicitFieldSweep);
