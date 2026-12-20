@@ -761,12 +761,14 @@ if integrateOverGrid
     grid = sphgrid(Opt.GridSymmetry,Opt.GridSize(1));
     Vecs = grid.vecs;
     gridWeights = grid.weights;
-    % Transform vector to reference frame representation and convert to polar angles.
-    if isempty(Opt.GridFrame)
-      [phi,theta] = vec2ang(Vecs);
-    else
-      [phi,theta] = vec2ang(Opt.GridFrame*Vecs);
+    % Transform vectors from grid frame to reference frame and convert to polar angles.
+    if numel(Opt.GridFrame)==3
+      Opt.GridFrame = erot(Opt.GridFrame);
     end
+    if ~isempty(Opt.GridFrame)
+      Vecs = Opt.GridFrame.'*Vecs;
+    end
+    [phi,theta] = vec2ang(Vecs);
   end
   logmsg(1,'  grid simulation with %d orientations, grid symmetry %s (director frame relative to lab frame)',numel(phi),Opt.GridSymmetry);
 else
