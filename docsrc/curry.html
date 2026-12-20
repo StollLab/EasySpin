@@ -233,6 +233,7 @@ Contains a list of keywords that specify the output <code>curry</code> should pr
 <ul>
 <li><code>'mu'</code>: single-center magnetic moment (SI unit: J T<sup>-1</sup>; CGS-emu unit: erg G<sup>-1</sup>)
 <li><code>'muBM'</code>: single-center magnetic moment in Bohr magnetons (unitless and numerically identical in SI and CGS-emu)
+<li><code>'muvec'</code>: single-center magnetic moment vector in the lab frame (same units as <code>'mu'</code>). The output is <code>[mux; muy; muz]</code>, where each of the three components is an array with one row per field and one column per temperature. The field is along z. For powders, <code>mux</code> and <code>muy</code> are zero, since the contributions of all orientations cancel.
 <li><code>'mumol'</code>: molar magnetic moment (SI unit: J T<sup>-1</sup> mol<sup>-1</sup>; CGS-emu unit: erg G<sup>-1</sup> mol<sup>-1</sup>)
 <li><code>'chi'</code>: single-center magnetic susceptibility (SI unit: m<sup>3</sup>; CGS-emu unit: cm<sup>3</sup>)
 <li><code>'chimol'</code>: molar magnetic susceptibility (SI unit: m<sup>3</sup> mol<sup>-1</sup>; CGS-emu unit: cm<sup>3</sup> mol<sup>-1</sup>)

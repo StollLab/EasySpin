@@ -24,6 +24,9 @@
 %                   'mumol'     molar magnetic moment (magnetization) along field
 %                   'muBM'      single-center magnetic moment along field,
 %                                 as multiple of Bohr magnetons
+%                   'muvec'     single-center magnetic moment vector in the lab
+%                                 frame, [mux; muy; muz] (mux and muy are zero
+%                                 for powders)
 %                   'mueff'     effective magnetic moment (unitless)
 %                   'chi'       single-center magnetic susceptibility,
 %                                 component along field
@@ -47,6 +50,7 @@
 %
 %    The size of outputs is nB x nT, where nB is the number of field values in
 %    Exp.Field and nT is the number of temperature values in Exp.Temperature.
+%    The size of muvec is 3*nB x nT.
 %
 %   If no output argument is given, the computed data are plotted. For a
 %   single field and temperature, the values are printed instead.
@@ -276,7 +280,7 @@ end
 [Exp,Opt,~] = p_gridsetup(Sys,Exp,Opt,electronLabels);
 
 % Process crystal orientations, crystal symmetry, and frame transforms
-[Orientations,nOrientations,nSites,~] = p_crystalorientations(Exp,Opt);
+[Orientations,nOrientations,nSites,averageOverChi] = p_crystalorientations(Exp,Opt);
 
 % Orientational weights, normalized to sum to 1
 if crystalSample
@@ -301,6 +305,10 @@ chiCT = zeros(nFields,nTemperatures);  % Curie part of dmu/dB times T, J K/T^2
 % along the field. The susceptibility is calculated from its derivative with
 % respect to the field, which is obtained analytically from the eigenstates at
 % the same field (see magneticresponse below).
+% The components of the magnetic moment perpendicular to the field are zero for
+% a powder, since they average out over all rotations around the field direction
+% (angle chi).
+calculatePerp = calculateMuVec && ~averageOverChi;
 
 % Orientation loop
 logmsg(1,'-orientation loop--------------------------------------')
@@ -316,7 +324,7 @@ for iOri = 1:nOrientations
   % (field direction is along z axis of lab frame, zL)
   muOpzL = getmuproj(zL_M);  % J/T, for Zeeman Hamiltonian
   obsOpzL = getobsproj(zL_M);  % J/T, for expectation values
-  if calculateMuVec
+  if calculatePerp
     obsOpxL = getobsproj(xL_M);  % J/T
     obsOpyL = getobsproj(yL_M);  % J/T
   end
@@ -341,7 +349,7 @@ for iOri = 1:nOrientations
     muz(iB,:) = muz(iB,:) + w*muz_;
     chiVV(iB,:) = chiVV(iB,:) + w*chiVV_;
     chiCT(iB,:) = chiCT(iB,:) + w*chiCT_;
-    if calculateMuVec
+    if calculatePerp
       mux(iB,:) = mux(iB,:) + w*real(diag(V'*obsOpxL*V)).'*populations;
       muy(iB,:) = muy(iB,:) + w*real(diag(V'*obsOpyL*V)).'*populations;
     end
