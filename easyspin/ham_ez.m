@@ -90,7 +90,7 @@ pre = -bmagn/planck*Sys.g; % Hz/T
 pre = pre/1e9;  % Hz/T -> GHz/T = MHz/mT
 
 % Loop over all electron spins
-for i = eSpins
+for i = eSpins(:).'
 
   % Get full g matrix
   if Sys.fullg

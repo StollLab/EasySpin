@@ -68,27 +68,38 @@ switch(ndim1)
         end
 end
 
-dscname=strrep(FileName, 'd01', 'exp');
-
-
-Absicca = [];
-Parameters = SpecMandsc(dscname);
-ax = SpecManpar(Parameters);
-
-if ~isfield(ax, 'x') || size(ax.x, 1)~=size(Data, 1)
-    Abscissa{1} = [1:size(Data, 1)];
+% Description file has the same name, with extension .exp (.EXP for .D01)
+[folder,name,extension] = fileparts(char(FileName));
+if strcmp(extension,'.D01')
+  dscname = fullfile(folder,[name '.EXP']);
 else
-    Abscissa{1} = ax.x;
-    Parameters.xlabel = ax.xlabel;
+  dscname = fullfile(folder,[name '.exp']);
 end
 
-if isfield(ax, 'y') 
-    if size(ax.y, 1)~=size(Data, 2)
-        Abscissa{2} = [1:size(Data, 2)];
-    else
-        Abscissa{2} = ax.y;
-        Parameters.ylabel = ax.ylabel;
-    end
+Parameters = SpecMandsc(dscname);
+
+% Without description file, return the data with point indices as axes
+if isempty(Parameters)
+  if ndim1>2 || iscolumn(Data)
+    Abscissa = (1:size(Data,1)).';
+  else
+    Abscissa = arrayfun(@(n)(1:n).',size(Data),'UniformOutput',false);
+  end
+  return
+end
+
+ax = SpecManpar(Parameters);
+
+% One axis per data dimension; point indices if the axis length doesn't match the data
+labelFields = {'xlabel','ylabel','zlabel','x4label'};
+Abscissa = {(1:size(Data,1)).'};
+for k = 1:numel(ax.values)
+  if size(ax.values{k},1)==size(Data,k)
+    Abscissa{k} = ax.values{k};
+    Parameters.(labelFields{k}) = ax.labels{k};
+  else
+    Abscissa{k} = (1:size(Data,k)).';
+  end
 end
 
 if (numel(Abscissa)==1)
@@ -100,7 +111,7 @@ end
 function par = SpecMandsc(filename)
 h = fopen(filename);
 if h<0
-    disp('Description file was not found.');
+    warning('Could not find description file %s. Returning data without parameters and axis values.',filename);
     par = [];
     return;
 end
@@ -150,8 +161,10 @@ triggers = str2num(safeget(par, 'streams_triggers', '1'));
 while isfield(par, fullfield)
     [ax.t, str] = strtok(getfield(par, fullfield), ',');
     ax.t = strtrim(ax.t);
+    ax.t = ax.t(1); % the axis type can have a suffix, e.g. Xr, Srf
     [ax.size, str] = strtok(str(2:end), ',');
-    if ax.t=='S' | ax.t=='I' | ax.t=='A' | ax.t=='R', ax.size = 1; else ax.size = str2num(ax.size); end
+    % Integrated signal (I,A,R), sum (S) and parameter (P) axes don't increase the data size
+    if any(ax.t=='IARSP'), ax.size = 1; else ax.size = str2num(ax.size); end
     [ax.reps, str] = strtok(str(2:end), ',');
     ax.reps = str2num(ax.reps);
     ax.var = {};
@@ -163,10 +176,19 @@ while isfield(par, fullfield)
     idx = idx +1;
 end
 sweepax{1}.size=sweepax{1}.size*triggers;
+
+% Data are always stored in the order transient, X, Y, Z (fastest to slowest),
+% independent of the order in which the sweep axes are defined, see
+% https://specman4epr.com/exp_file_format/
+axisTypes = cellfun(@(a)a.t,sweepax(2:end));
+[~,storageOrder] = ismember(axisTypes,'XYZ'); % 0 for axes of size 1 (S, P)
+[~,idx] = sort(storageOrder);
+sweepax(2:end) = sweepax(1+idx);
 res.sweepax = sweepax;
 
-axislabel = 'xyz';
-counter = 1;
+% Values and labels of all axes with more than one point
+res.values = {};
+res.labels = {};
 for k = 1:size(sweepax, 1)
     arr = [];
     asize = sweepax{k}.size;
@@ -244,9 +266,8 @@ for k = 1:size(sweepax, 1)
                 end
         end
         
-        res.(axislabel(counter)) = arr';
-        res.([axislabel(counter), 'label']) = [sweepax{k}.var{1}, ', ',unit];
-        counter = counter + 1;
+        res.values{end+1} = arr';
+        res.labels{end+1} = [sweepax{k}.var{1}, ', ',unit];
     end
 end
 end

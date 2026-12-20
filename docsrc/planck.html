@@ -37,20 +37,21 @@ Planck constant.
 
 <pre class="matlab">
 h = planck
+[h,sigma] = planck
 </pre>
 
 <!-- =================================================================== -->
 <div class="subtitle">Description</div>
 
 <p>
-<code>planck</code> returns the value of the Planck constant in SI units (J/Hz = J s) in <code>h</code>.
+<code>planck</code> returns the value of the Planck constant in SI units (J/Hz = J s) in <code>h</code> and the standard uncertainty in <code>sigma</code> (if two output arguments are specified).
 </p>
 
 <!-- =================================================================== -->
 <div class="subtitle">Reference</div>
 
 <p>
-The value is taken from the 2022 CODATA collection of recommended values.
+The value is taken from the 2022 CODATA collection of recommended values. It is exact, as defined by the 2019 revision of the SI, so <code>sigma</code> is zero.
 </p>
 
 <!-- =================================================================== -->

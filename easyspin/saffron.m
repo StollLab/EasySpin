@@ -525,7 +525,9 @@ end
 %   [x_out,y_out,info] = saffron_single(Sys,Exp,Opt,Sim)
 %
 %   Validates the spin system, sets up the orientations, and runs the
-%   simulation engine. Called by saffron via compisoloop.
+%   simulation engine. For the manifold engine, it adds the nuclei of the
+%   nuclear subspaces to Sim (shfNuclei, from manifoldNuclei), since they
+%   determine the grid symmetry. Called by saffron via compisoloop.
 %
 %   Input:
 %     Sys    spin system of a single isotopologue
@@ -589,9 +591,27 @@ if ~isfield(Opt,'Relaxation')
   Opt.Relaxation = (isfield(Sys,'T1') && any(Sys.T1(:))) || (isfield(Sys,'T2') && any(Sys.T2(:)));
 end
 
+% Nuclei in the nuclear subspaces of the manifold engine (the others go into
+% the core system)
+if manifoldEngine
+  Sim.shfNuclei = manifoldNuclei(Sys,Opt,Sim.seq);
+end
+
 % Set up grid
 if ~isfield(Exp,'OriWeights')
-  [Exp,Opt] = p_gridsetup(Sys,Exp,Opt);
+  % For spin-selective signals, label spins that contribute differently
+  electronLabels = [];
+  nucLabels = [];
+  if manifoldEngine
+    nucLabels = sum(Sim.shfNuclei(:)==1:Sys.nNuclei,1);  % how often they contribute
+  end
+  if (isfield(Sys,'T1') && ~isscalar(Sys.T1)) || (isfield(Sys,'T2') && ~isscalar(Sys.T2))
+    % Relaxation times of individual transitions can be different for equivalent spins,
+    % which then contribute differently to the signal
+    electronLabels = 1:Sys.nElectrons;
+    nucLabels = 1:Sys.nNuclei;
+  end
+  [Exp,Opt] = p_gridsetup(Sys,Exp,Opt,electronLabels,nucLabels);
 end
 
 % Process crystal orientations, crystal symmetry, and frame transforms
@@ -617,6 +637,83 @@ if any(Sys.lwEndor>0)
 end
 
 info.SinglePointDetection = true;
+
+end
+
+
+%===============================================================================
+% manifoldNuclei  Nuclei in the nuclear subspaces of the manifold engine
+%
+%   shfNuclei = manifoldNuclei(Sys,Opt,seq)
+%
+%   Selects the nuclei that the manifold engine includes in the nuclear
+%   subspaces. The others go into the electronic core system, where they
+%   only shift the EPR transitions. Nuclei with nuclear-nuclear couplings
+%   (Sys.nn) must be in the nuclear subspaces, since the core system cannot
+%   hold these couplings.
+%
+%   Input:
+%     Sys    validated spin system; uses nNuclei, A, fullA, nn, fullnn
+%     Opt    options; uses
+%       Nuclei   indices of the nuclei to include, optional, default all
+%                except the strongly coupled ones (see below)
+%     seq    parsed sequence, from sf_parsesequence; uses
+%       ExciteWidth, finitePulses
+%
+%   Output:
+%     shfNuclei  indices of the nuclei in the nuclear subspaces
+function shfNuclei = manifoldNuclei(Sys,Opt,seq)
+
+% Nuclei with nuclear-nuclear couplings
+nnCoupled = false(1,Sys.nNuclei);
+if Sys.nNuclei>=2 && any(Sys.nn(:))
+  allPairs = nchoosek(1:Sys.nNuclei,2);
+  for iPair = 1:size(allPairs,1)
+    if Sys.fullnn
+      J = Sys.nn(3*(iPair-1)+(1:3),:);
+    else
+      J = Sys.nn(iPair,:);
+    end
+    if any(J(:))
+      nnCoupled(allPairs(iPair,:)) = true;
+    end
+  end
+end
+
+if isfield(Opt,'Nuclei') && ~isempty(Opt.Nuclei)
+  if any(Opt.Nuclei>Sys.nNuclei) || any(Opt.Nuclei<1)
+    error('Index in Opt.Nuclei out of range.');
+  end
+  shfNuclei = Opt.Nuclei;
+  missing = find(nnCoupled & ~ismember(1:Sys.nNuclei,shfNuclei));
+  if ~isempty(missing)
+    error('Opt.Nuclei must include all nuclei with nuclear-nuclear couplings (Sys.nn). Missing: %s.',...
+      num2str(missing));
+  end
+else
+  shfNuclei = 1:Sys.nNuclei;
+  % With ideal pulses and an excitation window (Opt.IdealPulses), nuclei
+  % with hyperfine couplings larger than the window are moved to the core
+  % system: they only shift the EPR transitions. With finite pulses, all
+  % nuclei are included and the pulses select the transitions.
+  if ~isempty(shfNuclei) && ~isempty(seq.ExciteWidth) && ~seq.finitePulses
+    strong = false(1,Sys.nNuclei);
+    for iNuc = 1:Sys.nNuclei
+      if Sys.fullA
+        A_ = Sys.A((iNuc-1)*3+(1:3),:);
+      else
+        A_ = Sys.A(iNuc,:);
+      end
+      strong(iNuc) = max(abs(A_(:)))>seq.ExciteWidth;
+    end
+    if any(strong & nnCoupled)
+      error(['Nucleus %s has a hyperfine coupling larger than the excitation window of Opt.IdealPulses ' ...
+        'and a nuclear-nuclear coupling (Sys.nn), so it cannot be moved to the core system. ' ...
+        'Use finite pulses (Opt.IdealPulses = false).'],num2str(find(strong & nnCoupled)));
+    end
+    shfNuclei(strong) = [];
+  end
+end
 
 end
 

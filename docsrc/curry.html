@@ -57,7 +57,7 @@ See also the <a href="userguide_curry.html">user guide</a> on how to use <code>c
 <div class="subtitle2">Outputs</div>
 
 <p>
-There are up to two default output arguments (in the absence of <code>Opt.Output</code> - see below), <code>muBM</code> and <code>chimol</code>. If <code>Opt.Output</code> is given, the number and types of outputs depend on the entries in <code>Opt.Output</code>. If no output argument is requested, <code>curry</code> plots the calculated curves.
+There are up to two default output arguments (in the absence of <code>Opt.Output</code> - see below), <code>muBM</code> and <code>chimol</code>. If <code>Opt.Output</code> is given, the number and types of outputs depend on the entries in <code>Opt.Output</code>. If no output argument is requested, <code>curry</code> plots the magnetic moment, the molar magnetic moment, the molar susceptibility and the molar susceptibility times temperature, in the units given in <code>Opt.Units</code>. If both fields and temperatures are given as lists, it plots one curve for each value of the shorter list, or surfaces if both lists have more than 10 values. For a single field and temperature, <code>curry</code> prints the values instead.
 
 <div class="optionfield"><code>muBM</code></div>
 <div class="optiondescr">
@@ -104,7 +104,7 @@ In addition, there is one field that is specific to <code>curry</code>:
 <div class="optionfield"><code>TIP</code></div>
 <div class="optiondescr">
 <p>
-Temperature-independent paramagnetism that is added to the magnetic susceptibility. EasySpin takes <code>TIP</code> to be a molar susceptibility in SI units (m<sup>3</sup> mol<sup>-1</sup>).
+Temperature-independent paramagnetism that is added to the magnetic susceptibility. It is not added to spin-selective susceptibilities (see <code>Opt.Spins</code>). EasySpin takes <code>TIP</code> to be a molar susceptibility in SI units (m<sup>3</sup> mol<sup>-1</sup>).
 </p>
 <pre class="matlab">
 TIP_CGS = 7e-4;                 % TIP in CGS-emu units (cm^3 mol^-1)
@@ -127,6 +127,9 @@ This gives the temperature, or list of temperatures, for which magnetization dat
 <p>
 Populations are computed for all energy levels assuming thermal (Boltzmann) equilibrium and are included in the calculation of the magnetic moment and the magnetic susceptibility.
 </p>
+<p>
+A temperature of zero is possible. Then, all states of the lowest energy level are equally populated, and all others are empty. If the lowest level consists of several states with different magnetic moments, for example the two states of an S=1/2 at zero field, the susceptibility at zero temperature is infinite (<code>Inf</code>). The susceptibility times temperature (<code>'chimolT'</code>) and the effective magnetic moment (<code>'mueff'</code>) remain finite.
+</p>
 
 <p>
 <code>Temperature</code> has to be provided. 
@@ -145,14 +148,14 @@ If <code>Field</code> is missing, EasySpin assumes that no field is applied (equ
 </div>
 
 <p>
-<code>curry</code> calculates magnetic susceptibility as the numerical derivative of the magnetic moment at the given field value. However, the experimental data is often obtained by measuring the magnetization at a given field value and dividing it by the field strength. For sufficiently small field strengths, this corresponds to the derivative at zero field. In cases where the field strength is not small, experimental results might be better reproduced by:
+<code>curry</code> calculates magnetic susceptibility as the derivative of the magnetic moment with respect to the field, at the given field value. However, the experimental data is often obtained by measuring the magnetization at a given field value and dividing it by the field strength. For sufficiently small field strengths, this corresponds to the derivative at zero field. In cases where the field strength is not small, experimental results might be better reproduced by:
 </p>
 
 <pre class="matlab">
 m4chi =  curry(Sys,Exp,Opt);   % magnetic moment at the field used in the experiment
 % divide magnetic moment by magnetic field and unit conversion
 chi_cgs = m4chi*avogadro*bmagn*1e2./Exp.Field(:);
-chi_si = (4*pi*1e-6) *chisim_cgs ;  % convert to SI units
+chi_si = (4*pi*1e-6)*chi_cgs;  % convert to SI units
 </pre>
 
 <p>
@@ -230,10 +233,12 @@ Contains a list of keywords that specify the output <code>curry</code> should pr
 <ul>
 <li><code>'mu'</code>: single-center magnetic moment (SI unit: J T<sup>-1</sup>; CGS-emu unit: erg G<sup>-1</sup>)
 <li><code>'muBM'</code>: single-center magnetic moment in Bohr magnetons (unitless and numerically identical in SI and CGS-emu)
+<li><code>'muvec'</code>: single-center magnetic moment vector in the lab frame (same units as <code>'mu'</code>). The output is <code>[mux; muy; muz]</code>, where each of the three components is an array with one row per field and one column per temperature. The field is along z. For powders, <code>mux</code> and <code>muy</code> are zero, since the contributions of all orientations cancel.
 <li><code>'mumol'</code>: molar magnetic moment (SI unit: J T<sup>-1</sup> mol<sup>-1</sup>; CGS-emu unit: erg G<sup>-1</sup> mol<sup>-1</sup>)
 <li><code>'chi'</code>: single-center magnetic susceptibility (SI unit: m<sup>3</sup>; CGS-emu unit: cm<sup>3</sup>)
 <li><code>'chimol'</code>: molar magnetic susceptibility (SI unit: m<sup>3</sup> mol<sup>-1</sup>; CGS-emu unit: cm<sup>3</sup> mol<sup>-1</sup>)
 <li><code>'chimolT'</code>: molar magnetic susceptibility times temperature (SI unit: K m<sup>3</sup> mol<sup>-1</sup>; CGS-emu unit: K cm<sup>3</sup> mol<sup>-1</sup>)
+<li><code>'1/chimol'</code>: inverse of the molar magnetic susceptibility (SI unit: mol m<sup>-3</sup>; CGS-emu unit: mol cm<sup>-3</sup>)
 <li><code>'mueff'</code>: effective Bohr magneton number, also called effective magnetic moment (unitless and numerically identical in both SI and CGS-emu)
 </ul>
 
@@ -244,8 +249,6 @@ Here are a few examples:
 Opt.Output = 'chimolT';               % one output
 chimolT = curry(Sys,Exp,Opt);
 
-chimolT = curry(Sys,Exp,Opt);
-
 Opt.Output = 'mumol chimol';          % two outputs
 [mumol,chimol] = curry(Sys,Exp,Opt);
 
@@ -253,13 +256,6 @@ Opt.Output = 'chimolT muBM mueff';    % three outputs
 [chimolT,muBM,mueff] = curry(Sys,Exp,Opt);
 </pre>
 
-</div>
-
-<div class="optionfield"><code>deltaB</code></div>
-<div class="optiondescr">
-<p>
-Determines the field increment (in mT) used for calculating numerical derivatives when calculating the susceptibility. Its default value is 1 mT. Lower it if a strong field dependence is present.
-</p>
 </div>
 
 <div class="optionfield"><code>Verbosity</code></div>
@@ -286,20 +282,10 @@ Opt.GridSize = 91;       % 1&deg; increments
 </pre>
 </div>
 
-<div class="optionfield"><code>Method</code></div>
-<div class="optiondescr">
-<p>
-Specifies the calculation method used by <code>curry</code>, either <code>'operator'</code> or <code>'partitionfunction'</code>.
-</p>
-
-<p>The two methods give essentially the same results within numerical accuracy. <code>'operator'</code> is the default and the method described in the <a href="#algo">Algorithm section</a> below is used. <code>'partitionfunction'</code> is slightly faster for large spin systems, but can be slower for smaller spin systems. In this method, magnetic moments and susceptibilities are obtained as first and second numerical derivatives of the thermodynamic free energy (via the natural logarithm of the partition function).
-</p>
-</div>
-
 <div class="optionfield"><code>Spins</code></div>
 <div class="optiondescr">
 <p>
-List of indices of the electron spins to include in the calculation. For example, for a spin system with two electron spins (two entries in <code>Sys.S</code>), <code>Opt.Spins = 1</code> requests spin-specific magnetic moments and susceptibilities for the first spin, <code>Opt.Spins = 2</code> the same for the second spin. If this field is omitted, all spins are included in the calculation by default.
+List of indices of electron spins whose contributions to the magnetic moment and the susceptibility <code>curry</code> should return. For example, for a spin system with two electron spins (two entries in <code>Sys.S</code>), <code>Opt.Spins = 1</code> requests the magnetic moment and susceptibility of the first spin, and <code>Opt.Spins = 2</code> the same for the second spin. The calculation always uses the full spin system, so all couplings between the spins and all Zeeman interactions are included. The contributions of all electron spins add up to the total, apart from the small contributions of nuclei and the contributions of orbital angular momenta. <code>Sys.TIP</code> is not a spin contribution, so it is not added. If this field is omitted, the total magnetic moment and susceptibility are returned, including the contributions of nuclear spins and orbital angular momenta.
 </p>
 
 </div>
@@ -313,7 +299,7 @@ List of indices of the electron spins to include in the calculation. For example
 </p>
 
 <p>
-To obtain the zz-component of the magnetic susceptibility tensor, the numerical derivative of the zL-component of the magnetic moment with respect to the applied magnetic field along zL is calculated.
+To obtain the zz-component of the magnetic susceptibility tensor, <code>curry</code> calculates the derivative of the zL-component of the magnetic moment with respect to the applied magnetic field along zL. This derivative has two parts: the change of the populations of the eigenstates with the field (Curie part), and the change of the eigenstates themselves (Van Vleck part). Both parts are calculated exactly from the eigenstates at the given field (Van Vleck equation), without numerical differentiation.
 </p>
 
 <!-- ============================================================= -->
@@ -323,6 +309,8 @@ To obtain the zz-component of the magnetic susceptibility tensor, the numerical 
 <li>S. Hatscher, H. Schilder, H. Lueken, W. Urland, <em>Pure Appl. Chem.</em>, <b>2005</b>, 77(2), 497-511.
 <li>R. Bo&ccaron;a, Theoretical Foundations of Molecular Magnetism, Elsevier, <b>1999</b>.
 <li>N. F. Chilton, R. P. Anderson, L. D. Turner, A. Soncini, K. S. Murray, <em>J. Comp. Chem.</em> <b>2013</b>, 34, 1164-1175.
+<li>J. H. Van Vleck, The Theory of Electric and Magnetic Susceptibilities, Oxford University Press, <b>1932</b>.
+<li>R. Kubo, <em>J. Phys. Soc. Jpn.</em> <b>1957</b>, 12, 570-586, <a href="https://doi.org/10.1143/JPSJ.12.570">doi:10.1143/JPSJ.12.570</a>.
 </ul>
 
 <!-- ============================================================= -->

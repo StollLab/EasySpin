@@ -56,6 +56,8 @@ function ok = test(opt)                 % direct test that responds to options
 function [ok,data] = test(opt,refdata)  % regression test with stored reference data
 ```
 
+When you create or edit a test whose function name differs from the file name, add `%#ok<FNDEF>` to the function line, for example `function ok = test()  %#ok<FNDEF>`. This silences the Code Analyzer warning about the name mismatch. Don't add it to tests you aren't otherwise changing.
+
 `ok` is either a single logical or a logical array with one element per subtest. The test passes if all elements are `true`. Returning an array rather than combining the subtests into one value lets `estest` report which subtests failed.
 
 `opt` is a structure with these fields:
@@ -111,4 +113,4 @@ out = runprivate('name',arg1,arg2);
 - Use spin systems that are as small as possible.
 - If a test uses random numbers, set a seed at the start (for example `rng(1)`), so that the test gives the same result every time.
 - If a test contains several subtests, return their outcomes as a logical array rather than combining them into one value. That way `estest` can report which subtests failed.
-- Test functions must not plot anything unless `opt.Display` is `true`.
+- Test functions must not plot anything, even when they fail, unless `opt.Display` is `true`.

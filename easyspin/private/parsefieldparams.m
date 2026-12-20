@@ -14,9 +14,8 @@ for iField = 1:numel(Fields)
     v_num = true;
   elseif strcmpi(v,'false')
     v_num = false;
-  elseif isletter(v(1))
-    v_num = '';
-    continue
+  elseif ~any(v(1)=='0123456789+-.') && ~isspace(v(1))
+    continue % text, skip slow conversion attempt
   else
     [v_num,~,errormsg,~] = sscanf(v,'%e');
     % Converts '3345 G' to [3345] plus an error message...

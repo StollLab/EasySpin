@@ -17,13 +17,15 @@
 %       OriWeights    weights of the orientations, sum 1
 %       and the fields used by sf_parsesequence, for point-by-point dimensions
 %     Opt           options, parsed by saffron; uses
-%       Nuclei, ProductRule, Transitions, OriThreshold, OffsetTolerance,
-%       Expand, Binning, IdealPulses, Relaxation, rfEnhancement
+%       ProductRule, Transitions, OriThreshold, OffsetTolerance, Expand,
+%       Binning, IdealPulses, Relaxation, rfEnhancement
 %                     see the saffron documentation
 %       crystalSample, nOctants   sample type and grid octants
 %     Sim           data computed by saffron (see saffron_single); uses
 %       Program       pulse program, from sf_pulseprogram
 %       seq           parsed sequence, from sf_parsesequence
+%       shfNuclei     indices of the nuclei in the nuclear subspaces, from
+%                     manifoldNuclei (saffron_single)
 %       rfGammaRef    gyromagnetic ratio (MHz/mT) for nominal RF flip
 %                     angles, empty if there is no magnetic nucleus
 %     Orientations  orientations (phi,theta,chi) in radians, one per row
@@ -157,9 +159,12 @@ rfEnhancement = Opt.rfEnhancement;
 
 % Nuclei included in the nuclear subspaces
 %-------------------------------------------------------------------------------
+% (selected by saffron, see manifoldNuclei; the others are in the core system)
+shfNuclei = Sim.shfNuclei;
+
 % Nuclear-nuclear couplings (Sys.nn): coupled pairs and their tensors in
-% the molecular frame. Coupled nuclei must be in the nuclear subspace,
-% since the core system cannot hold these couplings.
+% the molecular frame. Coupled nuclei are in the nuclear subspace, since
+% the core system cannot hold these couplings.
 nnPairs = zeros(0,2);
 nnTensors = {};
 if Sys.nNuclei>=2 && any(Sys.nn(:))
@@ -176,41 +181,6 @@ if Sys.nNuclei>=2 && any(Sys.nn(:))
     nnTensors{end+1} = R_nn2M*J*R_nn2M.'; %#ok<AGROW>
   end
 end
-nnCoupled = ismember(1:Sys.nNuclei,nnPairs(:));
-if isfield(Opt,'Nuclei') && ~isempty(Opt.Nuclei)
-  if any(Opt.Nuclei>Sys.nNuclei) || any(Opt.Nuclei<1)
-    error('Index in Opt.Nuclei out of range.');
-  end
-  shfNuclei = Opt.Nuclei;
-  missing = find(nnCoupled & ~ismember(1:Sys.nNuclei,shfNuclei));
-  if ~isempty(missing)
-    error('Opt.Nuclei must include all nuclei with nuclear-nuclear couplings (Sys.nn). Missing: %s.',...
-      num2str(missing));
-  end
-else
-  shfNuclei = 1:Sys.nNuclei;
-  % With ideal pulses and an excitation window (Opt.IdealPulses), nuclei
-  % with hyperfine couplings larger than the window are moved to the core
-  % system: they only shift the EPR transitions. With finite pulses, all
-  % nuclei are included and the pulses select the transitions.
-  if ~isempty(shfNuclei) && ~isempty(seq.ExciteWidth) && ~seq.finitePulses
-    strong = false(1,Sys.nNuclei);
-    for iNuc = 1:Sys.nNuclei
-      if Sys.fullA
-        A_ = Sys.A((iNuc-1)*3+(1:3),:);
-      else
-        A_ = Sys.A(iNuc,:);
-      end
-      strong(iNuc) = max(abs(A_(:)))>seq.ExciteWidth;
-    end
-    if any(strong & nnCoupled)
-      error(['Nucleus %s has a hyperfine coupling larger than the excitation window of Opt.IdealPulses ' ...
-        'and a nuclear-nuclear coupling (Sys.nn), so it cannot be moved to the core system. ' ...
-        'Use finite pulses (Opt.IdealPulses = false).'],num2str(find(strong & nnCoupled)));
-    end
-    shfNuclei(strong) = [];
-  end
-end
 twoElectronManifolds = Sys.nElectrons==1 && Sys.S==1/2 && numel(shfNuclei)==Sys.nNuclei;
 
 % Product rule: exact for ideal pulses and S = 1/2, but it needs a Fourier
@@ -224,7 +194,7 @@ else
   if productRule && (seq.finitePulses || isENDOR)
     error('Opt.ProductRule requires ideal pulses and no RF pulses.');
   end
-  if productRule && any(nnCoupled)
+  if productRule && ~isempty(nnPairs)
     error('Opt.ProductRule requires independent nuclei and cannot be used with nuclear-nuclear couplings (Sys.nn).');
   end
 end
@@ -244,7 +214,6 @@ if ~twoElectronManifolds
   coreSys = nucspinrmv(coreSys,shfNuclei);
   coreSys.processed = false;
   coreSys.lw = 0;
-  if isfield(coreSys,'A_'), coreSys = rmfield(coreSys,'A'); end
   [H0,mux,muy,muz] = ham(coreSys);
   Sx = sop(coreSys,[1,1]);
   Sy = sop(coreSys,[1,2]);

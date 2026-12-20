@@ -334,15 +334,12 @@ if CoreSys.nNuclei>=1 && Opt.Hybrid
       % Nuclear quadrupole interaction
       Hquad{iiNuc} = 0;
       if I>=1
-        Q = [0 0 0];
-        R_Q2M = eye(3);
-        if isfield(Sys,'Q')
-          Q = Sys.Q(iNuc,:);
-        end
-        if isfield(Sys,'QFrame')
+        if Sys.fullQ
+          Q = Sys.Q(3*(iNuc-1)+(1:3),:);
+        else
           R_Q2M = erot(Sys.QFrame(iNuc,:)).'; % Q frame -> molecular frame
+          Q = R_Q2M*diag(Sys.Q(iNuc,:))*R_Q2M.';
         end
-        Q = R_Q2M*diag(Q)*R_Q2M.';
         Ivec = {Ix,Iy,Iz};
         for c1 = 1:3
           for c2 = 1:3

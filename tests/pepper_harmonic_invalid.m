@@ -12,7 +12,7 @@ harmonics = {-1, 3, 0.5, [1 2]};
 for k = numel(harmonics):-1:1
   Exp.Harmonic = harmonics{k};
   try
-    pepper(Sys,Exp);
+    [~] = pepper(Sys,Exp);  % request output to avoid plotting
     ok(k) = false;
   catch err
     ok(k) = contains(err.message,'Exp.Harmonic must be 0, 1 or 2');

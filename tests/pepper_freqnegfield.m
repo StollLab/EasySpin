@@ -8,7 +8,7 @@ Exp.Field = -340;
 Exp.mwFreq = [9 10];
 
 try
-  pepper(Sys,Exp);
+  [~] = pepper(Sys,Exp);  % request output to avoid plotting
   ok = false;
 catch err
   ok = contains(err.message,'Exp.Field cannot be negative');

@@ -31,7 +31,7 @@ if includeNuclearZeeman
 end
 
 if includeNuclearQuadrupole
-  nInteractions = nInteractions + nNucSpins;
+  nInteractions = nInteractions + sum(System.I>=1);
 end
 
 T0 = cell(nInteractions,1);
@@ -220,11 +220,16 @@ end
 %--------------------------------------------------------------------------
 if includeNuclearQuadrupole
   for iNucSpin = 1:nNucSpins
-    Q_ = System.Q(iNucSpin,:)*1e6; % MHz -> Hz
+    if System.I(iNucSpin)<1, continue; end
+    if System.fullQ
+      Q_ = System.Q(3*(iNucSpin-1)+(1:3),:)*1e6; % MHz -> Hz
+    else
+      Q_ = diag(System.Q(iNucSpin,:))*1e6; % MHz -> Hz
+    end
     if any(System.QFrame(iNucSpin,:))
       R_M2Q = erot(System.QFrame(iNucSpin,:)); % mol frame -> Q frame
       R_Q2M = R_M2Q.'; % Q frame -> mol frame
-      Q_ = R_Q2M*diag(Q_)*R_Q2M.';
+      Q_ = R_Q2M*Q_*R_Q2M.';
     end
     if generalLiouvillian
       I_ = SpinOps(nElSpins+iNucSpin,:);

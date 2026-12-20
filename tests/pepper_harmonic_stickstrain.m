@@ -12,7 +12,7 @@ Opt.BruteForce = true;
 
 % Default harmonic
 try
-  [~] = pepper(Sys,Exp,Opt);
+  [~] = pepper(Sys,Exp,Opt);  % request output to avoid plotting
   ok(1) = true;
 catch
   ok(1) = false;
@@ -21,7 +21,7 @@ end
 % Explicit first harmonic
 Exp.Harmonic = 1;
 try
-  pepper(Sys,Exp,Opt);
+  [~] = pepper(Sys,Exp,Opt);
   ok(2) = false;
 catch err
   ok(2) = contains(err.message,'No broadening given');

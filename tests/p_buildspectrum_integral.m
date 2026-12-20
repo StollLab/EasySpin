@@ -47,6 +47,7 @@ nSites = 3;
 nOri = 2;
 Opt = Opt0;
 Opt.nOctants = -2;
+Opt.antipodes = false;
 Exp = struct('OriWeights',4*pi*ones(1,nOri));
 Pos = 100 + [1:6; 11:16];
 Int = [1 2 4 8 16 32; 64 128 256 512 1024 2048];  % columns: all sites of first orientation first

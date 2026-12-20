@@ -1,85 +1,60 @@
 % orifun_M2L  Evaluates ordering function
 %
-%  w = orifun_M2L(f,R_L2S,phi,theta)
-%  w = orifun_M2L(f,R_L2S,phi,theta,chi)
+%  w = orifun_M2L(f,R_L2S,zL)
 %
 % Inputs:
-%   phi    phi angle for the transformation from mol to lab frame
-%   theta  theta angle for the transformation from mol to lab frame
-%   chi    chi angle for the transformation from mol to lab frame
-%          if omitted, f is integrated over chi
+%   f      orientational distribution function, takes the Euler angles
+%          (alpha,beta,gamma) from sample frame to molecular frame as
+%          row vectors, and returns non-negative values
 %   R_L2S  transformation matrix from lab to sample frame
-%   f      orientational distribution function, taking as input
-%          Euler angles from sample frame to molecular frame
+%   zL     directions of the lab z axis in the molecular frame,
+%          one unit vector per column (3xN or 3xNxM array)
 %
 % Output:
-%   w      weights, one for each element in phi/theta,
-%          integrated over chi if chi is not given
+%   w      orientational distribution, integrated over chi (rotation around
+%          the lab z axis); row vector, one element per direction
 
-function w = orifun_M2L(f,R_L2S,phi,theta,chi)
+function w = orifun_M2L(f,R_L2S,zL)
 
-R_S2L = R_L2S.';
+% Lab frame axes in the molecular frame, for chi = 0: column vectors, one page per direction
+[phi,theta] = vec2ang(zL);
+nDirections = numel(phi);
+toPages = @(v)reshape(v,3,1,[]);
+xL = toPages(ang2vec(phi,theta+pi/2));
+yL = toPages(ang2vec(phi+pi/2,pi/2));
+zL = toPages(zL);
 
-integrateChi = nargin==4;
+% Integrate over chi. Since the integrand is periodic, a coarse grid is sufficient, except
+% for very narrow distributions.
+nChi = 11;
+w = zeros(1,nDirections);
+for chi = (0:nChi-1)/nChi*2*pi
 
-if integrateChi
+  % Transformation from sample frame to molecular frame
+  R_L2M = [cos(chi)*xL+sin(chi)*yL, -sin(chi)*xL+cos(chi)*yL, zL];
+  R_S2M = pagemtimes(R_L2M,R_L2S.');
+  R = @(row,col)reshape(R_S2M(row,col,:),1,[]);
 
-  bruteForce = false;
-  if bruteForce
+  % Euler angles of R_S2M, with the same conventions as eulang: alpha and gamma are in the
+  % range [0,2*pi), and gamma = 0 if beta is 0 or pi.
+  sinbeta = hypot(R(3,1),R(3,2));
+  alpha = atan2(R(3,2),R(3,1));
+  beta = atan2(sinbeta,R(3,3));
+  gamma = atan2(R(2,3),-R(1,3));
+  aligned = sinbeta<=1e-14;
+  alpha0 = atan2(-R(2,1),R(2,2));  % alpha for gamma = 0
+  alpha(aligned) = alpha0(aligned);
+  gamma(aligned) = 0;
+  alpha(alpha<-1e-8) = alpha(alpha<-1e-8) + 2*pi;
+  gamma(gamma<-1e-8) = gamma(gamma<-1e-8) + 2*pi;
 
-    for iOri = numel(phi):-1:1
-      Fchi = @(chi) oriweight(f,R_S2L,phi(iOri),theta(iOri),chi);
-      w(iOri) = integral(Fchi,0,2*pi);
-    end
-
-  else
-
-    % Set up simple coarse integration grid over chi
-    nChi = 12;
-    chi = linspace(0,2*pi,nChi);
-    dchi = chi(2)-chi(1);
-    c = cos(chi);
-    s = sin(chi);
-
-    % Run over all orientations
-    for iOri = numel(phi):-1:1
-      R_M2L = erot(phi(iOri),theta(iOri),0);
-      R_L2M = R_M2L.';
-      xL_M = R_L2M(:,1)*c + R_L2M(:,2)*s;
-      yL_M = -R_L2M(:,1)*s + R_L2M(:,2)*c;
-      for iChi = numel(chi):-1:1
-        R_L2M(:,1) = xL_M(:,iChi);
-        R_L2M(:,2) = yL_M(:,iChi);
-        R_S2M = R_L2M*R_S2L;
-        % Calculate Euler angles from S to M frame
-        [alpha_S2M(iChi),beta_S2M(iChi),gamma_S2M(iChi)] = eulang(R_S2M,true);
-      end
-      ow = f(alpha_S2M,beta_S2M,gamma_S2M);
-      w(iOri) = trapz(ow)*dchi;
-    end
-
+  P = zeros(1,nDirections);
+  P(:) = f(alpha,beta,gamma);  % also works for functions that return a scalar or a column
+  if any(P<0)
+    error('User-supplied orientation distribution gives negative values.');
   end
-
-else
-
-  for iOri = numel(phi):-1:1
-    R_M2L = erot(phi(iOri),theta(iOri),chi(iOri));
-    R_L2M = R_M2L.';
-    R_S2M = R_L2M*R_S2L;
-    [alpha_S2M,beta_S2M,gamma_S2M] = eulang(R_S2M,true);
-    w(iOri) = f(alpha_S2M,beta_S2M,gamma_S2M);
-  end
+  w = w + P*2*pi/nChi;
 
 end
 
-end
-
-function ow = oriweight(f,R_S2L,ph,th,chi)
-for iChi = numel(chi):-1:1
-  R_M2L = erot(ph,th,chi(iChi));
-  R_L2M = R_M2L.';
-  R_S2M = R_L2M*R_S2L;
-  [alpha_S2M,beta_S2M,gamma_S2M] = eulang(R_S2M,true);
-  ow(iChi) = f(alpha_S2M,beta_S2M,gamma_S2M);
-end
 end

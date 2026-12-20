@@ -15,7 +15,17 @@ end
 nNuclei = subSys.nNuclei;
 if (nNuclei==0), return; end
 
-splitting = 2*subSys.I.*max(abs(subSys.A),[],2).';
+% Largest absolute principal value of the hyperfine tensor(s) of each nucleus
+if subSys.fullA
+  for iNuc = nNuclei:-1:1
+    for iEl = subSys.nElectrons:-1:1
+      Amax(iNuc,iEl) = norm(subSys.A(3*(iNuc-1)+(1:3),3*(iEl-1)+(1:3)));
+    end
+  end
+else
+  Amax = abs(subSys.A);
+end
+splitting = 2*subSys.I.*max(Amax,[],2).';
 rmv = (splitting<min(lw));
 
 % Increase lwAnisoG for each nucleus deleted

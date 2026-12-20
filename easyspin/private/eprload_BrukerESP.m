@@ -95,15 +95,13 @@ switch FileType
   case 'p', NumberFormat = 'int32'; % old: 'float'
 end
 
+% Get experiment type
+JEX_Endor = isfield(Parameters,'JEX') && strcmp(Parameters.JEX,'ENDOR');
+JEX_TimeSweep = isfield(Parameters,'JEX') && strcmp(Parameters.JEX,'Time-Sweep');
+JEY_PowerSweep = isfield(Parameters,'JEY') && strcmp(Parameters.JEY,'mw-power-sweep');
+
 % Construct abscissa vector
 if nx>1
-  
-  % Get experiment type
-  if ~isfield(Parameters,'JEX'), Parameters.JEX = 'field-sweep'; end
-  if ~isfield(Parameters,'JEY'), Parameters.JEY = ''; end
-  JEX_Endor = strcmp(Parameters.JEX,'ENDOR');
-  JEX_TimeSweep = strcmp(Parameters.JEX,'Time-Sweep');
-  JEY_PowerSweep = strcmp(Parameters.JEY,'mw-power-sweep');
   
   % Convert values of all possible range keywords
   %-------------------------------------------------------
@@ -137,6 +135,14 @@ if nx>1
   if isfield(Parameters,'XYWI')
     XYWI = sscanf(Parameters.XYWI,'%f');
   end
+  % 2D files from ESP machines can lack XXLB and XYLB (e.g. HYSCORE with both
+  % axes starting at 0). GST or HCF/HSW can also give the start of the x axis.
+  if TwoD && ~isempty(XXWI) && ~isempty(XYWI)
+    if isempty(XXLB), XXLB = GST; end
+    if isempty(XXLB), XXLB = HCF-HSW/2; end % empty if HCF or HSW is missing
+    if isempty(XXLB), XXLB = 0; end
+    if isempty(XYLB), XYLB = 0; end
+  end
   
   % Determine which abscissa range parameters to take
   %-----------------------------------------------------------
@@ -145,7 +151,7 @@ if nx>1
     % Endor experiment: take GST/GSI
     TakeGH = 1;
   elseif ~isempty(XXLB) && ~isempty(XXWI) && ~isempty(XYLB) && ~isempty(XYWI)
-    % EMX 2D data -> use XXLB/XXWI/XYLB/XYWI
+    % 2D data -> use XXLB/XXWI/XYLB/XYWI
     TakeGH = 3;
   elseif ~isempty(HCF) && ~isempty(HSW) && ~isempty(GST) && ~isempty(GSI)
     % All fields present: take GST/GSI (even if inconsistent
@@ -237,9 +243,10 @@ if ~isempty(Scaling)
       mwPower = sscanf(Parameters.MP,'%f'); % in milliwatt
       Data = Data/sqrt(mwPower);
     else
-      % 2D power sweep, power along second dimension
+      % 2D power sweep, power along second dimension. MP is the power of the
+      % first slice, i.e. it already includes the initial attenuation XYLB.
       nPowers = size(Data,2);
-      dB = XYLB+linspace(0,XYWI,nPowers);
+      dB = linspace(0,XYWI,nPowers); % attenuation relative to first slice
       mwPower = sscanf(Parameters.MP,'%f'); % in milliwatt
       mwPower = mwPower.*10.^(-dB/10);
       for iPower = 1:nPowers
@@ -271,7 +278,11 @@ if ~isempty(Scaling)
   
 end
 
-Parameters = parsefieldparams(Parameters);
+% Convert parameters from text to numbers (slow, so only if requested)
+if nargout>=3
+  Parameters = parsefieldparams(Parameters);
+end
+
 end
 %-------------------------------------------------------------------------------
 
@@ -292,15 +303,25 @@ else
   return
 end
 
+Key = '';
 for k = 1:numel(allLines)
   
   line = allLines{k};
   if isempty(line), continue; end
   
-  [Key,~,~,idx] = sscanf(line,'%s',1);
-  if isempty(Key); continue; end
+  [firstWord,~,~,idx] = sscanf(line,'%s',1);
+  if isempty(firstWord); continue; end
   
-  if ~isletter(Key(1)), continue; end
+  if ~isletter(firstWord(1))
+    % Indented line with numbers: continues the value of the previous key
+    if isspace(line(1)) && any(firstWord(1)=='0123456789+-.') && ~isempty(Key)
+      Parameters.(Key) = strtrim([Parameters.(Key) ' ' strtrim(line)]);
+    else
+      Key = ''; % e.g. comment line: ends the value of the previous key
+    end
+    continue
+  end
+  Key = firstWord;
   
   Value = deblank(line(end:-1:idx));
   Value = deblank(Value(end:-1:1));

@@ -33,7 +33,7 @@
     ]
   },
   "amu": {
-    "description": "Atomic unit of mass"
+    "description": "Atomic mass constant"
   },
   "ang2vec": {
     "description": "Converts polar angles to Cartesian unit vector",

@@ -32,6 +32,9 @@ if any(rmvidx>nNuclei) || any(rmvidx<=0)
   error('There are only %d nuclei in the spin system. Index out of range.',nNuclei);
 end
 
+% Rows to remove from stacked full 3x3 matrices
+rmvrows = 3*(rmvidx(:).'-1) + (1:3).';
+
 % nuclei -----------------------------------------------
 Nucs(rmvidx) = [];
 Nucs = nuclist2string(Nucs);
@@ -79,9 +82,7 @@ if ~fullsigma
   end
 else
   v = NewSys.sigma;
-  for iNuc = numel(rmvidx):-1:1
-    v((rmvidx(iNuc)-1)*3+(1:3),:) = [];
-  end
+  v(rmvrows,:) = [];
   if isempty(v)
     NewSys = rmfield(NewSys,'sigma');
   else
@@ -141,10 +142,7 @@ if ~fullA
   end
 else
   v = NewSys.A;
-  for iNuc = numel(rmvidx):-1:1
-    v((rmvidx(iNuc)-1)*3+(1:3),:) = [];
-  end
-  v(isnan(v))=[];
+  v(rmvrows,:) = [];
   if isempty(v)
     NewSys = rmfield(NewSys,'A');
   else
@@ -182,9 +180,7 @@ if ~fullQ
   end
 else
   v = NewSys.Q;
-  for iNuc = numel(rmvidx):-1:1
-    v((rmvidx(iNuc)-1)*3+(1:3),:) = [];
-  end
+  v(rmvrows,:) = [];
   if isempty(v)
     NewSys = rmfield(NewSys,'Q');
   else

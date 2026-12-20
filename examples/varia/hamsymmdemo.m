@@ -107,7 +107,7 @@ Sys.AFrame = [0 29 0]*pi/180;
 hamsymm(Sys)
 
 % C2h means that there is a 2-fold rotation
-% axis and a mirror plane parallel to it. for
+% axis and a mirror plane perpendicular to it. For
 % a powder spectrum simulation, 2 octants have
 % to be integrated.
 
@@ -120,7 +120,7 @@ Sys.AFrame = [0 47 0]*pi/180;
 
 hamsymm(Sys)
 
-% But if all three axes do no coincide, the symmetry
+% But if all three axes do not coincide, the symmetry
 % is Ci, containing only the inversion centre. A full
 % hemisphere (4 octants) has to be integrated for
 % a powder spectrum simulation
