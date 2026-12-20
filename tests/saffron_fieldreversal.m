@@ -1,6 +1,6 @@
 function ok = test() %#ok<FNDEF>
 
-% Manifold engine, powder: with a nuclear quadrupole interaction, the
+% Subspace engine, powder: with a nuclear quadrupole interaction, the
 % signals of the field directions n and -n differ (complex-conjugated
 % eigenvectors). A partial-sphere grid (Ci) must give the same signal as the
 % full sphere (C1), for the shortcuts found by fieldReversalShortcut (2pESEEM:
@@ -17,7 +17,7 @@ Sys.Q = [0.9 0.6];  % MHz
 
 Base.Field = 324.9;  % mT
 
-Opt.Method = 'manifold';
+Opt.Method = 'subspace';
 Opt.GridSize = 7;
 
 p90.Flip = pi/2;

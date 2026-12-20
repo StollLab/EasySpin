@@ -14,7 +14,7 @@ function ok = test() %#ok<FNDEF>
 %   far off.
 % - Crystals: the RF field is along y(Lab), so the signal depends on the
 %   rotation about the field, in the same way in both engines.
-% - Strong RF pulses at low frequencies (full engine): the rotating-wave
+% - Strong RF pulses at low frequencies (full-space engine): the rotating-wave
 %   error depends on the RF field direction, and RF pulses are stepped
 %   where it exceeds 1%. The stepped points are the same for all
 %   directions, so the signal is smooth in the direction and the average
@@ -45,13 +45,13 @@ grid = sphgrid(Opt.GridSymmetry,Opt.GridSize);
 nRot = 32;
 rho = (0:nRot-1)*pi/nRot;  % rotations about the field, half a turn (period pi)
 
-methods = {'manifold','full'};
+methods = {'subspace','fullspace'};
 ExpC = Exp;
 ExpC.CrystalSymmetry = 1;
 ok = false(1,0);
 for m = 1:2
   if m==2
-    % full engine: a few RF frequencies around one ENDOR line
+    % full-space engine: a few RF frequencies around one ENDOR line
     Exp.rfFreq = 17.4;  % MHz
     Exp.nPoints = 5;
     ExpC.rfFreq = Exp.rfFreq;
@@ -71,7 +71,7 @@ for m = 1:2
 end
 
 % Without hyperfine enhancement, near the cancellation condition A = 2*nuI
-% (manifold engine): the tilt of the nuclear quantization axes makes the
+% (subspace engine): the tilt of the nuclear quantization axes makes the
 % RF direction matter strongly. The powder equals the rotation average, and
 % differs clearly from the crystal sum with the RF field along y(Lab) only.
 SysC = Sys;
@@ -82,9 +82,9 @@ ExpN.nPoints = 41;
 ExpN.Dim1 = {'rfFreq',1};
 ExpNC = ExpN;
 ExpNC.CrystalSymmetry = 1;
-OptN = struct('Method','manifold','rfEnhancement',false);
+OptN = struct('Method','subspace','rfEnhancement',false);
 OptP = Opt;
-OptP.Method = 'manifold';
+OptP.Method = 'subspace';
 OptP.rfEnhancement = false;
 [~,yPowder] = saffron(SysC,ExpN,OptP);
 yAverage = rotationAverage(SysC,ExpNC,grid,(0:31)*pi/32,OptN);
@@ -126,7 +126,7 @@ ExpOff = ExpS;
 ExpOff.Sequence{5}.B2 = 0;
 ExpOff.nPoints = 1;
 OptS = Opt;
-OptS.Method = 'full';
+OptS.Method = 'fullspace';
 OptS.rfEnhancement = false;
 OptL = OptS;
 OptL.SimFreq = 0;

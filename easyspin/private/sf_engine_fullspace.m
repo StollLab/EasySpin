@@ -1,6 +1,6 @@
-% sf_engine_full  Full engine of saffron
+% sf_engine_fullspace  Full-space engine of saffron
 %
-%   [y,info] = sf_engine_full(Sys,Exp,Opt,Sim,Orientations,nOrientations,averageOverChi)
+%   [y,info] = sf_engine_fullspace(Sys,Exp,Opt,Sim,Orientations,nOrientations,averageOverChi)
 %
 %   Propagates the density matrix of the full spin system in time (with
 %   sf_propagate), for each orientation, and averages over orientations.
@@ -46,7 +46,7 @@
 %                      orientations of a partial-sphere grid were added,
 %                      "none" otherwise
 
-function [y,info] = sf_engine_full(Sys,Exp,Opt,Sim,Orientations,nOrientations,averageOverChi)
+function [y,info] = sf_engine_fullspace(Sys,Exp,Opt,Sim,Orientations,nOrientations,averageOverChi)
 
 info = struct;
 Events = Sim.Events;
@@ -158,8 +158,8 @@ end
 % - "timeeven": only the initial state differs, and its time-odd part
 %   cancels between n and -n. The time-even part of the state,
 %   (rho + Theta*rho/Theta)/2, gives the average at no extra cost.
-% The manifold engine treats the same cases, with partners or with the
-% averaged weights of n and -n (see sf_engine_manifold).
+% The subspace engine treats the same cases, with partners or with the
+% averaged weights of n and -n (see sf_engine_subspace).
 partialSphereGrid = ~Opt.crystalSample && isfield(Opt,'nOctants') && Opt.nOctants~=8;
 reversal = "none";
 if partialSphereGrid
@@ -484,7 +484,7 @@ end
 %   but the differences between n and -n are small: below 1e-5 of the
 %   modulation for S = 1, D = 3000 MHz and 1H with A = 20 MHz at 250 mT, and
 %   1e-5 for two electrons with ee = 300 MHz. They are neglected, as in
-%   the manifold engine, whose first-order nuclear Hamiltonians do not
+%   the subspace engine, whose first-order nuclear Hamiltonians do not
 %   have them. In the lab frame (Opt.SimFreq = 0), the non-secular terms
 %   break the second symmetry slightly, as they do for the chi = 0 grid.
 %

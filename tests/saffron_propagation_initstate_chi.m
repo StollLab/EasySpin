@@ -15,7 +15,7 @@ Exp.Sequence = {Pulse 0.05};
 Exp.Field = 340;
 Exp.mwFreq = 9.53;
 Exp.DetWindow = [0 0.05];
-Opt.Method = 'full';
+Opt.Method = 'fullspace';
 Opt.SimFreq = 9.0;
 
 Sys.S = 1/2;

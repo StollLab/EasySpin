@@ -1,6 +1,6 @@
-% sf_engine_manifold  Manifold engine of saffron
+% sf_engine_subspace  Subspace engine of saffron
 %
-%   [y,info] = sf_engine_manifold(Sys,Exp,Opt,Sim,Orientations)
+%   [y,info] = sf_engine_subspace(Sys,Exp,Opt,Sim,Orientations)
 %
 %   Simulates a pulse EPR signal as a sum over electron coherence transfer
 %   pathways, in the nuclear subspaces of the electron spin manifolds. This
@@ -25,7 +25,7 @@
 %       Program       pulse program, from sf_pulseprogram
 %       seq           parsed sequence, from sf_parsesequence
 %       shfNuclei     indices of the nuclei in the nuclear subspaces, from
-%                     manifoldNuclei (saffron_single)
+%                     subspaceNuclei (saffron_single)
 %       rfGammaRef    gyromagnetic ratio (MHz/mT) for nominal RF flip
 %                     angles, empty if there is no magnetic nucleus
 %     Orientations  orientations (phi,theta,chi) in radians, one per row
@@ -124,7 +124,7 @@
 %       original          position of the original entry of a field-reversed
 %                         partner in this slice, 0 if not present, 1 x K
 
-function [y,info] = sf_engine_manifold(Sys,Exp,Opt,Sim,Orientations)
+function [y,info] = sf_engine_subspace(Sys,Exp,Opt,Sim,Orientations)
 
 seq = Sim.seq;
 nOrientations = size(Orientations,1);
@@ -134,13 +134,13 @@ info = struct;
 T1 = 0; T2 = 0;
 if isfield(Sys,'T1') && ~isempty(Sys.T1)
   if numel(Sys.T1)~=1
-    error('The manifold engine does not support transition-selective relaxation times (Sys.T1). Use Opt.Method = ''full''.');
+    error('The subspace engine does not support transition-selective relaxation times (Sys.T1). Use Opt.Method = ''fullspace''.');
   end
   T1 = Sys.T1;
 end
 if isfield(Sys,'T2') && ~isempty(Sys.T2)
   if numel(Sys.T2)~=1
-    error('The manifold engine does not support transition-selective relaxation times (Sys.T2). Use Opt.Method = ''full''.');
+    error('The subspace engine does not support transition-selective relaxation times (Sys.T2). Use Opt.Method = ''fullspace''.');
   end
   T2 = Sys.T2;
 end
@@ -159,7 +159,7 @@ rfEnhancement = Opt.rfEnhancement;
 
 % Nuclei included in the nuclear subspaces
 %-------------------------------------------------------------------------------
-% (selected by saffron, see manifoldNuclei; the others are in the core system)
+% (selected by saffron, see subspaceNuclei; the others are in the core system)
 shfNuclei = Sim.shfNuclei;
 
 % Nuclear-nuclear couplings (Sys.nn): coupled pairs and their tensors in
@@ -234,7 +234,7 @@ end
 % do not change when the molecule is rotated about the field (third Euler
 % angle chi), while the coherences rho_ab between the two levels average
 % out over chi in powders (sf_selectengine rejects crystals). The
-% full engine instead removes all coherences between different
+% full-space engine instead removes all coherences between different
 % electron mS from the state, which is the same with its secular
 % Hamiltonian, whose eigenstates have pure mS along the field. The two
 % differ by the deviation of the eigenstates from pure mS: to first order
@@ -244,7 +244,7 @@ end
 % Hamiltonian without hyperfine couplings, to first order as in the
 % nuclear sub-Hamiltonians. The states are in the molecular frame, with
 % the trace of the electron state divided by the number of nuclear
-% states, as in the full engine.
+% states, as in the full-space engine.
 userInitState = ~isempty(Sys.initState);
 if userInitState
   SysE = rmfield(Sys,intersect(fieldnames(Sys),{'nn','nnFrame'}));
@@ -283,8 +283,8 @@ lwAnisoG = Sys.lwAnisoG(:).'.*[1 1 1];
 % an electron polarization along a molecular axis): the weights of the
 % reversed orientations are computed (reversedWeights). The shortcuts need
 % equal weights, so with an initial state they are chosen once the weights
-% are known (below). The full engine treats the same cases (fieldReversal
-% in sf_engine_full).
+% are known (below). The full-space engine treats the same cases (fieldReversal
+% in sf_engine_fullspace).
 partialSphereGrid = ~Opt.crystalSample && isfield(Opt,'nOctants') && Opt.nOctants~=8;
 hasStaticTerms = nSubSpaces>0 && any(arrayfun(@(N)any(N.Hstatic(:)~=0),NucHams));
 reversedWeights = partialSphereGrid && userInitState;
@@ -406,7 +406,7 @@ if twoElectronManifolds
 else
   % General electron system: transitions from the core Hamiltonian. Each
   % transition b -> a (a above b) is a two-level system. Its microwave
-  % coupling is the co-rotating field component, as in the full
+  % coupling is the co-rotating field component, as in the full-space
   % engine (rotating-wave approximation): the nutation frequency is
   % nu1*|<a|S+|b>|, with S+ in the lab frame. The initial state -Sz gives
   % the population difference <a|Sz|a> - <b|Sz|b>. Ideal pulses (only
@@ -689,7 +689,7 @@ else
       Programk = sf_programpoint(Sim.Program,kind3,[sub{:}]);
       [seqk,reasons] = sf_parsesequence(Expk,Programk,Opt.IdealPulses,Opt.Relaxation);
       if ~isempty(reasons)
-        error('The manifold engine cannot simulate point %d: %s.',iPt,strjoin(reasons,', '));
+        error('The subspace engine cannot simulate point %d: %s.',iPt,strjoin(reasons,', '));
       end
       seqk.binned = binnedDims(keepDims(seqk.kind1Dims));
       [yk{iPt},rates,nOffk] = pathwaySignal(E,seqk,Rel,productRule,expandFactor);
@@ -740,7 +740,7 @@ if isfield(Exp,'DetFreq') && ~isempty(Exp.DetFreq) && Exp.DetFreq~=Exp.mwFreq
   y = y.*reshape(exp(-2i*pi*(Exp.DetFreq-Exp.mwFreq)*1e3*t),size(y));  % GHz*µs -> rad
 end
 % Normalization: echo amplitude Tr(S+*rho)/Tr(S+'*S+) for the initial state
-% -Sz, as in the full engine. Each transition contributes with its
+% -Sz, as in the full-space engine. Each transition contributes with its
 % population difference times its transition moment (in E.w), and
 % Tr(S+'*S+) = prod(2I+1)*(2/3)*S*(S+1)*(2S+1), which is prod(2I+1) for S = 1/2.
 S = Sys.S;
@@ -872,10 +872,10 @@ end
 %   point, the incremented delays have fixed lengths (steppedSignal). With
 %   ideal pulses, the average over the inhomogeneous line is exact where
 %   the signal is not binned (stepped points, product rule), see the header
-%   of sf_engine_manifold.
+%   of sf_engine_subspace.
 %
 %   Input:
-%     E             entries, see the header of sf_engine_manifold
+%     E             entries, see the header of sf_engine_subspace
 %     seq           parsed sequence, from sf_parsesequence, with the field
 %                   binned (true for each binned kind-1 dimension)
 %     Rel           relaxation, with fields T1, T2 (µs, Inf: no relaxation)
@@ -1337,13 +1337,13 @@ end
 %   Ed = entrySlice(E,s,ec)
 %
 %   Input:
-%     E   entries, see the header of sf_engine_manifold
+%     E   entries, see the header of sf_engine_subspace
 %     s   subspace index
 %     ec  entry indices
 %
 %   Output:
 %     Ed  data of the entries, in page form (n x 1 x K, n x n x K), see the
-%         header of sf_engine_manifold
+%         header of sf_engine_subspace
 function Ed = entrySlice(E,s,ec)
 K = numel(ec);
 n = size(E.Ea{s},1);
@@ -1384,7 +1384,7 @@ end
 %   entries.
 %
 %   Input:
-%     E          entries, see the header of sf_engine_manifold
+%     E          entries, see the header of sf_engine_subspace
 %     chunkSize  maximum number of entries per chunk
 %
 %   Output:
@@ -1973,7 +1973,7 @@ end
 %   signal, since P is nonlinear in nu2.
 %
 %   Input:
-%     E           entries, see the header of sf_engine_manifold
+%     E           entries, see the header of sf_engine_subspace
 %     seq         parsed sequence, from sf_parsesequence
 %     NucHams     nuclear sub-Hamiltonians, from nuclearHamiltonians
 %     nSubSpaces  number of nuclear subspaces (must be 1)
@@ -2000,9 +2000,9 @@ end
 % The population-transfer model needs the electron spin in a population
 % state during the RF pulse (blocks 1 = aa, 2 = bb, not 3 = ab, 4 = ba)
 if any(seq.ctp(:,iRF)>2)
-  error(['The manifold engine simulates ENDOR only for pathways with electron coherence order 0 ' ...
+  error(['The subspace engine simulates ENDOR only for pathways with electron coherence order 0 ' ...
     'during the RF pulse. Select them with Exp.Pathways (e.g. ''+00-'' for Mims ENDOR), ' ...
-    'or use Opt.Method = ''full''.']);
+    'or use Opt.Method = ''fullspace''.']);
 end
 
 % Sequence split at the RF pulse: intervals 1..iRF-1 (state G before the RF
@@ -2130,7 +2130,7 @@ end
 %   nu2 = 2*B2*|cos(chi)*ox + sin(chi)*oy|.
 %
 %   Input:
-%     E           entries, see the header of sf_engine_manifold
+%     E           entries, see the header of sf_engine_subspace
 %     ec          entry indices
 %     NucHams     nuclear sub-Hamiltonians, from nuclearHamiltonians
 %     idxU, idxV  levels u and v of each NMR transition

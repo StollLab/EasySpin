@@ -98,7 +98,7 @@ function [rfFrame,rwaError,Xp,aboveThreshold] = sf_rfframe(H,V,X0,Spins,nElectro
 if nargin<7, largestOnly = false; end
 
 % Largest relative error of the rotating-wave approximation (see above).
-% Measured deviation of the full engine from lab-frame stepping (largest
+% Measured deviation of the full-space engine from lab-frame stepping (largest
 % difference relative to the largest signal, single orientation) for the
 % estimated error eps: Mims ENDOR of 1H at 350 mT with RF pi pulses of
 % 2.5, 5, 10, 20 us: eps = 3.7e-3, 1.9e-3, 9.3e-4, 4.6e-4, deviation

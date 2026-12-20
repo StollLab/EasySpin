@@ -1,4 +1,4 @@
-% sf_rfsetup  Set up the RF pulses for the full engine of saffron
+% sf_rfsetup  Set up the RF pulses for the full-space engine of saffron
 %
 %   rf = sf_rfsetup(Sys,Exp,Opt,Events,Vary,averageOverChi)
 %
@@ -39,7 +39,7 @@
 %     Opt             options; uses rfEnhancement
 %     Events          events, from sf_buildevents and sf_propagationsetup
 %     Vary            indirect dimensions, from sf_buildevents, or []
-%     averageOverChi  true for powders, see sf_engine_full
+%     averageOverChi  true for powders, see sf_engine_fullspace
 %
 %   Output:
 %     rf  [] if there are no RF pulses, otherwise a structure with fields

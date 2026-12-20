@@ -1,6 +1,6 @@
 function ok = test() %#ok<FNDEF>
 
-% Full engine, random RF phase (Exp.rfPhaseLocked = false, default): the
+% Full-space engine, random RF phase (Exp.rfPhaseLocked = false, default): the
 % RF carrier has a random phase in each shot, shared by all RF pulses of
 % the shot. The signal is the average over this phase. It equals an
 % explicit phase cycle over the shared RF phase (Exp.PhaseCycle with
@@ -10,7 +10,7 @@ function ok = test() %#ok<FNDEF>
 % different signal in a single orientation.
 
 p90.Flip = pi/2;
-Opt.Method = 'full';
+Opt.Method = 'fullspace';
 tol = 1e-10;
 N = 12;  % steps of the explicit phase cycle, more than needed
 phi = 2*pi*(0:N-1).'/N;

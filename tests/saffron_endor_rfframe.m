@@ -1,6 +1,6 @@
 function ok = test() %#ok<FNDEF>
 
-% Full engine, RF pulses in a shifted simulation frame: they are
+% Full-space engine, RF pulses in a shifted simulation frame: they are
 % propagated in the nuclear RF frame, with the rotating-wave approximation
 % for the RF field. With Opt.SimFreq = 0, they are stepped in the lab
 % frame. The two agree within the error of the rotating-wave approximation
@@ -11,7 +11,7 @@ function ok = test() %#ok<FNDEF>
 % interaction and need much finer steps (see saffron_endor_rfenhancement).
 
 p90.Flip = pi/2;
-Opt.Method = 'full';
+Opt.Method = 'fullspace';
 Opt.rfEnhancement = false;
 OptLab = Opt;
 OptLab.SimFreq = 0;

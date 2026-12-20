@@ -4,7 +4,7 @@
 %   [TimeArray,SignalArray,FinalStates,StateTrajectories,Events,EventTimes] = sf_propagate(...)
 %
 %   Propagates a density matrix through a sequence of events, for all
-%   points of the indirect dimensions (full engine of saffron).
+%   points of the indirect dimensions (full-space engine of saffron).
 %
 %   The result is the weighted sum of propagation runs. Each run uses some
 %   of the settings of each pulse in the phase cycle (rows of its IQ and

@@ -7,7 +7,7 @@ Sys.AFrame = [0 pi/5 0; 0 -pi/5 0];
 Exp = struct('Sequence','2pESEEM','Field',330,'dt',0.01,'nPoints',100,'tau',0.1);
 
 for n = 2:-1:1
-  Opt = struct('GridSize',31,'Nuclei',n,'Method','manifold');
+  Opt = struct('GridSize',31,'Nuclei',n,'Method','subspace');
   [t,V] = saffron(Sys,Exp,Opt);
   Opt.GridSymmetry = 'Ci';
   Opt.GridFrame = eye(3);

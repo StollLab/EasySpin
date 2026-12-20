@@ -1,21 +1,21 @@
 function ok = test() %#ok<FNDEF>
 
 % Field-reversed orientations on partial-sphere powder grids
-% - full engine: with a nuclear quadrupole interaction or nuclear-nuclear
+% - full-space engine: with a nuclear quadrupole interaction or nuclear-nuclear
 %   couplings, the signals at the field directions n and -n differ; the
 %   partial grid (Ci) with the added antipodal orientations gives the same
 %   signal as the full sphere (C1): 14N 3p ESEEM, 2H Mims ENDOR, 19F pair
 %   with nn
-% - full engine, initial states: a time-odd electron-only state cancels
+% - full-space engine, initial states: a time-odd electron-only state cancels
 %   between n and -n, so its time-even part replaces the orientations -n
 %   (S = 1 echo from a state with a polarization along a molecular axis;
 %   zero signal for S = 1/2); for two electrons with an antisymmetric
 %   correlation, the orientations -n are added
-% - full engine: no partners where n and -n give the same signal (1H,
+% - full-space engine: no partners where n and -n give the same signal (1H,
 %   eigenstate populations)
 % - both engines on the default grid: 14N 3p ESEEM
 
-GridOpt = struct('Method','full','GridSize',7,'GridFrame',[0 0 0]);
+GridOpt = struct('Method','fullspace','GridSize',7,'GridFrame',[0 0 0]);
 
 p90 = struct('Flip',pi/2,'tp',0.016);  % µs
 i90 = struct('Flip',pi/2);  % ideal pulses
@@ -101,7 +101,7 @@ ok(9) = partialEqualsFull(Sys,Exp,GridOpt,1e-7);
 
 % both engines on the default grid (D2h for this system): with
 % field-reversed partners, they agree within the high-field approximation
-% and the time step of the full engine, as on a single orientation
+% and the time step of the full-space engine, as on a single orientation
 Sys = struct('Nucs','14N','A',[1.6 1.9 2.6],'AFrame',[0.3 0.5 0.2],'Q',[0.9 0.6]);
 Exp = struct('Field',324.9);  % mT
 Exp.mwFreq = mt2mhz(Exp.Field,gfree)/1e3;  % GHz
@@ -110,9 +110,9 @@ Exp.Dim1 = {'d2' 0.05};  % µs
 Exp.nPoints = 6;
 Exp.Pathways = '+0-';
 O = struct('GridSize',7);
-O.Method = 'manifold';
+O.Method = 'subspace';
 [~,y1,info1] = saffron(Sys,Exp,O);
-O.Method = 'full';
+O.Method = 'fullspace';
 [~,y2,info2] = saffron(Sys,Exp,O);
 ok(7) = info1.reversedField=="compute" && info2.reversedField=="compute" && ...
   areequal(y1,y2,1e-4,'rel');

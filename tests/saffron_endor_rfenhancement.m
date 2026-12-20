@@ -9,10 +9,10 @@ function ok = test() %#ok<FNDEF>
 %   so it gives the same signal as that B2, with and without enhancement.
 % - The enhancement changes the ENDOR lines substantially for 1H with A
 %   comparable to nuI.
-% - Full engine: the first-order operator in the shifted frame agrees with
+% - Full-space engine: the first-order operator in the shifted frame agrees with
 %   the lab frame, where the RF field acts on the full magnetic moment
 %   (exact).
-% - Manifold engine with nuclei in the core system (here 14N, Opt.Nuclei):
+% - Subspace engine with nuclei in the core system (here 14N, Opt.Nuclei):
 %   the enhancement from the tilt of the core eigenstates agrees with the
 %   two-manifold model.
 % - Natural-abundance nuclei (Sys.Nucs = 'H') define the nominal B2 by
@@ -45,7 +45,7 @@ rfB = rmfield(rf,'Flip');
 rfB.B2 = rf.Flip/(2*pi*rf.tp*larmorfrq('1H',1));  % mT
 ExpB = Exp;
 ExpB.Sequence{5} = rfB;
-methods = {'manifold','full'};
+methods = {'subspace','fullspace'};
 ok = false(1,0);
 y = cell(2,2);
 for m = 1:2
@@ -60,7 +60,7 @@ for m = 1:2
   ok(end+1) = max(abs(y{m,1}-y{m,2}))>0.01*max(abs(y{m,1})); %#ok<AGROW>
 end
 
-% Full engine: shifted frame against the lab frame, change of the signal by
+% Full-space engine: shifted frame against the lab frame, change of the signal by
 % the enhancement. At the line centers, the rotating-wave error of the
 % shifted frame (Bloch-Siegert shift of the lines) changes the signal only
 % to second order, and the frames agree to about 1% of the change.
@@ -70,7 +70,7 @@ dy = cell(1,2);
 for lab = [false true]
   yE = cell(1,2);
   for enh = [true false]
-    Opt = struct('Method','full','rfEnhancement',enh);
+    Opt = struct('Method','fullspace','rfEnhancement',enh);
     if lab, Opt.SimFreq = 0; end
     [~,yE{2-enh}] = saffron(Sys,ExpL,Opt);
   end
@@ -78,19 +78,19 @@ for lab = [false true]
 end
 ok(end+1) = areequal(dy{1},dy{2},0.02*max(abs(dy{2})),'abs');
 
-% Manifold engine, 14N in the core system: the 1H ENDOR effect relative to
+% Subspace engine, 14N in the core system: the 1H ENDOR effect relative to
 % the echo agrees with the spin system without 14N
 SysN = Sys;
 SysN.Nucs = '1H,14N';
 SysN.A = [4 4 10; 20 20 60];  % MHz
-OptN = struct('Method','manifold','Nuclei',1);
+OptN = struct('Method','subspace','Nuclei',1);
 Exp0 = Exp;
 Exp0.Sequence{5}.Flip = 0;
 for enh = [true false]
   OptN.rfEnhancement = enh;
   [~,yN] = saffron(SysN,Exp,OptN);
   [~,yN0] = saffron(SysN,Exp0,OptN);
-  Opt = struct('Method','manifold','rfEnhancement',enh);
+  Opt = struct('Method','subspace','rfEnhancement',enh);
   [~,yH] = saffron(Sys,Exp,Opt);
   [~,yH0] = saffron(Sys,Exp0,Opt);
   ok(end+1) = areequal(yN/yN0(1)-1,yH/yH0(1)-1,2e-4,'abs'); %#ok<AGROW>

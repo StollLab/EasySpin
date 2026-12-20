@@ -55,23 +55,23 @@
 %     ideal pulses and predefined experiments are not available.
 %
 %  Opt fields:
-%     Method         'auto' (default), 'manifold', 'full'
+%     Method         'auto' (default), 'subspace', 'fullspace'
 %     IdealPulses    treat finite pulses as ideal, with orientation
 %                    selection by an excitation window of width 1/tp
-%                    (manifold)
+%                    (subspace)
 %     Relaxation     relaxation on/off, a single value or one per element
 %                    of Exp.Sequence
 %     GridSize, GridSymmetry, GridFrame, Sites
-%     IntTimeStep, SimFreq (full)
+%     IntTimeStep, SimFreq (full-space)
 %     OffsetTolerance  error target of the average over the inhomogeneous
-%                    line (Sys.lwAnisoG), default 1e-6 (manifold)
+%                    line (Sys.lwAnisoG), default 1e-6 (subspace)
 %     Binning        'auto' (default), true, false, or one true/false per
 %                    dimension: delay dimensions computed by binning the
 %                    peaks (fast, approximate) or point by point (exact)
-%                    (manifold)
+%                    (subspace)
 %     rfEnhancement  true (default): RF pulses act on the nuclei with the
 %                    hyperfine enhancement; false: nuclear Zeeman only
-%     OriThreshold, Nuclei, Transitions, ProductRule, Expand (manifold)
+%     OriThreshold, Nuclei, Transitions, ProductRule, Expand (subspace)
 %     separate, Window, ZeroFillFactor, Verbosity
 %
 %  Outputs:
@@ -82,13 +82,13 @@
 %     info    structure with the expanded experiment (Exp), the engine
 %             (Method, MethodReason), the processed spectrum (f, fd, or
 %             f1, f2, fd), the start and end times of the elements of
-%             Exp.Sequence on the time axis of x (EventTimes, full),
+%             Exp.Sequence on the time axis of x (EventTimes, full-space),
 %             the contributing coherence pathways (Pathways, in the
 %             syntax of Exp.Pathways) and their echo times after the end
 %             of the sequence (EchoTimes, µs, NaN without echo), the
 %             number of resonance offsets in the average over the
-%             inhomogeneous line (nOffsets, manifold), the binned
-%             dimensions (binnedDims, manifold), and the number of RF
+%             inhomogeneous line (nOffsets, subspace), the binned
+%             dimensions (binnedDims, subspace), and the number of RF
 %             field directions in the average over them in powders
 %             (nRFDirections, ENDOR), and the largest error of the
 %             rotating-wave approximation of the RF pulses (rfRWAError,
@@ -195,7 +195,7 @@ if isfield(Exp,'lightBeam') && ~isempty(Exp.lightBeam)
   error('Photoselection (via Exp.lightBeam) is not supported.')
 end
 if isfield(Opt,'SimulationMode')
-  error('Opt.SimulationMode is no longer supported. Use Opt.Method = ''auto'', ''manifold'' or ''full''.');
+  error('Opt.SimulationMode is no longer supported. Use Opt.Method = ''auto'', ''subspace'' or ''fullspace''.');
 end
 if isfield(Opt,'lwOffset')
   error('Opt.lwOffset is no longer supported. The offset distribution is the inhomogeneous EPR line, Sys.lwAnisoG.');
@@ -411,14 +411,14 @@ end
 autoMethod = ~isfield(Opt,'Method') || isempty(Opt.Method) || strcmp(Opt.Method,'auto');
 [method,methodReason,seq,engineReasons] = sf_selectengine(Sys,Exp,Opt,Program);
 if autoMethod && ~isempty(engineReasons)
-  logmsg(1,'Simulation engine: %s, since the manifold engine does not support',method);
+  logmsg(1,'Simulation engine: %s, since the subspace engine does not support',method);
   for iReason = 1:numel(engineReasons)
     logmsg(1,'  - %s',engineReasons{iReason});
   end
 else
   logmsg(1,'Simulation engine: %s %s',method,methodReason);
 end
-manifoldEngine = strcmp(method,'manifold');
+subspaceEngine = strcmp(method,'subspace');
 
 % Set up the data for the simulation engine
 %===============================================================================
@@ -434,7 +434,7 @@ Sim.Program = Program;
 if iscell(Sys), Sys1 = Sys{1}; else, Sys1 = Sys; end
 Sim.rfGammaRef = rfReferenceGamma(Sys1);
 
-if manifoldEngine
+if subspaceEngine
   Sim.seq = seq;
   pathwaySeq = seq;
 else
@@ -467,7 +467,7 @@ simulate = @(Sys,Exp,Opt) saffron_single(Sys,Exp,Opt,Sim);
 % Axes, output arrangement, processing
 %===============================================================================
 x = {Program.Dims.axis};
-if ~manifoldEngine && isfield(info,'transientAxis') && ~isempty(info.transientAxis)
+if ~subspaceEngine && isfield(info,'transientAxis') && ~isempty(info.transientAxis)
   x{end+1} = info.transientAxis;
 end
 if isscalar(x), x = x{1}; end
@@ -495,7 +495,7 @@ if isfield(info,'decayRates')
 else
   decayAdded = false;
 end
-if ~manifoldEngine
+if ~subspaceEngine
   decayAdded = isfield(info,'relaxation') && info.relaxation;
 end
 info = processSignal(x,data,Program,Opt,decayAdded,info);
@@ -525,8 +525,8 @@ end
 %   [x_out,y_out,info] = saffron_single(Sys,Exp,Opt,Sim)
 %
 %   Validates the spin system, sets up the orientations, and runs the
-%   simulation engine. For the manifold engine, it adds the nuclei of the
-%   nuclear subspaces to Sim (shfNuclei, from manifoldNuclei), since they
+%   simulation engine. For the subspace engine, it adds the nuclei of the
+%   nuclear subspaces to Sim (shfNuclei, from subspaceNuclei), since they
 %   determine the grid symmetry. Called by saffron via compisoloop.
 %
 %   Input:
@@ -535,15 +535,15 @@ end
 %     Opt    options, parsed by saffron
 %     Sim    data computed by saffron for the simulation engine, the same
 %            for all components and isotopologues, with fields
-%       method             engine, 'manifold' or 'full'
+%       method             engine, 'subspace' or 'fullspace'
 %       Program            pulse program: pulses, delays and indirect
 %                          dimensions, from sf_pulseprogram
 %       rfGammaRef         gyromagnetic ratio (MHz/mT) for nominal RF flip
 %                          angles, from rfReferenceGamma; empty if there is
 %                          no magnetic nucleus
-%      manifold engine only:
+%      subspace engine only:
 %       seq                parsed sequence, from sf_parsesequence
-%      full engine only:
+%      full-space engine only:
 %       pulsePhases, cycleRuns   phases of each pulse in the phase cycle and
 %                          propagation runs, from phaseCycleRuns
 %       maxTransitionFreq  upper bound on the transition frequencies (MHz),
@@ -556,13 +556,13 @@ end
 %
 %   Output:
 %     x_out  always empty (saffron computes the axes)
-%     y_out  signal, see sf_engine_manifold and sf_engine_full
+%     y_out  signal, see sf_engine_subspace and sf_engine_fullspace
 %     info   structure from the engine, with additional fields
 %       SinglePointDetection  always true
-%       relaxation            true if relaxation is on (full engine)
+%       relaxation            true if relaxation is on (full-space engine)
 function [x_out,y_out,info] = saffron_single(Sys,Exp,Opt,Sim)
 
-manifoldEngine = strcmp(Sim.method,'manifold');
+subspaceEngine = strcmp(Sim.method,'subspace');
 x_out = [];
 
 %===============================================================================
@@ -591,10 +591,10 @@ if ~isfield(Opt,'Relaxation')
   Opt.Relaxation = (isfield(Sys,'T1') && any(Sys.T1(:))) || (isfield(Sys,'T2') && any(Sys.T2(:)));
 end
 
-% Nuclei in the nuclear subspaces of the manifold engine (the others go into
+% Nuclei in the nuclear subspaces of the subspace engine (the others go into
 % the core system)
-if manifoldEngine
-  Sim.shfNuclei = manifoldNuclei(Sys,Opt,Sim.seq);
+if subspaceEngine
+  Sim.shfNuclei = subspaceNuclei(Sys,Opt,Sim.seq);
 end
 
 % Set up grid
@@ -602,7 +602,7 @@ if ~isfield(Exp,'OriWeights')
   % For spin-selective signals, label spins that contribute differently
   electronLabels = [];
   nucLabels = [];
-  if manifoldEngine
+  if subspaceEngine
     nucLabels = sum(Sim.shfNuclei(:)==1:Sys.nNuclei,1);  % how often they contribute
   end
   if (isfield(Sys,'T1') && ~isscalar(Sys.T1)) || (isfield(Sys,'T2') && ~isscalar(Sys.T2))
@@ -626,10 +626,10 @@ end
 % Total orientation weight 1
 Exp.OriWeights = Exp.OriWeights/sum(Exp.OriWeights);
 
-if manifoldEngine
-  [y_out,info] = sf_engine_manifold(Sys,Exp,Opt,Sim,Orientations);
+if subspaceEngine
+  [y_out,info] = sf_engine_subspace(Sys,Exp,Opt,Sim,Orientations);
 else
-  [y_out,info] = sf_engine_full(Sys,Exp,Opt,Sim,Orientations,nOrientations,averageOverChi);
+  [y_out,info] = sf_engine_fullspace(Sys,Exp,Opt,Sim,Orientations,nOrientations,averageOverChi);
   info.relaxation = any(Opt.Relaxation);
 end
 
@@ -646,11 +646,11 @@ end
 
 
 %===============================================================================
-% manifoldNuclei  Nuclei in the nuclear subspaces of the manifold engine
+% subspaceNuclei  Nuclei in the nuclear subspaces of the subspace engine
 %
-%   shfNuclei = manifoldNuclei(Sys,Opt,seq)
+%   shfNuclei = subspaceNuclei(Sys,Opt,seq)
 %
-%   Selects the nuclei that the manifold engine includes in the nuclear
+%   Selects the nuclei that the subspace engine includes in the nuclear
 %   subspaces. The others go into the electronic core system, where they
 %   only shift the EPR transitions. Nuclei with nuclear-nuclear couplings
 %   (Sys.nn) must be in the nuclear subspaces, since the core system cannot
@@ -666,7 +666,7 @@ end
 %
 %   Output:
 %     shfNuclei  indices of the nuclei in the nuclear subspaces
-function shfNuclei = manifoldNuclei(Sys,Opt,seq)
+function shfNuclei = subspaceNuclei(Sys,Opt,seq)
 
 % Nuclei with nuclear-nuclear couplings
 nnCoupled = false(1,Sys.nNuclei);
@@ -728,7 +728,7 @@ end
 %   [orders,seq] = sf_pathwayorders(Exp,Program,idealPulses,spinHalf)
 %
 %   Converts the pathway selection in Exp.Pathways to the numeric form used
-%   by the full engine.
+%   by the full-space engine.
 %
 %   Input:
 %     Exp     experiment; uses
@@ -815,7 +815,7 @@ end
 end
 
 %===============================================================================
-% phaseCycleRuns  Propagation runs of the phase cycle (full engine)
+% phaseCycleRuns  Propagation runs of the phase cycle (full-space engine)
 %
 %   [settings,runs] = phaseCycleRuns(Exp,nPulses)
 %

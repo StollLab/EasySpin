@@ -11,7 +11,7 @@ Iz = Sz;
 Sys.initState = {eye(4)/4 - kron(Sz,eye(2))/2 + kron(Sz,Iz),'uncoupled'};
 Exp = struct('Sequence','2pESEEM','Field',340,'mwFreq',9.5,'tau',0.1,'dt',0.02,'nPoints',2);
 
-Opt = struct('Method','full','GridSize',7,'Verbosity',1);
+Opt = struct('Method','fullspace','GridSize',7,'Verbosity',1);
 [log,~,yAuto] = evalc('saffron(Sys,Exp,Opt)');
 ok(1) = ~contains(log,'opposite directions');
 

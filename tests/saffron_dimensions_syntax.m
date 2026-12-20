@@ -17,7 +17,7 @@ dt = 0.02;  % µs
 
 tol = 1e-10;
 ok = logical([]);
-for method = {'manifold','full'}
+for method = {'subspace','fullspace'}
   Opt.Method = method{1};
   Exp.Dim1 = {'d1,d2' dt};
   [x0,y0,info0] = saffron(Sys,Exp,Opt);
@@ -47,13 +47,13 @@ E.Dim1 = {'p2.Frequency(2)' [0;10;20]};
 ok(end+1) = areequal(x1,[50 60 70],tol,'rel') && areequal(x2,x1,tol,'rel') && areequal(x3,x1,tol,'rel');
 ok(end+1) = areequal(y2,y1,tol,'rel') && areequal(y3,y1,tol,'rel');
 
-% Pulse length that starts at zero: needs the manifold engine, since the
-% full engine cannot change between ideal and finite pulses
+% Pulse length that starts at zero: needs the subspace engine, since the
+% full-space engine cannot change between ideal and finite pulses
 E = rmfield(Exp,'Dim1');
 E.nPoints = 3;
 E.Dim1 = {'p2.tp' 0.01};
 try
-  saffron(Sys,E,struct('Method','full'));
+  saffron(Sys,E,struct('Method','fullspace'));
   ok(end+1) = false;
 catch err
   ok(end+1) = contains(err.message,'zero at some points');

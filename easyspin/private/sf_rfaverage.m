@@ -2,7 +2,7 @@
 %
 %   [t,sig,evT,res] = sf_rfaverage(Sys_L,SysE_L,P,rf)
 %
-%   Propagates a pulse sequence with RF pulses for one orientation (full
+%   Propagates a pulse sequence with RF pulses for one orientation (full-space
 %   engine of saffron), averaged over the direction of the RF field and over
 %   the random phase of the RF carrier.
 %
@@ -151,7 +151,7 @@ end
 %     eigenstates projected onto their mS manifold as in sf_secularham
 %     (dSsec from sf_spintilt). So the operator has no electron coherence,
 %     and its elements within each manifold are those between the
-%     eigenstates (the tilt of <S> for S = 1/2), as in the manifold engine.
+%     eigenstates (the tilt of <S> for S = 1/2), as in the subspace engine.
 %     Left out: with an anisotropic g, the RF field has a component along
 %     the electron quantization axis, -n*mu_e within the mS manifolds
 %     (mS*(q.'*g.'*n)*muB/h for S = 1/2, with the quantization axis q). It

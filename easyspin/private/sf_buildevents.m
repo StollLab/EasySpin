@@ -1,11 +1,11 @@
-% sf_buildevents  Build events and indirect dimensions for the full engine
+% sf_buildevents  Build events and indirect dimensions for the full-space engine
 %
 %   [Events,Vary,Setup] = sf_buildevents(Exp,Opt)
 %   [Events,Vary,Setup] = sf_buildevents(Exp,Opt,Sim)
 %
 %   Converts the pulse program (see sf_pulseprogram), using settings from
 %   Exp and Opt, into the Events and Vary structures needed for the
-%   simulation by sf_propagate (full engine of saffron).
+%   simulation by sf_propagate (full-space engine of saffron).
 %
 %   Input:
 %     Exp  experiment structure, with fields
@@ -590,7 +590,7 @@ if nDimensions>0
         PointProgram = sf_programpoint(Program,1:nDimensions,point);
         Pulse = PointProgram.Pulses{iPulse};
         if isIdealPulse(Pulse)~=isIdeal(iPulse)
-          error(['The length tp of pulse %d is zero at some points and nonzero at others. The full engine ' ...
+          error(['The length tp of pulse %d is zero at some points and nonzero at others. The full-space engine ' ...
             'cannot change between ideal and finite pulses along an indirect dimension.'],iPulse);
         end
         Wave = pulseWaveforms(Pulse,isIdeal(iPulse),PointProgram.rfCarrier,...
@@ -793,7 +793,7 @@ if Pulse.isRF
     [t,IQ] = pulse(Par);
   else
     if isempty(Settings.rfGammaRef)
-      error('RF pulses in the full engine need B2 (in mT), or a nucleus to define a nominal flip angle.');
+      error('RF pulses in the full-space engine need B2 (in mT), or a nucleus to define a nominal flip angle.');
     end
     [t,IQ] = pulse(Par);
     IQ = IQ/Settings.rfGammaRef;  % MHz -> mT

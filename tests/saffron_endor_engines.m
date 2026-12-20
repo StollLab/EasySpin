@@ -1,14 +1,14 @@
 function ok = test() %#ok<FNDEF>
 
-% ENDOR with one rectangular RF pulse: the manifold engine (two-level
-% population transfer per NMR transition) and the full engine
+% ENDOR with one rectangular RF pulse: the subspace engine (two-level
+% population transfer per NMR transition) and the full-space engine
 % (propagation of the RF pulse) agree, with and without the hyperfine
 % enhancement (Opt.rfEnhancement), for RF pulses given by B2 or by Flip.
 % Tolerances, relative to the largest ENDOR effect:
 % - field along the hyperfine axis, 1H: 1e-3, including the side lobes of
 %   the RF excitation profile
 % - tilted hyperfine tensor, crystal and small powder: 1% and 3%. The
-%   manifold engine neglects the second-order hyperfine shifts of the NMR
+%   subspace engine neglects the second-order hyperfine shifts of the NMR
 %   lines, and the change of nuclear coherences (from the microwave
 %   pulses) by the RF pulse
 % - Davies ENDOR with selective microwave pulses, tilted hyperfine tensor:
@@ -16,7 +16,7 @@ function ok = test() %#ok<FNDEF>
 %   3% here; 4e-4 with the hyperfine axis along the field)
 % - 14N with A close to 2*nuI (strong enhancement), field along the tensor
 %   axes: 5%, from the Bloch-Siegert shift of the lines at low frequencies
-%   (rotating-wave approximation in the manifold engine)
+%   (rotating-wave approximation in the subspace engine)
 
 Sys.Nucs = '1H';
 Sys.A = [1 1 3];  % MHz
@@ -39,14 +39,14 @@ Exp.Pathways = '+00-';
 Exp.DetPhase = -pi/2;
 
 [ok(1),x,y1,y1off,y2off,info1,info2] = compareEngines(Sys,Exp,struct(),1e-3);
-ok(2) = strcmp(info1.Method,'manifold') && strcmp(info2.Method,'full');
+ok(2) = strcmp(info1.Method,'subspace') && strcmp(info2.Method,'fullspace');
 ok(3) = areequal(x,13+0.2*(0:20));
 ok(4) = areequal(y1off,y2off,1e-4,'rel') && max(abs(y1off-y1))>0.1*abs(y1off);
 
 % the sign of the RF field does not change the population transfer
 Eneg = Exp;
 Eneg.Sequence{5}.B2 = -rf.B2;
-[~,y1neg] = saffron(Sys,Eneg,struct('Method','manifold'));
+[~,y1neg] = saffron(Sys,Eneg,struct('Method','subspace'));
 ok(5) = areequal(y1neg,y1,1e-10,'rel');
 
 % Tilted hyperfine tensor, RF pulse with B2 and with Flip, crystal and
@@ -107,10 +107,10 @@ Eoff.nPoints = 1;
 ok = true;
 for enh = [false true]
   Opt.rfEnhancement = enh;
-  Opt.Method = 'manifold';
+  Opt.Method = 'subspace';
   [x,y1,info1] = saffron(Sys,Exp,Opt);
   [~,y1off] = saffron(Sys,Eoff,Opt);
-  Opt.Method = 'full';
+  Opt.Method = 'fullspace';
   [~,y2,info2] = saffron(Sys,Exp,Opt);
   [~,y2off] = saffron(Sys,Eoff,Opt);
   endor1 = real(y1off-y1);

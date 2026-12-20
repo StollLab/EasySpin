@@ -1,10 +1,10 @@
-% sf_propagationsetup  Spin system setup and input checking for the full engine
+% sf_propagationsetup  Spin system setup and input checking for the full-space engine
 %
 %   [Sys,Sigma0,Det,Events,Relaxation] = sf_propagationsetup(Sys,Exp,Opt,Events)
 %
 %   Validates the spin system and sets up the initial state, the excitation
 %   operators of the pulses, the detection operators and the equilibrium
-%   state for sf_propagate (full engine of saffron).
+%   state for sf_propagate (full-space engine of saffron).
 %
 %   Input:
 %     Sys     spin system, including optional T1, T2 (µs), eqState, initState

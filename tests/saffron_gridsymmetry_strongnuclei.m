@@ -15,7 +15,7 @@ Exp = struct('Sequence','2pESEEM','Field',330,'dt',0.01,'nPoints',100);
 Exp.mwFreq = 9.24;
 Exp.tp = 1/11;  % µs, excitation window 1/tp = 11 MHz
 
-Opt = struct('GridSize',31,'Method','manifold','IdealPulses',true);
+Opt = struct('GridSize',31,'Method','subspace','IdealPulses',true);
 [t,V] = saffron(Sys,Exp,Opt);
 Opt.GridSymmetry = 'Ci';
 Opt.GridFrame = eye(3);

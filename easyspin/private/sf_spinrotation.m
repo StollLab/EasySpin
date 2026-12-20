@@ -14,7 +14,7 @@
 %   Output:
 %     U           rotation operator such that H_L = U'*H_M*U and
 %                 rho_L = U'*rho_M*U, consistent with rotating the tensor
-%                 frames of the spin system (rotatesystem in sf_engine_full)
+%                 frames of the spin system (rotatesystem in sf_engine_fullspace)
 
 function U = sf_spinrotation(Spins,angles_M2L)
 U = 1;
