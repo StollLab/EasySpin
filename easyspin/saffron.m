@@ -933,9 +933,6 @@ if fastSimulationMode
     coreSys = nucspinrmv(Sys,shfNuclei);
     coreSys.processed = false;
     coreSys.lw = 0;
-    if isfield(coreSys,'A_')
-      coreSys = rmfield(coreSys,'A');
-    end
     % Operators for constructing Hamiltonian
     [H0,mux,muy,muz] = ham(coreSys);
     % Operators for computing <i|S|i>

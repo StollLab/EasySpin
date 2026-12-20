@@ -761,6 +761,7 @@ if nNuclei>0
       end
       idx = idx + 3;
     end
+    Sys = rmfield(Sys,'A_');  % a spin system with both A and A_ is invalid
 
   else
 
@@ -961,9 +962,6 @@ if any(rmv)
     Sys.A(rmvfull,:) = [];
   else
     Sys.A(rmv,:) = [];
-  end
-  if isfield(Sys,'A_')
-    Sys.A_(rmv,:) = [];
   end
   Sys.AFrame(rmv,:) = [];
 
