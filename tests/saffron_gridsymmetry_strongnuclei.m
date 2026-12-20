@@ -1,0 +1,30 @@
+function ok = test(opt) %#ok<FNDEF>
+
+% The automatic exclusion of strongly coupled nuclei can exclude only some of a set of
+% equivalent nuclei. The grid must have the lower symmetry of the resulting signal.
+
+% Three 1H that are related by a C3 axis along z. The largest matrix elements are 12, 9.5
+% and 9.5 MHz, so that only the first one exceeds the excitation width.
+Sys = struct('S',1/2,'g',2,'Nucs','1H,1H,1H','A',[]);
+for phi = [0 2*pi/3 4*pi/3]
+  R = erot(phi,0,0);
+  Sys.A = [Sys.A; R.'*diag([12 2 2])*R];
+end
+
+Exp = struct('Sequence','2pESEEM','Field',330,'dt',0.01,'nPoints',100);
+Exp.mwFreq = 9.24;
+Exp.ExciteWidth = 11;  % MHz
+
+Opt = struct('GridSize',31,'SimulationMode','fast');
+[t,V] = saffron(Sys,Exp,Opt);
+Opt.GridSymmetry = 'Ci';
+Opt.GridFrame = eye(3);
+[t,VCi] = saffron(Sys,Exp,Opt);
+
+modulationDepth = max(real(VCi)) - min(real(VCi));
+ok = areequal(V,VCi,0.02*modulationDepth,'abs');
+
+if opt.Display
+  plot(t,real(VCi),t,real(V),'--');
+  legend('Ci grid','automatic grid');
+end

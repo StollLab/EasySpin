@@ -771,6 +771,33 @@ if fastSimulationMode
   if ~isempty(Sys.initState)
     error('Sys.initState is not supported with Opt.SimulationMode = ''fast''. Use ''thyme'', or omit Opt.SimulationMode.');
   end
+
+  % Nuclei to include in the ESEEM/ENDOR computation (the others go into the core system)
+  if isfield(Opt,'Nuclei')
+    if isempty(Opt.Nuclei)
+      error('Opt.Nuclei must contain the indices of nuclei to include in the simulation.');
+    end
+    if any(Opt.Nuclei>Sys.nNuclei) || any(Opt.Nuclei<0)
+      error('Index in Opt.Nuclei out of range.');
+    end
+    shfNuclei = Opt.Nuclei;
+  else
+    % Exclude strongly coupled nuclei
+    shfNuclei = 1:Sys.nNuclei;
+    if ~isempty(shfNuclei)
+      if all(Opt.fastSeq.idealPulse) && isfield(Exp,'ExciteWidth')
+        if Sys.fullA
+          for iNuc = 1:Sys.nNuclei
+            Amatrix = Sys.A((iNuc-1)*3+(1:3),:);
+            idxStrongNuclei(iNuc) = max(max(abs(Amatrix)))>Exp.ExciteWidth; %#ok
+          end
+        else
+          idxStrongNuclei = max(abs(Sys.A),[],2)>Exp.ExciteWidth;
+        end
+        shfNuclei(idxStrongNuclei) = [];
+      end
+    end
+  end
 end
 
 
@@ -779,8 +806,8 @@ if ~isfield(Exp,'OriWeights')
   % For spin-selective signals, label spins that contribute differently
   electronLabels = [];
   nucLabels = [];
-  if fastSimulationMode && isfield(Opt,'Nuclei')
-    nucLabels = sum(Opt.Nuclei(:)==1:Sys.nNuclei,1);  % how often they contribute
+  if fastSimulationMode
+    nucLabels = sum(shfNuclei(:)==1:Sys.nNuclei,1);  % how often they contribute
   end
   if (isfield(Sys,'T1') && ~isscalar(Sys.T1)) || (isfield(Sys,'T2') && ~isscalar(Sys.T2))
     % Relaxation times of individual transitions can be different for equivalent spins,
@@ -855,33 +882,6 @@ if fastSimulationMode
   %===================================================================
   % Options structure
   %===================================================================
-  % Nuclei: which nuclei to include in the simulation
-  if isfield(Opt,'Nuclei')
-    if isempty(Opt.Nuclei)
-      error('Opt.Nuclei must contain the indices of nuclei to include in the simulation.');
-    end
-    if any(Opt.Nuclei>Sys.nNuclei) || any(Opt.Nuclei<0)
-      error('Index in Opt.Nuclei out of range.');
-    end
-    shfNuclei = Opt.Nuclei;
-  else
-    % Pick nuclei to be included in the ESEEM/ENDOR computation
-    shfNuclei = 1:Sys.nNuclei;
-    if ~isempty(shfNuclei)
-      if all(idealPulse) && isfield(Exp,'ExciteWidth')
-        if Sys.fullA
-          for iNuc = 1:Sys.nNuclei
-            Amatrix = Sys.A((iNuc-1)*3+(1:3),:);
-            idxStrongNuclei(iNuc) = max(max(abs(Amatrix)))>Exp.ExciteWidth; %#ok
-          end
-        else
-          idxStrongNuclei = max(abs(Sys.A),[],2)>Exp.ExciteWidth;
-        end
-        shfNuclei(idxStrongNuclei) = [];
-      end
-    end
-  end
-
   twoElectronManifolds = (Sys.nElectrons==1) && (Sys.S==1/2) && ...
     (numel(shfNuclei)==Sys.nNuclei);
 
