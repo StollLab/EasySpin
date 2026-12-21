@@ -1,22 +1,23 @@
 function ok = test() %#ok<FNDEF>
 
-% ENDOR with one rectangular RF pulse: the subspace engine (two-level
-% population transfer per NMR transition) and the full-space engine
-% (propagation of the RF pulse) agree, with and without the hyperfine
-% enhancement (Opt.rfEnhancement), for RF pulses given by B2 or by Flip.
-% Tolerances, relative to the largest ENDOR effect:
+% ENDOR with one rectangular RF pulse: the subspace engine (RF propagator
+% per entry and electron manifold) and the full-space engine (propagation
+% of the RF pulse in the full spin space) agree, with and without the
+% hyperfine enhancement (Opt.rfEnhancement), for RF pulses given by B2 or
+% by Flip.
+% Tolerances, relative to the largest ENDOR effect (measured deviations
+% about 3 times smaller):
 % - field along the hyperfine axis, 1H: 1e-3, including the side lobes of
 %   the RF excitation profile
-% - tilted hyperfine tensor, crystal and small powder: 1% and 3%. The
-%   subspace engine neglects the second-order hyperfine shifts of the NMR
-%   lines, and the change of nuclear coherences (from the microwave
-%   pulses) by the RF pulse
+% - tilted hyperfine tensor, crystal and small powder: 1e-3. The subspace
+%   engine neglects the second-order hyperfine shifts of the NMR lines.
 % - Davies ENDOR with selective microwave pulses, tilted hyperfine tensor:
-%   4%, for the same reasons, with the larger hyperfine coupling (about
-%   3% here; 4e-4 with the hyperfine axis along the field)
+%   5e-3, for the same reason, with the larger hyperfine coupling
 % - 14N with A close to 2*nuI (strong enhancement), field along the tensor
-%   axes: 5%, from the Bloch-Siegert shift of the lines at low frequencies
-%   (rotating-wave approximation in the subspace engine)
+%   axes: 1e-2. The RF pulse is given by B2, weak enough for the
+%   rotating-wave approximation at these frequencies: Flip = pi would refer
+%   to the gyromagnetic ratio of 14N, a field so strong that the subspace
+%   engine cannot be used.
 
 Sys.Nucs = '1H';
 Sys.A = [1 1 3];  % MHz
@@ -58,13 +59,13 @@ ExpT = Exp;
 ExpT.MolFrame = [0 0.7 0];
 ExpT.rfFreq = 11;  % MHz
 ExpT.nPoints = 41;
-ok(6) = compareEngines(SysT,ExpT,struct(),0.01);
+ok(6) = compareEngines(SysT,ExpT,struct(),1e-3);
 ExpT.Sequence{5} = struct('Channel','rf','tp',2,'Flip',pi);
-ok(7) = compareEngines(SysT,ExpT,struct(),0.01);
+ok(7) = compareEngines(SysT,ExpT,struct(),1e-3);
 ExpP = rmfield(ExpT,{'MolFrame','CrystalSymmetry'});
 ExpP.nPoints = 21;
 ExpP.Dim1 = {'rfFreq',0.4};
-ok(8) = compareEngines(SysT,ExpP,struct('GridSize',7),0.03);
+ok(8) = compareEngines(SysT,ExpP,struct('GridSize',7),1e-3);
 
 % Davies ENDOR, selective microwave pulses
 pS90 = struct('Flip',pi/2,'tp',0.05);
@@ -75,7 +76,7 @@ ExpD = ExpT;
 ExpD.Sequence = {pS180 0 ExpT.Sequence{5} 0.5 pS90 0.3 pS180 0.3};
 ExpD.Pathways = '00+-';
 ExpD.mwFreq = 9.8109;  % GHz, 1.5 MHz above the center of the EPR line
-ok(9) = compareEngines(SysD,ExpD,struct(),0.04);
+ok(9) = compareEngines(SysD,ExpD,struct(),5e-3);
 
 % 14N, A close to 2*nuI, field along the tensor axes, lines above 3 MHz
 SysN.Nucs = '14N';
@@ -83,11 +84,11 @@ SysN.A = [2 2 3];  % MHz
 SysN.Q = [-1 -1 2]*0.8;  % MHz
 ExpN = ExpT;
 ExpN.MolFrame = [0 0 0];
-ExpN.Sequence{5}.tp = 6;  % µs
+ExpN.Sequence{5} = struct('Channel','rf','tp',12,'B2',rf.B2/2);
 ExpN.rfFreq = 3;  % MHz
 ExpN.Dim1 = {'rfFreq',0.05};
 ExpN.nPoints = 51;
-ok(10) = compareEngines(SysN,ExpN,struct(),0.05);
+ok(10) = compareEngines(SysN,ExpN,struct(),1e-2);
 
 end
 

@@ -54,9 +54,11 @@ ok(6) = strcmp(warnId,'EasySpin:saffron:ENDORFlat') && ...
   max(abs(yFlat-yFlat(1)))<1e-10*abs(yFlat(1));
 
 % 14N (I = 1): the lines at mI = 0 and +-1 are inverted differently, so the
-% spectrum is not flat, and there is no warning
+% spectrum is not flat, and there is no warning. The RF pulse is long and
+% weak enough for the rotating-wave approximation down to 0.2 MHz.
 SysC.Nucs = '14N';
 ExpC.rfFreq = [0.2 8];  % MHz
+ExpC.tprf = 40;  % µs
 lastwarn('');
 [~,yN] = saffron(SysC,ExpC,Opt);
 ok(7) = isempty(lastwarn) && max(abs(yN-yN(1)))>0.1*abs(yN(1));

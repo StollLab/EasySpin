@@ -22,7 +22,7 @@
 %   In a shifted frame, the RF pulses are propagated in the nuclear RF
 %   frame (see sf_rfframe), and stepped in the shifted microwave frame
 %   instead at the points where the rotating-wave error exceeds the
-%   threshold of sf_rfframe. This is exact, since the RF operator has
+%   threshold (rf.rwaThreshold). This is exact, since the RF operator has
 %   electron coherence order 0 and is the same in that frame. The stepped
 %   points are chosen once for all directions, from the largest error over
 %   them, so that the signal is a smooth function of the direction, as the
@@ -77,7 +77,8 @@ if rf.shiftedFrame
   else
     V = P.Relaxation.V;
   end
-  [rfFrame,err,Xp,stepped] = sf_rfframe(P.Ham,V,X0,Sys_L.Spins,Sys_L.nElectrons,rf.drive);
+  [rfFrame,err,Xp] = sf_rfframe(P.Ham,V,X0,Sys_L.Spins,Sys_L.nElectrons,rf.drive);
+  stepped = err>rf.rwaThreshold;
   if ~isempty(P.Relaxation)
     rfFrame.Gamma = P.Relaxation.GammaEigen;
     rfFrame.equilibriumState = V'*P.Relaxation.equilibriumState*V;

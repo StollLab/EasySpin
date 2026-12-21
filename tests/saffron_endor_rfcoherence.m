@@ -1,7 +1,7 @@
 function ok = test() %#ok<FNDEF>
 
-% The subspace engine simulates ENDOR as population transfer by the RF
-% pulse, so it needs the electron spin in a population state during the RF
+% The subspace engine propagates the RF pulse within each electron spin
+% manifold, so it needs the electron spin in a population state during the RF
 % pulse. Without a pathway selection, pathways with electron coherence
 % during the RF pulse are included, and saffron stops with an error. The
 % echo pathways exclude them, since the spins evolve during the RF pulse.

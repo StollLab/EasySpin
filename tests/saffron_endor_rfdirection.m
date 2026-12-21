@@ -74,10 +74,13 @@ end
 % (subspace engine): the tilt of the nuclear quantization axes makes the
 % RF direction matter strongly. The powder equals the rotation average, and
 % differs clearly from the crystal sum with the RF field along y(Lab) only.
+% The RF pulse is long and weak enough for the rotating-wave approximation
+% at the low NMR frequencies (about 3 MHz).
 SysC = Sys;
 SysC.A = [24 24 36];  % MHz, nuI = 14.9 MHz
 ExpN = Exp;
-ExpN.rfFreq = 0.5;  % MHz
+ExpN.Sequence{5}.tp = 16;  % µs
+ExpN.rfFreq = 2;  % MHz
 ExpN.nPoints = 41;
 ExpN.Dim1 = {'rfFreq',1};
 ExpNC = ExpN;

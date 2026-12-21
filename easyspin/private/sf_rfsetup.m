@@ -1,13 +1,13 @@
 % sf_rfsetup  Set up the RF pulses for the full-space engine of saffron
 %
-%   rf = sf_rfsetup(Sys,Exp,Opt,Events,Vary,averageOverChi)
+%   rf = sf_rfsetup(Sys,Exp,Opt,Events,Vary,averageOverChi,rwaThreshold)
 %
 %   Collects everything about the RF pulses that is the same for all
 %   orientations, for sf_rfaverage.
 %
 %   In a shifted simulation frame, RF pulses are propagated in the nuclear
 %   RF frame (see sf_rfframe), with the rotating-wave approximation where
-%   its error is below the threshold of sf_rfframe, and are stepped
+%   its error is at most rwaThreshold, and are stepped
 %   otherwise (see rfSteppedPropagators in sf_propagate). The choice is made
 %   for each point, so that e.g. an RF sweep is stepped only at the RF
 %   frequencies where the error is large.
@@ -40,6 +40,7 @@
 %     Events          events, from sf_buildevents and sf_propagationsetup
 %     Vary            indirect dimensions, from sf_buildevents, or []
 %     averageOverChi  true for powders, see sf_engine_fullspace
+%     rwaThreshold    largest rotating-wave error, see saffron_single
 %
 %   Output:
 %     rf  [] if there are no RF pulses, otherwise a structure with fields
@@ -69,8 +70,9 @@
 %       driveRows          for each RF pulse, the rows of drive at each
 %                          point, cell array; arrays of the same size as the
 %                          array of the wave forms of the pulse in Vary
+%       rwaThreshold       as in the input
 
-function rf = sf_rfsetup(Sys,Exp,Opt,Events,Vary,averageOverChi)
+function rf = sf_rfsetup(Sys,Exp,Opt,Events,Vary,averageOverChi,rwaThreshold)
 
 rf.pulseEvents = find(cellfun(@(E) strcmp(E.type,'pulse'),Events));
 isRF = cellfun(@(E) strcmp(E.Channel,'rf'),Events(rf.pulseEvents));
@@ -85,6 +87,7 @@ nRF = numel(rf.rfEvents);
 rf.shiftedFrame = Events{1}.FrameShift~=0;
 rf.enhancement = Opt.rfEnhancement;
 rf.Field = Exp.Field;
+rf.rwaThreshold = rwaThreshold;
 
 % Field amplitudes, frequency bands and pulse lengths, for the rotating-wave
 % error

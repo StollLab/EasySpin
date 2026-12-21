@@ -1,6 +1,6 @@
 % sf_rfframe  Nuclear RF frame and rotating-wave error for RF pulses
 %
-%   [rfFrame,rwaError,Xp,aboveThreshold] = sf_rfframe(H,V,X0,Spins,nElectrons,drive)
+%   [rfFrame,rwaError,Xp] = sf_rfframe(H,V,X0,Spins,nElectrons,drive)
 %   ... = sf_rfframe(H,V,X0,Spins,nElectrons,drive,largestOnly)
 %
 %   Sets up the frame in which RF pulses are propagated with the
@@ -24,7 +24,6 @@
 %     rfFrame         fields V, E (eigenvalues, MHz) and f (labels)
 %     rwaError        rotating-wave error of each row of drive
 %     Xp              kept part of each RF operator, cell array
-%     aboveThreshold  true where rwaError exceeds 0.01 (pulse is stepped)
 %
 %   The frame rotates about G = V*diag(f)*V', which is diagonal in the
 %   eigenbasis of H, so H is not truncated. The label of eigenstate k is
@@ -55,15 +54,9 @@
 %   over the dropped terms, the frequency band and, with two operators in
 %   X0, the field directions in their plane.
 
-function [rfFrame,rwaError,Xp,aboveThreshold] = sf_rfframe(H,V,X0,Spins,nElectrons,drive,largestOnly)
+function [rfFrame,rwaError,Xp] = sf_rfframe(H,V,X0,Spins,nElectrons,drive,largestOnly)
 
 if nargin<7, largestOnly = false; end
-
-% Largest rotating-wave error (see above). Against lab-frame stepping (1H,
-% 14N, Mims and time-domain ENDOR), the deviation relative to the largest
-% signal is 0.4 to 2.6 times the error. Relative to the ENDOR effect, it
-% can reach several % if nuclear coherences are present when the RF starts.
-rwaThreshold = 0.01;
 
 E = real(diag(V'*H*V));
 
@@ -137,7 +130,6 @@ else
     rwaError(iRow) = max([0; B2*amplitude./distance]);
   end
 end
-aboveThreshold = rwaError>rwaThreshold;
 
 end
 

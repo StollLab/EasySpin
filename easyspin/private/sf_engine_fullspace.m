@@ -29,6 +29,7 @@
 %                       in saffron
 %       pathwayOrders   electron coherence orders of the selected pathways,
 %                       from sf_pathwayorders in saffron
+%       rwaThreshold    largest rotating-wave error of RF pulses
 %     Orientations    orientations (phi,theta,chi) in radians, one per row
 %     nOrientations   number of orientations
 %     averageOverChi  true if the orientations are averaged over the third
@@ -181,7 +182,7 @@ info.reversedField = "none";
 if reversal=="compute", info.reversedField = "compute"; end
 
 % RF pulses, [] if there are none
-rf = sf_rfsetup(Sys,Exp,Opt,Events,Vary,averageOverChi);
+rf = sf_rfsetup(Sys,Exp,Opt,Events,Vary,averageOverChi,Sim.rwaThreshold);
 
 rawSignals = cell(1,nOrientations);
 timeAxis = cell(1,nOrientations);

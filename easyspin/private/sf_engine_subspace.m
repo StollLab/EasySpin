@@ -28,6 +28,7 @@
 %                     subspaceNuclei (saffron_single)
 %       rfGammaRef    gyromagnetic ratio (MHz/mT) for nominal RF flip
 %                     angles, empty if there is no magnetic nucleus
+%       rwaThreshold  largest rotating-wave error of RF pulses
 %     Orientations  orientations (phi,theta,chi) in radians, one per row
 %
 %   Output:
@@ -46,12 +47,17 @@
 %       nOffsets              largest number of resonance offsets in the
 %                             average over the inhomogeneous line (1: no
 %                             line, or the exact average for ideal pulses)
+%       nRFDirections, rfRWAError   number of RF field directions and
+%                             largest rotating-wave error of the RF pulse
+%                             (ENDOR only, see endorSweep)
 %
 %   Physics (see the saffron documentation and the redesign notes):
 %   - Each excited EPR transition (b -> a) is a two-level electron system.
 %     The nuclear sub-Hamiltonians of the two manifolds use the expectation
 %     value <S> of the electron spin (high-field approximation). Their
-%     eigenvectors Va and Vb give the overlap matrix M = Va'*Vb.
+%     eigenvectors Va and Vb give the overlap matrix M = Va'*Vb. Without
+%     nuclear-nuclear couplings, the eigenstates are products of those of
+%     the nuclei.
 %   - Initial state: -Sz, or an electron-only state (Sys.initState), with
 %     equal populations of the nuclear sublevels. Each transition enters
 %     with the population difference of its two levels (in E.w).
@@ -72,15 +78,18 @@
 %     exp(-(pi*sigma*Tnet)^2). This is used wherever the signal is not
 %     binned (single points, product rule, ENDOR). Otherwise, the average
 %     uses the trapezoid rule (offsetQuadrature).
-%   - RF pulses (ENDOR, rectangular only): population transfer between the
-%     levels of each NMR transition, with the two-level response (Rabi
-%     formula) at the detuning from the RF carrier, averaged over the RF
-%     phase. The nutation frequency of each transition follows from its
-%     matrix element of the RF operator (nuclear Zeeman interaction and,
-%     by default, the hyperfine enhancement, Opt.rfEnhancement) and the
-%     RF field B2 (Pulse.B2, or nominal from Pulse.Flip). In powders, the
-%     response is averaged over the RF field direction in the plane
-%     perpendicular to the static field (see endorSweep).
+%   - RF pulses (ENDOR, one rectangular pulse in an electron population
+%     interval): the RF pulse propagates the nuclear state within the
+%     manifold, averaged over the RF phase. The RF operator is the nuclear
+%     Zeeman interaction and, by default, the hyperfine enhancement
+%     (Opt.rfEnhancement), with the RF field B2 (Pulse.B2, or nominal from
+%     Pulse.Flip). The RF propagator is computed in a frame that rotates
+%     at the RF frequency (rotating-wave approximation), chosen at each RF
+%     frequency so that the transitions near resonance are driven. Without
+%     nuclear-nuclear couplings, it is the Kronecker product of the
+%     propagators of the nuclei. In powders, the signal is averaged over
+%     the RF field direction in the plane perpendicular to the static field
+%     (see endorSweep).
 %   - Relaxation: exp(-t/T2) for intervals with electron coherence and
 %     exp(-t/T1) for intervals with electron populations, over the delays
 %     with relaxation on (Opt.Relaxation, one value or one per element of
@@ -102,13 +111,15 @@
 %       Ea{s}, Eb{s}      nuclear energies (MHz) of manifolds a and b, one
 %                         cell per subspace s, n x nE
 %       M{s}              overlap matrices Va'*Vb, n x n x nE
-%       Va{s}, Vb{s}      nuclear eigenvectors, n x n x nE (ENDOR only)
-%       xL, yL, zL        lab axes in the molecular frame, 3 x nE (ENDOR
-%                         only; zL only for the general electron system)
-%       dSa, dSb          tilt of the electron spin <S> (molecular frame)
-%                         in manifolds a and b by an RF field (per mT)
-%                         along xL (rows 1-3) and yL (rows 4-6), 6 x nE;
-%                         zero without hyperfine enhancement (ENDOR only)
+%       rf                factors of the nuclear space for the RF pulse
+%                         (ENDOR only): one per nucleus without
+%                         nuclear-nuclear couplings, otherwise the whole
+%                         space; structure array with fields (last
+%                         dimension: manifolds a and b)
+%         E                 energies (MHz), nk x nE x 2
+%         Ox, Oy            RF operators (MHz/mT) for an RF field along the
+%                           lab axes xL and yL, in the eigenbases,
+%                           nk x nk x nE x 2 (rfOperator)
 %       offCenter, offWidth   center and FWHM (MHz) of the resonance offset
 %                         distribution of the excited spin packets
 %       offsetTolerance   error target of the average over this
@@ -201,10 +212,16 @@ end
 if numel(shfNuclei)<=1, productRule = false; end
 info.ProductRule = productRule;
 
-% Nuclear sub-Hamiltonians
+% Nuclear sub-Hamiltonians, as factors of the subspaces
 %-------------------------------------------------------------------------------
-NucHams = nuclearHamiltonians(Sys,shfNuclei,productRule,nnPairs,nnTensors);
-nSubSpaces = numel(NucHams);
+% Without nuclear-nuclear couplings, the nuclear Hamiltonian of each
+% manifold is a sum over the nuclei, so its eigenstates are products of
+% those of the nuclei, and so is the RF propagator: the nuclear space has
+% one factor per nucleus. With couplings, it is a single factor. With the
+% product rule, each subspace holds one nucleus.
+NucHams = nuclearHamiltonians(Sys,shfNuclei,isempty(nnPairs),nnPairs,nnTensors);
+if productRule, factorHams = num2cell(NucHams); else, factorHams = {NucHams}; end
+nSubSpaces = numel(factorHams);
 
 % Electronic core system (not needed for S = 1/2 with all nuclei)
 if ~twoElectronManifolds
@@ -286,7 +303,7 @@ lwAnisoG = Sys.lwAnisoG(:).'.*[1 1 1];
 % are known (below). The full-space engine treats the same cases (fieldReversal
 % in sf_engine_fullspace).
 partialSphereGrid = ~Opt.crystalSample && isfield(Opt,'nOctants') && Opt.nOctants~=8;
-hasStaticTerms = nSubSpaces>0 && any(arrayfun(@(N)any(N.Hstatic(:)~=0),NucHams));
+hasStaticTerms = any(arrayfun(@(N)any(N.Hstatic(:)~=0),[factorHams{:}]));
 reversedWeights = partialSphereGrid && userInitState;
 shortcutAllowed = ~seq.finitePulses && ~isENDOR && ~any(seq.kind==3);
 reversedField = "none";
@@ -307,10 +324,6 @@ E.lw = zeros(1,0);           % inhomogeneous FWHM (MHz)
 E.ori = zeros(1,0);
 E.rev = false(1,0);
 E.moment = [];               % transition moments |<a|S+|b>|, empty: all 1 (S = 1/2)
-for s = 1:nSubSpaces
-  E.Ea{s} = []; E.Eb{s} = []; E.M{s} = [];
-  if isENDOR, E.Va{s} = []; E.Vb{s} = []; end
-end
 if twoElectronManifolds
   zL = zeros(3,nOrientations); xL = zL; yL = zL;
   for iOri = 1:nOrientations
@@ -367,41 +380,25 @@ if twoElectronManifolds
   E.lw = lwInh(oriList);
   E.ori = oriList;
   E.rev = false(1,nE);
-  for s = 1:nSubSpaces
-    n = size(NucHams(s).Hnzz,1);
-    Ea = zeros(n,nE); Eb = zeros(n,nE); M = zeros(n,n,nE);
-    if isENDOR, VaAll = M; VbAll = M; end
-    for k = 1:nE
-      iOri = oriList(k);
-      q = geff(:,iOri).'/geffNorm(iOri);
-      Hnuc = Exp.Field*(zL(1,iOri)*NucHams(s).Hnzx + zL(2,iOri)*NucHams(s).Hnzy + zL(3,iOri)*NucHams(s).Hnzz) + NucHams(s).Hstatic;
-      % manifold a: <S> = +q/2, manifold b: <S> = -q/2
-      Ha = Hnuc + 0.5*(q(1)*NucHams(s).Hhfx + q(2)*NucHams(s).Hhfy + q(3)*NucHams(s).Hhfz);
-      Hb = Hnuc - 0.5*(q(1)*NucHams(s).Hhfx + q(2)*NucHams(s).Hhfy + q(3)*NucHams(s).Hhfz);
-      [Va,Ea_] = eig((Ha+Ha')/2,'vector');
-      [Vb,Eb_] = eig((Hb+Hb')/2,'vector');
-      Ea(:,k) = real(Ea_); Eb(:,k) = real(Eb_);
-      M(:,:,k) = Va'*Vb;
-      if isENDOR, VaAll(:,:,k) = Va; VbAll(:,:,k) = Vb; end
-    end
-    E.Ea{s} = Ea; E.Eb{s} = Eb; E.M{s} = M;
-    if isENDOR, E.Va{s} = VaAll; E.Vb{s} = VbAll; end
-  end
+  % field direction, and <S> in manifolds a (+q/2) and b (-q/2)
+  zE = zL(:,oriList);
+  SA = geff(:,oriList)./geffNorm(oriList)/2;
+  SB = -SA;
   if isENDOR
-    E.xL = xL(:,oriList); E.yL = yL(:,oriList);
+    xE = xL(:,oriList); yE = yL(:,oriList);
     % Tilt of <S> (+q/2 in manifold a, -q/2 in b) by an RF field (per mT)
     % along xL (rows 1-3) and yL (rows 4-6), for the hyperfine enhancement
-    % (see rfNutation): the quantization axis q = geff/|geff| turns toward
+    % (see rfOperator): the quantization axis q = geff/|geff| turns toward
     % g.'*n (n: RF field direction), first order in 1/nu_e (see sf_spintilt)
-    E.dSa = zeros(6,nE);
+    dSa = zeros(6,nE);
     if rfEnhancement
       q = geff(:,oriList)./geffNorm(oriList);
-      gx = g.'*E.xL; gy = g.'*E.yL;
+      gx = g.'*xE; gy = g.'*yE;
       dqx = (gx - q.*sum(q.*gx,1))./(geffNorm(oriList)*Exp.Field);
       dqy = (gy - q.*sum(q.*gy,1))./(geffNorm(oriList)*Exp.Field);
-      E.dSa = [dqx; dqy]/2;
+      dSa = [dqx; dqy]/2;
     end
-    E.dSb = -E.dSa;
+    dSb = -dSa;
   end
 else
   % General electron system: transitions from the core Hamiltonian. Each
@@ -469,7 +466,7 @@ else
     end
     [v,u,wSel] = find(tril(selWeight,-1));
     % Tilt of the electron spin by an RF field (per mT) along xL and yL, for
-    % the hyperfine enhancement of RF pulses (see rfNutation)
+    % the hyperfine enhancement of RF pulses (see rfOperator)
     if isENDOR && rfEnhancement && ~isempty(u)
       Szf = zLab_M(1)*Sx + zLab_M(2)*Sy + zLab_M(3)*Sz;
       dSx = sf_spintilt(H,-(xLab_M(1)*mux + xLab_M(2)*muy + xLab_M(3)*muz),{Sx,Sy,Sz},Szf);
@@ -524,33 +521,54 @@ else
   E.lw = [rows{:,4}];
   E.ori = [rows{:,1}];
   E.rev = false(1,nE);
-  for s = 1:nSubSpaces
-    n = size(NucHams(s).Hnzz,1);
-    Ea = zeros(n,nE); Eb = zeros(n,nE); M = zeros(n,n,nE);
-    if isENDOR, VaAll = M; VbAll = M; end
-    for k = 1:nE
-      zLab_M = rows{k,7};
-      Hnuc = Exp.Field*(zLab_M(1)*NucHams(s).Hnzx + zLab_M(2)*NucHams(s).Hnzy + zLab_M(3)*NucHams(s).Hnzz) + NucHams(s).Hstatic;
-      SA = rows{k,5}; SB = rows{k,6};
-      Ha = Hnuc + SA(1)*NucHams(s).Hhfx + SA(2)*NucHams(s).Hhfy + SA(3)*NucHams(s).Hhfz;
-      Hb = Hnuc + SB(1)*NucHams(s).Hhfx + SB(2)*NucHams(s).Hhfy + SB(3)*NucHams(s).Hhfz;
-      [Va,Ea_] = eig((Ha+Ha')/2,'vector');
-      [Vb,Eb_] = eig((Hb+Hb')/2,'vector');
-      Ea(:,k) = real(Ea_); Eb(:,k) = real(Eb_);
-      M(:,:,k) = Va'*Vb;
-      if isENDOR, VaAll(:,:,k) = Va; VbAll(:,:,k) = Vb; end
-    end
-    E.Ea{s} = Ea; E.Eb{s} = Eb; E.M{s} = M;
-    if isENDOR, E.Va{s} = VaAll; E.Vb{s} = VbAll; end
-  end
+  % field direction, and <S> in the two levels of each transition
+  zE = reshape([rows{:,7}],3,nE);
+  SA = reshape([rows{:,5}],3,nE);
+  SB = reshape([rows{:,6}],3,nE);
   if isENDOR
-    E.zL = [rows{:,7}];
-    E.xL = [rows{:,11}]; E.yL = [rows{:,12}];
-    E.dSa = [rows{:,9}]; E.dSb = [rows{:,10}];
+    xE = reshape([rows{:,11}],3,nE); yE = reshape([rows{:,12}],3,nE);
+    dSa = reshape([rows{:,9}],6,nE); dSb = reshape([rows{:,10}],6,nE);
   end
 end
 
-% Field-reversed partners, computed explicitly (M, Va, Vb -> conj). With
+% Nuclear eigenstates of the entries in manifolds a and b, with the
+% electron spin expectation values SA and SB, per factor of each subspace.
+% The eigenstates of a subspace are the products of those of its factors:
+% their energies add, and their overlap matrices M = Va'*Vb multiply
+% (kron). For ENDOR, the factors keep their energies and the RF operators
+% in their eigenbases (E.rf).
+B = Exp.Field*zE;
+E.rf = struct('E',{},'Ox',{},'Oy',{});
+for s = 1:nSubSpaces
+  n = 1;
+  Ea = zeros(1,nE); Eb = Ea; M = ones(1,1,nE);
+  for k = 1:numel(factorHams{s})
+    N = factorHams{s}(k);
+    nk = size(N.Hnzz,1);
+    Eak = zeros(nk,nE); Ebk = Eak; Vak = zeros(nk,nk,nE); Vbk = Vak;
+    for e = 1:nE
+      Hnuc = B(1,e)*N.Hnzx + B(2,e)*N.Hnzy + B(3,e)*N.Hnzz + N.Hstatic;
+      Ha = Hnuc + SA(1,e)*N.Hhfx + SA(2,e)*N.Hhfy + SA(3,e)*N.Hhfz;
+      Hb = Hnuc + SB(1,e)*N.Hhfx + SB(2,e)*N.Hhfy + SB(3,e)*N.Hhfz;
+      [Vak(:,:,e),ea] = eig((Ha+Ha')/2,'vector');
+      [Vbk(:,:,e),eb] = eig((Hb+Hb')/2,'vector');
+      Eak(:,e) = real(ea); Ebk(:,e) = real(eb);
+    end
+    Ea = reshape(reshape(Eak,nk,1,nE) + reshape(Ea,1,n,nE),n*nk,nE);
+    Eb = reshape(reshape(Ebk,nk,1,nE) + reshape(Eb,1,n,nE),n*nk,nE);
+    M = kronPages(M,pagemtimes(Vak,'ctranspose',Vbk,'none'));
+    n = n*nk;
+    if isENDOR
+      E.rf(k).E = cat(3,Eak,Ebk);
+      % RF field along xL and along yL, in manifolds a and b
+      E.rf(k).Ox = cat(4,rfOperator(N,xE,dSa(1:3,:),Vak),rfOperator(N,xE,dSb(1:3,:),Vbk));
+      E.rf(k).Oy = cat(4,rfOperator(N,yE,dSa(4:6,:),Vak),rfOperator(N,yE,dSb(4:6,:),Vbk));
+    end
+  end
+  E.Ea{s} = Ea; E.Eb{s} = Eb; E.M{s} = M;
+end
+
+% Field-reversed partners, computed explicitly (M -> conj(M)). With
 % an initial state, the reversed orientations have their own weights
 % wRev. Without partners (no static nuclear terms), both orientations give
 % the same signal per unit weight, so the weights are averaged. With equal
@@ -574,7 +592,7 @@ if userInitState && nE>0
   keep = abs(E.w)>1e-12*wScale | abs(wRev)>1e-12*wScale;
   if ~any(keep), keep(1) = true; end
   if ~all(keep)
-    rowFields = intersect(fieldnames(E),{'w','dE0','lw','ori','rev','moment','dSa','dSb','xL','yL','zL'});
+    rowFields = intersect(fieldnames(E),{'w','dE0','lw','ori','rev','moment'});
     for iField = 1:numel(rowFields)
       fld = rowFields{iField};
       if ~isempty(E.(fld)), E.(fld) = E.(fld)(:,keep); end
@@ -584,10 +602,11 @@ if userInitState && nE>0
       E.Ea{s} = E.Ea{s}(:,keep);
       E.Eb{s} = E.Eb{s}(:,keep);
       E.M{s} = E.M{s}(:,:,keep);
-      if isENDOR
-        E.Va{s} = E.Va{s}(:,:,keep);
-        E.Vb{s} = E.Vb{s}(:,:,keep);
-      end
+    end
+    for k = 1:numel(E.rf)
+      E.rf(k).E = E.rf(k).E(:,keep,:);
+      E.rf(k).Ox = E.rf(k).Ox(:,:,keep,:);
+      E.rf(k).Oy = E.rf(k).Oy(:,:,keep,:);
     end
     nE = nnz(keep);
   end
@@ -604,17 +623,14 @@ if reversedField=="compute"
     E.Ea{s} = [E.Ea{s} E.Ea{s}];
     E.Eb{s} = [E.Eb{s} E.Eb{s}];
     E.M{s} = cat(3,E.M{s},conj(E.M{s}));
-    if isENDOR
-      E.Va{s} = cat(3,E.Va{s},conj(E.Va{s}));
-      E.Vb{s} = cat(3,E.Vb{s},conj(E.Vb{s}));
-    end
   end
-  if isENDOR
-    oriFields = intersect(fieldnames(E),{'dSa','dSb','xL','yL','zL'});
-    for iField = 1:numel(oriFields)
-      fld = oriFields{iField};
-      if ~isempty(E.(fld)), E.(fld) = [E.(fld) E.(fld)]; end
-    end
+  % The nuclear eigenstates of a partner are the time-reversed ones, and the
+  % RF operator is odd under time reversal (linear in the nuclear spins), so
+  % its matrix elements change to -conj
+  for k = 1:numel(E.rf)
+    E.rf(k).E = [E.rf(k).E E.rf(k).E];
+    E.rf(k).Ox = cat(3,E.rf(k).Ox,-conj(E.rf(k).Ox));
+    E.rf(k).Oy = cat(3,E.rf(k).Oy,-conj(E.rf(k).Oy));
   end
   nE = 2*nE;
 end
@@ -668,7 +684,8 @@ if isENDOR
   end
   rf.tp = rfPulse.tp;
   rf.averageDirections = ~Opt.crystalSample;
-  [y,nOffsets,info.nRFDirections] = endorSweep(E,seq,NucHams,nSubSpaces,rf);
+  rf.rwaThreshold = Sim.rwaThreshold;
+  [y,nOffsets,info.nRFDirections,info.rfRWAError] = endorSweep(E,seq,rf);
   rates = [];
 else
   kind3 = find(seq.kind==3);
@@ -752,23 +769,24 @@ end
 %===============================================================================
 % nuclearHamiltonians  Build the nuclear sub-Hamiltonians
 %
-%   NucHams = nuclearHamiltonians(Sys,shfNuclei,productRule,nnPairs,nnTensors)
+%   NucHams = nuclearHamiltonians(Sys,shfNuclei,perNucleus,nnPairs,nnTensors)
 %
 %   Without nuclei in the subspace (no nuclei in the spin system, or all of
-%   them in the core system), the nuclear subspace has a single state: each
-%   EPR transition is a plain two-level system.
+%   them in the core system), there are no nuclear sub-Hamiltonians, and the
+%   nuclear subspace has a single state: each EPR transition is a plain
+%   two-level system.
 %
 %   Input:
 %     Sys          validated spin system
 %     shfNuclei    indices of the nuclei in the nuclear subspaces
-%     productRule  true: one subspace per nucleus; false: one subspace with
-%                  all nuclei
+%     perNucleus   true: one element per nucleus; false: one element for
+%                  the space of all nuclei
 %     nnPairs      nucleus indices of the coupled pairs, nPairs x 2
 %     nnTensors    molecular-frame nn tensor (3x3, MHz) of each pair, cell
 %                  array
 %
 %   Output:
-%     NucHams  structure array with one element per subspace, with fields
+%     NucHams  structure array (see perNucleus), with fields
 %       Hnzx, Hnzy, Hnzz  nuclear Zeeman terms (MHz/mT) along the molecular
 %                         axes, with chemical shielding (sigma) and gnscale,
 %                         as in ham_nz
@@ -777,18 +795,18 @@ end
 %       Hstatic           terms (MHz) that depend neither on the field nor
 %                         on the electron state: nuclear quadrupole (Q) and
 %                         nuclear-nuclear couplings (nn)
-function NucHams = nuclearHamiltonians(Sys,shfNuclei,productRule,nnPairs,nnTensors)
+function NucHams = nuclearHamiltonians(Sys,shfNuclei,perNucleus,nnPairs,nnTensors)
 
 NucHams = struct('Hnzx',{},'Hnzy',{},'Hnzz',{},'Hhfx',{},'Hhfy',{},'Hhfz',{},'Hstatic',{});
 I = Sys.I(shfNuclei);
-if ~productRule
+if ~perNucleus
   dim = prod(2*I+1);
   z = zeros(dim);
   NucHams(1) = struct('Hnzx',z,'Hnzy',z,'Hnzz',z,'Hhfx',z,'Hhfy',z,'Hhfz',z,'Hstatic',z);
 end
 for ii = 1:numel(shfNuclei)
   iNuc = shfNuclei(ii);
-  if productRule
+  if perNucleus
     Ix = sop(I(ii),[1,1]); Iy = sop(I(ii),[1,2]); Iz = sop(I(ii),[1,3]);
     s = ii;
     z = zeros(size(Ix));
@@ -844,8 +862,8 @@ for ii = 1:numel(shfNuclei)
 end
 
 % Nuclear-nuclear couplings I1*nn*I2, the same in both electron manifolds.
-% The caller ensures that all coupled nuclei are in shfNuclei and that the
-% product rule is off.
+% The caller ensures that all coupled nuclei are in shfNuclei and that
+% perNucleus is false.
 for iPair = 1:size(nnPairs,1)
   J = nnTensors{iPair};
   i1 = find(shfNuclei==nnPairs(iPair,1));
@@ -1953,56 +1971,94 @@ end
 %===============================================================================
 % endorSweep  ENDOR signal as a function of the RF frequency
 %
-%   [y,nOff,nDirections] = endorSweep(E,seq,NucHams,nSubSpaces,rf)
+%   [y,nOff,nDirections,rwaError] = endorSweep(E,seq,rf)
 %
 %   Computes the echo over the RF frequency (kind-2 dimension), for a single
-%   rectangular RF pulse. The RF pulse transfers population between the two
-%   levels u,v of each NMR transition with probability
-%   P(Delta) = (nu2/Omega)^2*sin(pi*Omega*tp)^2, Omega = sqrt(nu2^2+Delta^2),
-%   at the detuning Delta = nu_uv - nu_RF from the absolute RF frequency
-%   nu_RF (carrier plus pulse frequency, seq.rfAxis). Terms that depend on
-%   the RF phase average out (random RF phase), leaving the population
-%   transfer.
+%   rectangular RF pulse in an electron population interval. The nuclear
+%   state at the start of the RF pulse, G, and the detection operator
+%   propagated back to it, D (with the free evolution during the pulse),
+%   are computed once per entry, offset and pathway, in the eigenbasis of
+%   the nuclear Hamiltonian H of the manifold. With the propagator U of the
+%   RF pulse in the interaction frame of H, the signal is trace(D*U*G*U'),
+%   averaged over the random RF phase and, in powders, over the RF field
+%   direction n = cos(chi)*xL + sin(chi)*yL perpendicular to the static
+%   field (see sf_rfdirectionaverage). Crystals have n = yL, perpendicular
+%   to the microwave field along xL.
 %
-%   RF field direction: the linearly polarized RF field B2 along a
-%   direction n in the plane perpendicular to the static field gives each
-%   transition the nutation frequency nu2 = 2*B2*|<u|O(n)|v>| (rfNutation).
-%   Crystals have n = yL, perpendicular to the microwave field (along xL).
-%   In powders, the signal is averaged over n = cos(chi)*xL + sin(chi)*yL,
-%   chi in [0,pi) (see sf_rfdirectionaverage). The average is over the
-%   signal, since P is nonlinear in nu2.
+%   The RF field 2*B2*cos(2*pi*F*t)*n acts through the RF operator O(n)
+%   (rfOperator). Without nuclear-nuclear couplings, O and the nuclear
+%   Hamiltonian are sums over the nuclei, so U is the Kronecker product of
+%   the propagators of the nuclei (the factors E.rf); otherwise, the whole
+%   nuclear space is one factor. For each entry and manifold (unit), the RF
+%   pulse is propagated in a frame that rotates at the RF frequency F, with
+%   the rotating-wave approximation (rfPropagators). The frame rotates
+%   level k by F*f(k), with integer labels f. The RF field then drives the
+%   transitions between levels whose labels differ by 1, and the
+%   approximation leaves out all others. The labels are chosen at each F
+%   so that the transitions closest to resonance, relative to their
+%   strength, are driven (rfLabels), whatever their change of nuclear spin
+%   projection (e.g. by 2, through quadrupole mixing). What the frame
+%   cannot describe is the absorption of several RF quanta, e.g. two at
+%   F = (NMR frequency)/2. Where the error of the left-out terms
+%   (rfLabels) exceeds the threshold, endorSweep errors and points to the
+%   full-space engine. The labels of the whole nuclear space are the
+%   sums of the labels of the factors. The average over the RF phase phi,
+%   which turns U into d.*U.*d' with d = exp(-1i*phi*f), keeps the
+%   products of the elements of U whose label differences are equal
+%   (propagatorResponse).
 %
 %   Input:
-%     E           entries, see the header of sf_engine_subspace
-%     seq         parsed sequence, from sf_parsesequence
-%     NucHams     nuclear sub-Hamiltonians, from nuclearHamiltonians
-%     nSubSpaces  number of nuclear subspaces (must be 1)
-%     rf          RF pulse, with fields
-%       B2          RF field amplitude (mT)
-%       tp          pulse length (µs)
+%     E             entries, see the header of sf_engine_subspace
+%     seq           parsed sequence, from sf_parsesequence
+%     rf            RF pulse, with fields
+%       B2            RF field amplitude (mT)
+%       tp            pulse length (µs)
 %       averageDirections  true to average over the RF field direction
-%                   (powders), false for the RF field along yL only
-%                   (crystals)
+%                     (powders), false for the RF field along yL only
+%                     (crystals)
+%       rwaThreshold  largest rotating-wave error
 %
 %   Output:
 %     y            signal over the RF axis (seq.rfAxis), row vector
 %     nOff         number of resonance offsets
 %     nDirections  number of RF field directions in the average
-function [y,nOff,nDirections] = endorSweep(E,seq,NucHams,nSubSpaces,rf)
+%     rwaError     largest rotating-wave error of the RF pulse
+function [y,nOff,nDirections,rwaError] = endorSweep(E,seq,rf)
 
-if nSubSpaces>1
-  error('ENDOR is not supported with the product rule.');
-end
 iRF = find(seq.isRF);
 if iRF==1
   error('The RF pulse cannot be the first pulse.');
 end
-% The population-transfer model needs the electron spin in a population
-% state during the RF pulse (blocks 1 = aa, 2 = bb, not 3 = ab, 4 = ba)
+% The RF pulse acts within an electron manifold, so the electron spin must
+% be in a population state during it (blocks 1 = aa, 2 = bb, not 3 = ab,
+% 4 = ba)
 if any(seq.ctp(:,iRF)>2)
   error(['The subspace engine simulates ENDOR only for pathways with electron coherence order 0 ' ...
     'during the RF pulse. Select them with Exp.Pathways (e.g. ''+00-'' for Mims ENDOR), ' ...
     'or use Opt.Method = ''fullspace''.']);
+end
+
+% RF frames of the factors (E.rf), for the units of the manifolds that the
+% pathways pass during the RF pulse (unit of entry e in manifold m = 1
+% (alpha) or 2 (beta): e + (m-1)*nE), with the labels f, and the
+% rotating-wave error. The frame of the whole nuclear space leaves out the
+% terms that the frames of the factors leave out.
+nE = E.nE;
+units = reshape((1:nE).' + (unique(seq.ctp(:,iRF)).'-1)*nE,1,[]);
+rfFreqs = seq.rfAxis;  % absolute RF frequencies (MHz)
+frames = E.rf;
+rwaError = 0;
+for k = 1:numel(frames)
+  frames(k).E = E.rf(k).E(:,units);
+  frames(k).Ox = E.rf(k).Ox(:,:,units);
+  frames(k).Oy = E.rf(k).Oy(:,:,units);
+  [frames(k).f,err] = rfLabels(frames(k),rfFreqs,rf);
+  rwaError = max(rwaError,err);
+end
+if rwaError>rf.rwaThreshold
+  error(['The subspace engine approximates the RF pulse with a relative error of %0.2g (above %g), ' ...
+    'since the RF field is too strong for the NMR frequencies. Use a weaker and longer RF pulse, ' ...
+    'or Opt.Method = ''fullspace''.'],rwaError,rf.rwaThreshold);
 end
 
 % Sequence split at the RF pulse: intervals 1..iRF-1 (state G before the RF
@@ -2013,8 +2069,6 @@ seqG = seq;
 seqG.incScheme = zeros(seq.N,1);
 seqG.incScheme(iRF-1) = 1;
 
-n = size(E.Ea{1},1);
-chunk = max(1,floor(4e6/n^2));
 % Average over the inhomogeneous line: exact for ideal pulses
 % (exp(-(pi*sigma*Tnet)^2) per pathway and entry), otherwise over the
 % offsets from offsetQuadrature
@@ -2026,27 +2080,18 @@ else
   Tnet = netCoherenceTimes(seq);
 end
 nOff = numel(offsets);
-[idxU,idxV] = find(triu(true(n),1));  % levels u<v of each NMR transition
-nTransitions = numel(idxU);
 
-% Signal without RF pulse (yBaseline), and population transfer amplitudes,
-% NMR frequencies and RF matrix elements (for fields along xL and yL) of
-% the NMR transitions of all entries (amp, nuNMR, ox, oy, one cell per
-% chunk of entries)
+% Signal without RF pulse (yBaseline), and the amplitudes K of the RF
+% response of each unit, summed over offsets and pathways: the signal is
+% trace(D*U*G*U') = vec(U).'*kron(G,D.')*conj(vec(U)), so that
+% K(k+(l-1)*n,i+(j-1)*n) is the amplitude of U_kl*conj(U_ij)
 yBaseline = 0;
-chunks = entryChunks(E,chunk);
-nChunks = numel(chunks);
-[amp,nuNMR,ox,oy] = deal(cell(1,nChunks));
-for iChunk = 1:nChunks
+n = size(E.Ea{1},1);
+K = zeros(n^2,n^2,2*nE);
+chunks = entryChunks(E,max(1,floor(4e6/n^2)));
+for iChunk = 1:numel(chunks)
   ec = chunks{iChunk};
   Ed0 = entrySlice(E,1,ec);
-  K = numel(ec);
-  % RF matrix elements (MHz/mT) of the NMR transitions, alpha manifold in
-  % the first nTransitions rows, beta in the rest
-  [oxc,oyc] = rfNutation(E,ec,NucHams,idxU,idxV);
-  % population transfer amplitudes of the NMR transitions in the manifold
-  % of the RF pulse, summed over offsets and pathways, rows as in oxc
-  transferAmp = zeros(2*nTransitions,K);
   for iOff = 1:nOff
     Ed = addOffsets(Ed0,Ed0.offCenter + offsets(iOff)*sigma(ec));
     if seq.finitePulses
@@ -2061,37 +2106,22 @@ for iChunk = 1:nChunks
         wp = wp.*reshape(exp(-(pi*sigma(ec)*Tnet(p)).^2),1,1,[]);
       end
       G = G.*wp;
-      % baseline: trace(D*G)
-      yBaseline = yBaseline + sum(G.*permute(D,[2 1 3]),'all');
-      % population transfer
-      popG = diag3(G); popD = diag3(D);
-      rows = (seq.ctp(p,iRF)-1)*nTransitions + (1:nTransitions);  % manifold of the RF pulse
-      transferAmp(rows,:) = transferAmp(rows,:) + ...
-        (popG(idxV,:)-popG(idxU,:)).*(popD(idxU,:)-popD(idxV,:));
+      Dt = permute(D,[2 1 3]);
+      yBaseline = yBaseline + sum(G.*Dt,'all');  % trace(D*G)
+      u = ec + (seq.ctp(p,iRF)-1)*nE;  % units: manifold of the RF pulse
+      K(:,:,u) = K(:,:,u) + kronPages(G,Dt);
     end
   end
-  nuNMRc = abs([Ed0.Ea(idxV,:)-Ed0.Ea(idxU,:); Ed0.Eb(idxV,:)-Ed0.Eb(idxU,:)]);
-  keep = transferAmp~=0;
-  amp{iChunk} = transferAmp(keep);
-  nuNMR{iChunk} = nuNMRc(keep);
-  ox{iChunk} = oxc(keep);
-  oy{iChunk} = oyc(keep);
 end
-amp = vertcat(amp{:}); nuNMR = vertcat(nuNMR{:});
-ox = vertcat(ox{:}); oy = vertcat(oy{:});
-maxTransferAmp = max([0; abs(amp)]);  % largest population transfer amplitude
 
-% RF response: depends only on the NMR transition frequencies and nutation
-% frequencies, not on the offset or the pathway
-keep = ox~=0 | oy~=0;  % no RF matrix element: no transfer
-amp = amp(keep); nuNMR = nuNMR(keep); ox = ox(keep); oy = oy(keep);
-rfFreqs = seq.rfAxis;  % absolute RF frequencies (MHz)
-nu2 = @(chi) 2*rf.B2*abs(cos(chi)*ox + sin(chi)*oy);  % RF field along cos(chi)*xL + sin(chi)*yL
+% Average over the RF field direction. propagatorResponse keeps the products
+% U_kl*conj(U_ij) that survive the average over the RF phase.
+K = K(:,:,units);
+signal = @(chi) propagatorResponse(frames,K,chi,rfFreqs,rf);
 if ~rf.averageDirections
   nDirections = 1;
-  y = yBaseline + rfResponse(amp,nuNMR,2*rf.B2*abs(oy),rfFreqs,rf.tp);  % RF field along yL
+  y = signal(pi/2);  % RF field along yL
 else
-  signal = @(chi) yBaseline + rfResponse(amp,nuNMR,nu2(chi),rfFreqs,rf.tp);
   [y,nDirections,converged] = sf_rfdirectionaverage(signal,pi);
   if ~converged
     warning(['The average over the RF field direction did not converge with %d directions. ' ...
@@ -2099,12 +2129,12 @@ else
   end
 end
 
-% No population transfer by the RF pulse at any RF frequency, although there
-% is an echo: the ENDOR spectrum is flat. This happens for symmetric
-% excitation in Davies ENDOR (inversion pulse centered between the two
-% hyperfine lines of a spin-1/2 nucleus, with no inhomogeneous line width),
-% and at the blind spots of Mims ENDOR.
-if yBaseline~=0 && maxTransferAmp<=1e-12*abs(yBaseline)
+% The RF pulse does not change the echo (up to rounding errors): the ENDOR
+% spectrum is flat. This happens for symmetric excitation in Davies ENDOR
+% (inversion pulse centered between the two hyperfine lines of a spin-1/2
+% nucleus, with no inhomogeneous line width), and at the blind spots of
+% Mims ENDOR.
+if rf.B2~=0 && yBaseline~=0 && max(abs(y-yBaseline))<=1e-10*abs(yBaseline)
   warning('EasySpin:saffron:ENDORFlat',...
     ['The RF pulse does not change the echo, so the ENDOR spectrum is flat. In Davies ENDOR, ' ...
      'this happens if the inversion pulse inverts the hyperfine lines of the nucleus equally, ' ...
@@ -2115,82 +2145,238 @@ end
 end
 
 %-------------------------------------------------------------------------------
-% rfNutation  RF matrix elements of the NMR transitions
+% rfLabels  Labels of the RF frame of each unit at each RF frequency
 %
-%   [ox,oy] = rfNutation(E,ec,NucHams,idxU,idxV)
+%   [f,rwaError] = rfLabels(frame,rfFreqs,rf)
 %
-%   Computes the matrix elements <u|O(n)|v> of the RF operator O(n)
-%   (MHz/mT) for an RF field along n = xL and n = yL, in the eigenbases of
-%   the nuclear Hamiltonians of the two manifolds. O(n) is the nuclear
-%   Zeeman interaction along n (with gnscale and chemical shielding) plus
-%   the hyperfine enhancement dS(n)*A*I, from the tilt dS(n) of the
-%   electron spin by the RF field (E.dSa, E.dSb, zero without
-%   enhancement). O is linear in n, so a field B2 along
-%   cos(chi)*xL + sin(chi)*yL gives the nutation frequency
-%   nu2 = 2*B2*|cos(chi)*ox + sin(chi)*oy|.
+%   The RF field B2*(exp(2i*pi*F*t)+exp(-2i*pi*F*t))*X has the terms
+%   B2*X(k,l)*exp(-2i*pi*F*t), resonant at F = E(k)-E(l), and their
+%   conjugates. A frame that rotates level k by F*f(k) makes a term static
+%   if f(k)-f(l) = 1. The rotating-wave approximation keeps these terms and
+%   leaves out the others. The strength of a term is its amplitude relative
+%   to its distance from resonance,
+%
+%     B2*|X(k,l)|/max(|E(k)-E(l)-F|,1/(pi*tp))
+%
+%   where 1/(pi*tp) is the spectral width of the pulse and |X(k,l)| the
+%   largest over the RF field directions. At each RF frequency, the labels
+%   keep the strongest terms: the terms are taken in the order of their
+%   strength, and each links its two levels with f(k)-f(l) = 1, unless they
+%   are linked already through stronger terms (Kruskal's algorithm for a
+%   maximum spanning tree). For a single spin-1/2 nucleus, this gives the
+%   upper level the label 1 above the lower one, at every RF frequency. The
+%   rotating-wave error is the strength of the strongest left-out term (as
+%   in sf_rfframe).
 %
 %   Input:
-%     E           entries, see the header of sf_engine_subspace
-%     ec          entry indices
-%     NucHams     nuclear sub-Hamiltonians, from nuclearHamiltonians
-%     idxU, idxV  levels u and v of each NMR transition
+%     frame    energies E and RF operators Ox, Oy of one factor of the
+%              nuclear space, see endorSweep (n x nUnits, n x n x nUnits)
+%     rfFreqs  RF frequencies (MHz), positive, 1 x nF
+%     rf       RF pulse, see endorSweep
 %
 %   Output:
-%     ox, oy      matrix elements (MHz/mT), 2*nTransitions x K: alpha
-%                 manifold in the first nTransitions rows, beta in the rest
-function [ox,oy] = rfNutation(E,ec,NucHams,idxU,idxV)
-K = numel(ec);
-nTransitions = numel(idxU);
-ox = zeros(2*nTransitions,K);
-oy = zeros(2*nTransitions,K);
-N = NucHams(1);
-idx = sub2ind(size(N.Hnzz),idxU,idxV);
-for k = 1:K
-  e = ec(k);
-  xL = E.xL(:,e); yL = E.yL(:,e);
-  for iManifold = 1:2
-    if iManifold==1
-      V = E.Va{1}(:,:,e); dS = E.dSa(:,e);
-    else
-      V = E.Vb{1}(:,:,e); dS = E.dSb(:,e);
+%     f         labels, n x nF x nUnits, the same for all RF field directions
+%     rwaError  largest rotating-wave error over units and RF frequencies
+function [f,rwaError] = rfLabels(frame,rfFreqs,rf)
+[n,nU] = size(frame.E);
+if rf.averageDirections
+  % Largest |X(k,l)| over the directions cos(chi)*xL + sin(chi)*yL: for the
+  % elements a and b of Ox and Oy, the square root of the largest eigenvalue
+  % of real([a b]'*[a b]) = [p r; r q]
+  p = abs(frame.Ox).^2;
+  q = abs(frame.Oy).^2;
+  r = real(conj(frame.Ox).*frame.Oy);
+  Xabs = sqrt((p+q)/2 + sqrt(((p-q)/2).^2 + r.^2));
+else
+  Xabs = abs(frame.Oy);  % RF field along yL
+end
+Xabs = reshape(Xabs,n^2,nU);
+[k,l] = ndgrid(1:n);  % terms (k,l); those with k = l never link levels
+dE = frame.E(k(:),:) - frame.E(l(:),:);
+
+f = zeros(n,numel(rfFreqs),nU);
+rwaError = 0;
+col = n*(0:nU-1);
+for iF = 1:numel(rfFreqs)
+  strength = abs(rf.B2)*Xabs./max(abs(dE-rfFreqs(iF)),1/(pi*rf.tp));
+  [~,order] = sort(strength,1,'descend');
+  fF = zeros(n,nU);
+  group = repmat((1:n).',1,nU);  % linked levels share a group
+  for t = 1:n^2
+    kt = reshape(k(order(t,:)),1,nU) + col;  % linear indices into fF, group
+    lt = reshape(l(order(t,:)),1,nU) + col;
+    % link the group of level l to that of level k, with f(k)-f(l) = 1
+    shifted = group==group(lt) & group~=group(kt);
+    fF = fF + shifted.*(fF(kt)-1-fF(lt));
+    group = group + shifted.*(group(kt)-group(lt));
+  end
+  leftOut = fF(k(:),:)-fF(l(:),:)~=1;
+  rwaError = max([rwaError; strength(leftOut)]);
+  f(:,iF,:) = fF;
+end
+end
+
+%-------------------------------------------------------------------------------
+% rfOperator  RF operator of one factor in its eigenbases
+%
+%   O = rfOperator(N,dir,dS,V)
+%
+%   The RF operator (MHz/mT) for an RF field along a direction is the
+%   nuclear Zeeman interaction along it (with gnscale and chemical
+%   shielding) plus the hyperfine enhancement dS*A*I, from the tilt dS of
+%   the electron spin by the RF field. It is linear in the direction, so a
+%   field along cos(chi)*xL + sin(chi)*yL has cos(chi)*Ox + sin(chi)*Oy.
+%
+%   Input:
+%     N    nuclear sub-Hamiltonian of the factor, from nuclearHamiltonians
+%     dir  RF field direction (unit vector, molecular frame), 3 x nE
+%     dS   tilt of the electron spin <S> per mT (molecular frame), 3 x nE;
+%          zero without hyperfine enhancement
+%     V    nuclear eigenvectors, n x n x nE
+%
+%   Output:
+%     O    RF operator in the eigenbases (MHz/mT), n x n x nE
+function O = rfOperator(N,dir,dS,V)
+n = size(V,1);
+ops = reshape(cat(3,N.Hnzx,N.Hnzy,N.Hnzz,N.Hhfx,N.Hhfy,N.Hhfz),n^2,6);
+O = reshape(ops*[dir; dS],n,n,[]);
+O = pagemtimes(pagemtimes(V,'ctranspose',O,'none'),V);
+end
+
+%-------------------------------------------------------------------------------
+% propagatorResponse  Signal over the RF frequency for one RF field direction
+%
+%   y = propagatorResponse(frames,K,chi,rfFreqs,rf)
+%
+%   See endorSweep. The propagator U of the RF pulse of each unit is the
+%   Kronecker product of the propagators of the factors (rfPropagators),
+%   and its labels f are the sums of their labels. The average over the RF
+%   phase keeps the products conj(U_ij)*U_kl with f(i)-f(j) = f(k)-f(l),
+%   and the signal is vec(U).'*K*conj(vec(U)) over these products, summed
+%   over the units.
+%
+%   Input:
+%     frames   RF frames of the factors, structure array, see endorSweep
+%     K        amplitudes, n^2 x n^2 x nUnits: K(k+(l-1)*n,i+(j-1)*n) for
+%              U_kl*conj(U_ij), see endorSweep
+%     chi      RF field direction (radians from xL)
+%     rfFreqs  absolute RF frequencies (MHz), row
+%     rf       RF pulse, see endorSweep
+%
+%   Output:
+%     y        signal, row over rfFreqs
+function y = propagatorResponse(frames,K,chi,rfFreqs,rf)
+nF = numel(rfFreqs);
+[n2,~,nU] = size(K);
+y = zeros(1,nF);
+block = max(1,floor(3e4/(n2*nF)));  % units per block
+for j0 = 1:block:nU
+  j = j0:min(j0+block-1,nU);
+  nj = numel(j);
+  % U and its labels f, from those of the factors
+  U = ones(1,1,nF*nj);
+  f = zeros(1,nF,nj);
+  for iFactor = 1:numel(frames)
+    [Uk,fk] = rfPropagators(frames(iFactor),chi,j,rfFreqs,rf);
+    U = kronPages(U,Uk);
+    f = reshape(reshape(fk,[],1,nF,nj) + reshape(f,1,[],nF,nj),[],nF,nj);
+  end
+  n = size(f,1);
+  U = reshape(U,n^2,nF,nj);  % vec(U)
+  [k,l] = ndgrid(1:n);
+  if all(f==f(:,1,:),'all')
+    % the same labels at all RF frequencies (e.g. spin-1/2 nuclei): one
+    % mask on K per unit, from the label difference of each element of
+    % vec(U)
+    q = f(k(:),1,:) - f(l(:),1,:);
+    Kj = K(:,:,j).*(q==pagetranspose(q));
+    y = y + reshape(sum(U.*pagemtimes(Kj,conj(U)),[1 3]),1,nF);
+  else
+    % labels that change with the RF frequency: the sum over the label
+    % differences h of the products of the elements with difference h
+    q = f(k(:),:,:) - f(l(:),:,:);
+    for h = min(q,[],'all'):max(q,[],'all')
+      Uh = U.*(q==h);
+      y = y + reshape(sum(Uh.*pagemtimes(K(:,:,j),conj(Uh)),[1 3]),1,nF);
     end
-    Ox = xL(1)*N.Hnzx + xL(2)*N.Hnzy + xL(3)*N.Hnzz + ...
-      dS(1)*N.Hhfx + dS(2)*N.Hhfy + dS(3)*N.Hhfz;
-    Oy = yL(1)*N.Hnzx + yL(2)*N.Hnzy + yL(3)*N.Hnzz + ...
-      dS(4)*N.Hhfx + dS(5)*N.Hhfy + dS(6)*N.Hhfz;
-    OxEig = V'*Ox*V;
-    OyEig = V'*Oy*V;
-    rows = (iManifold-1)*nTransitions+(1:nTransitions);
-    ox(rows,k) = OxEig(idx);
-    oy(rows,k) = OyEig(idx);
   end
 end
 end
 
 %-------------------------------------------------------------------------------
-% rfResponse  Signal change by population transfer of a rectangular RF pulse
+% rfPropagators  RF pulse propagators of units
 %
-%   y = rfResponse(amp,nuNMR,nu2,rfFreqs,tp)
+%   [U,f] = rfPropagators(frame,chi,j,rfFreqs,rf)
+%
+%   At the RF frequency F, with the labels f of the frame (rfLabels), the
+%   RF pulse (phase 0) has the Hamiltonian
+%
+%     H_rot = diag(E0) + B2*X.*(|f(k)-f(l)| == 1),   E0 = E-F*f
+%
+%   in the eigenbasis of the unit, with the RF operator X along the field
+%   direction. Its propagator in the interaction frame of the nuclear
+%   Hamiltonian is U = exp(2i*pi*diag(E0)*tp)*exp(-2i*pi*H_rot*tp). For a
+%   single spin-1/2 nucleus (n = 2), with H_rot = m*eye(2) + [d c;
+%   conj(c) -d] and Omega = sqrt(d^2+|c|^2),
+%     U = [a b; -conj(b) conj(a)],
+%     a = exp(2i*pi*d*tp)*(cos(2*pi*Omega*tp)-1i*d*s),
+%     b = exp(2i*pi*d*tp)*(-1i*c*s),
+%   with s = sin(2*pi*Omega*tp)/Omega, for all units and RF frequencies at
+%   once. Otherwise, U is computed from the eigenvalues and eigenvectors of
+%   H_rot, for each unit and RF frequency.
 %
 %   Input:
-%     amp      population transfer amplitude of each NMR transition, column
-%     nuNMR    NMR frequency (MHz) of each transition, column
-%     nu2      RF nutation frequency (MHz) of each transition, column
+%     frame    RF frame of the factor, see endorSweep
+%     chi      RF field direction (radians from xL)
+%     j        frame columns of the units
 %     rfFreqs  absolute RF frequencies (MHz), row
-%     tp       RF pulse length (µs)
+%     rf       RF pulse, see endorSweep
 %
 %   Output:
-%     y        sum over the transitions of amp*P, with the transfer
-%              probability P = (nu2/Omega)^2*sin(pi*Omega*tp)^2 at the
-%              detuning Delta = nuNMR - rfFreq, Omega = sqrt(nu2^2+Delta^2),
-%              row over rfFreqs
-function y = rfResponse(amp,nuNMR,nu2,rfFreqs,tp)
-y = zeros(1,numel(rfFreqs));
-for iFreq = 1:numel(rfFreqs)
-  Delta = nuNMR - rfFreqs(iFreq);
-  Omega = sqrt(nu2.^2 + Delta.^2);
-  P = (nu2./Omega).^2.*sin(pi*Omega*tp).^2;
-  P(Omega==0) = 0;
-  y(iFreq) = sum(amp.*P);
+%     U        propagators, n x n x (nF*numel(j)), RF frequencies first
+%     f        frame labels, n x nF x numel(j)
+function [U,f] = rfPropagators(frame,chi,j,rfFreqs,rf)
+tp = rf.tp;
+n = size(frame.E,1);
+nF = numel(rfFreqs);
+nj = numel(j);
+f = frame.f(:,:,j);
+E0 = reshape(frame.E(:,j),n,1,nj) - rfFreqs.*f;  % n x nF x nj
+X = cos(chi)*frame.Ox(:,:,j) + sin(chi)*frame.Oy(:,:,j);
+if n==2
+  % the labels always differ by 1 (rfLabels), so c is always kept
+  d = (E0(1,:,:)-E0(2,:,:))/2;
+  c = rf.B2*X(1,2,:);
+  Omega = sqrt(d.^2 + abs(c).^2);
+  s = sin(2*pi*Omega*tp)./Omega;
+  s(Omega==0) = 2*pi*tp;
+  ph = exp(2i*pi*d*tp);
+  a = ph.*(cos(2*pi*Omega*tp)-1i*d.*s);
+  b = ph.*(-1i*c.*s);
+  U = reshape([a; -conj(b); b; conj(a)],2,2,[]);  % elements 11, 21, 12, 22
+else
+  E0 = reshape(E0,n,[]);
+  fPages = reshape(f,n,1,nF,nj);
+  driven = abs(fPages-pagetranspose(fPages))==1;
+  Hrf = rf.B2*reshape(X,n,n,1,nj).*driven;
+  U = zeros(n,n,nF*nj);
+  for i = 1:nF*nj
+    H = diag(E0(:,i)) + Hrf(:,:,i);
+    [V,lam] = eig((H+H')/2,'vector');
+    U(:,:,i) = exp(2i*pi*E0(:,i)*tp).*((V.*exp(-2i*pi*tp*lam.'))*V');
+  end
 end
+end
+
+%-------------------------------------------------------------------------------
+% kronPages  Kronecker product of each pair of pages
+%
+%   C = kronPages(A,B)
+%
+%   C(:,:,k) = kron(A(:,:,k),B(:,:,k)) for square pages A (nA x nA x N)
+%   and B (nB x nB x N).
+function C = kronPages(A,B)
+nA = size(A,1);
+nB = size(B,1);
+C = reshape(reshape(B,nB,1,nB,1,[]).*reshape(A,1,nA,1,nA,[]),nA*nB,nA*nB,[]);
 end

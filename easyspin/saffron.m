@@ -92,7 +92,7 @@
 %             field directions in the average over them in powders
 %             (nRFDirections, ENDOR), and the largest error of the
 %             rotating-wave approximation of the RF pulses (rfRWAError,
-%             full-space)
+%             ENDOR)
 
 function varargout = saffron(Sys,Exp,Opt)
 
@@ -433,6 +433,14 @@ Sim.Program = Program;
 if iscell(Sys), Sys1 = Sys{1}; else, Sys1 = Sys; end
 Sim.rfGammaRef = rfReferenceGamma(Sys1);
 
+% Largest rotating-wave error of RF pulses (see sf_rfframe): above it, the
+% full-space engine steps the RF pulse, and the subspace engine errors.
+% Against lab-frame stepping (1H, 14N, Mims and time-domain ENDOR), the
+% deviation relative to the largest signal is 0.4 to 2.6 times the error.
+% Relative to the ENDOR effect, it can reach several % if nuclear coherences
+% are present when the RF starts.
+Sim.rwaThreshold = 0.01;
+
 if subspaceEngine
   Sim.seq = seq;
   pathwaySeq = seq;
@@ -540,6 +548,7 @@ end
 %       rfGammaRef         gyromagnetic ratio (MHz/mT) for nominal RF flip
 %                          angles, from rfReferenceGamma; empty if there is
 %                          no magnetic nucleus
+%       rwaThreshold       largest rotating-wave error of RF pulses
 %      subspace engine only:
 %       seq                parsed sequence, from sf_parsesequence
 %      full-space engine only:
