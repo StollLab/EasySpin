@@ -62,9 +62,10 @@
 %       chiRange           range of the RF field direction (radians): half a
 %                          turn with a random RF phase (n and -n differ only
 %                          by the RF phase pi), else a full turn
-%       drive              shifted frame: largest field amplitude (mT) and
-%                          lowest and highest frequency (MHz) of each RF
-%                          pulse at each point, one row per pulse and point
+%       drive              shifted frame: largest field amplitude (mT),
+%                          lowest and highest frequency (MHz) and length
+%                          (µs) of each RF pulse at each point, one row per
+%                          pulse and point (see sf_rfframe)
 %       driveRows          for each RF pulse, the rows of drive at each
 %                          point, cell array; arrays of the same size as the
 %                          array of the wave forms of the pulse in Vary
@@ -85,8 +86,9 @@ rf.shiftedFrame = Events{1}.FrameShift~=0;
 rf.enhancement = Opt.rfEnhancement;
 rf.Field = Exp.Field;
 
-% Field amplitudes and frequency bands, for the rotating-wave error
-rf.drive = zeros(0,3);
+% Field amplitudes, frequency bands and pulse lengths, for the rotating-wave
+% error
+rf.drive = zeros(0,4);
 rf.driveRows = cell(1,nRF);
 if rf.shiftedFrame
   logmsg(1,'  RF pulses in the nuclear RF frame (rotating-wave approximation), stepped where its error is too large');
@@ -95,14 +97,17 @@ if rf.shiftedFrame
     if ~isempty(Vary) && ~isempty(Vary.Pulses{iPulse})
       % wave forms of the points (sf_propagate loads them for each point)
       IQs = Vary.Pulses{iPulse}.IQs;
+      ts = Vary.Pulses{iPulse}.ts;
       FrameBands = Vary.Pulses{iPulse}.FrameBands;
     else
       IQs = {Events{rf.rfEvents(k)}.IQ};
+      ts = {Events{rf.rfEvents(k)}.t};
       FrameBands = {Events{rf.rfEvents(k)}.FrameBand};
     end
     amplitudes = cellfun(@(IQ) max(abs(IQ(:))),IQs(:));
+    lengths = cellfun(@(t) t(end),ts(:));
     rf.driveRows{k} = reshape(size(rf.drive,1)+(1:numel(IQs)),size(IQs));
-    rf.drive = [rf.drive; amplitudes vertcat(FrameBands{:})];
+    rf.drive = [rf.drive; amplitudes vertcat(FrameBands{:}) lengths];
   end
 end
 

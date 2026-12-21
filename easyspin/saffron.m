@@ -92,8 +92,7 @@
 %             field directions in the average over them in powders
 %             (nRFDirections, ENDOR), and the largest error of the
 %             rotating-wave approximation of the RF pulses (rfRWAError,
-%             full; Inf if the frequency range of an RF pulse covers a
-%             transition that the approximation leaves out)
+%             full-space)
 
 function varargout = saffron(Sys,Exp,Opt)
 

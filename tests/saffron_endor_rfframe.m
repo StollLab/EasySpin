@@ -49,10 +49,43 @@ rfN.B2 = 0.5/(rfN.tp*larmorfrq('14N',1));  % mT
 ExpN = Exp;
 ExpN.Sequence{5} = rfN;
 ExpN.rfFreq = 7;  % MHz
-ExpN.nPoints = 61;
+ExpN.nPoints = 31;
+ExpN.Dim1 = {'rfFreq',0.2};
 [~,yN] = saffron(SysN,ExpN,Opt);
 [~,yNLab] = saffron(SysN,ExpN,OptLab);
 ok(2) = areequal(yN,yNLab,tolRWA*max(abs(yNLab)),'abs') && max(abs(yNLab-yNLab(1)))>0.1*max(abs(yNLab));
+
+% RF at a 14N double-quantum transition (Delta mI = 2, allowed by the
+% quadrupole mixing), which the rotating-wave approximation leaves out.
+% Its error is limited by the pulse length: B2*|X|*pi*tp. Below 1%, the
+% pulse is not stepped, and the result deviates from the lab frame by less
+% than the error times the echo (about 0.4 times). Above 1%, the pulse is
+% stepped and agrees with the lab frame within the high-field
+% approximation of the shifted frame (about 1e-3).
+SysQ.Nucs = '14N';
+SysQ.A = [4 4 6];  % MHz
+SysQ.Q = [-0.8 -0.4 1.2];  % MHz
+SysQ.QFrame = [0 0.6 0];
+ExpQ = Exp;
+ExpQ.MolFrame = [0 0.5 0];
+ExpQ.rfFreq = 3.995;  % MHz, double-quantum transition near 4.07 MHz
+ExpQ.nPoints = 5;
+ExpQ.Dim1 = {'rfFreq',0.04};
+for B2 = [0.2 1]  % mT
+  rfQ = rf;
+  rfQ.B2 = B2;
+  ExpQ.Sequence{5} = rfQ;
+  [~,yQ,infoQ] = saffron(SysQ,ExpQ,Opt);
+  [~,yQLab] = saffron(SysQ,ExpQ,OptLab);
+  if B2<1
+    tolQ = infoQ.rfRWAError;
+    ok(end+1) = infoQ.rfRWAError>5e-3 && infoQ.rfRWAError<0.01; %#ok<AGROW>
+  else
+    tolQ = 2e-3;
+    ok(end+1) = infoQ.rfRWAError>0.01 && isfinite(infoQ.rfRWAError); %#ok<AGROW>
+  end
+  ok(end+1) = areequal(yQ,yQLab,tolQ*max(abs(yQLab)),'abs'); %#ok<AGROW>
+end
 
 % A rectangular RF pulse at a fixed frequency is a single step in the RF
 % frame, exact for any length: a pi pulse equals two halves back to back,
@@ -108,16 +141,17 @@ SysR = Sys;
 SysR.T1 = 20;  % µs
 SysR.T2 = 3;  % µs
 ExpR = Exp;
-ExpR.nPoints = 21;
-ExpR.Dim1 = {'rfFreq',0.2};
+ExpR.nPoints = 11;
+ExpR.Dim1 = {'rfFreq',0.4};
 [~,yR] = saffron(SysR,ExpR,Opt);
 [~,yRLab] = saffron(SysR,ExpR,OptLab);
-ok(end+1) = areequal(yR,yRLab,tolRWA*max(abs(yRLab)),'abs') && ~areequal(yR,y(1:2:end),0.01*max(abs(y)),'abs');
+ok(end+1) = areequal(yR,yRLab,tolRWA*max(abs(yRLab)),'abs') && ~areequal(yR,y(1:4:end),0.01*max(abs(y)),'abs');
 
 % Detection during the RF pulse (whole sequence): the end of the transient
 ExpD = rmfield(Exp,{'nPoints','Dim1','Pathways'});
 ExpD.rfFreq = 13.4;  % MHz
 ExpD.DetWindow = 'sequence';
+ExpD.DetTimeStep = 0.05;  % µs
 [~,yD] = saffron(Sys,ExpD,Opt);
 [~,yDLab] = saffron(Sys,ExpD,OptLab);
 ok(end+1) = areequal(yD(end),yDLab(end),tolRWA*max(abs(yDLab)),'abs');
@@ -157,6 +191,7 @@ ExpWR.nPoints = 2;
 [~,yWRLab] = saffron(SysWR,ExpWR,OptLab);
 ExpWD = rmfield(ExpW,{'nPoints','Dim1','Pathways'});
 ExpWD.DetWindow = 'sequence';
+ExpWD.DetTimeStep = 0.005;  % µs
 [~,yWD] = saffron(SysW,ExpWD,Opt);
 [~,yWDLab] = saffron(SysW,ExpWD,OptLab);
 ok(end+1) = areequal(yWR,yWRLab,tolStep,'rel') && ~areequal(yWR,yW(1:2),0.01,'rel');
