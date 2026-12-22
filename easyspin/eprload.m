@@ -35,11 +35,6 @@
 %     JEOL:                (no extension)
 %     CIQTEK:              .epr
 %
-%     MAGRES:              .PLT
-%     qese, tryscore:      .eco
-%     Varian:              .spk, .ref
-%     ESE:                 .d00, .exp
-%
 %     For reading general ASCII formats, use textscan(...)
 %
 %   'Scaling' tells eprload to scale the data (works only for Bruker files):
@@ -75,11 +70,7 @@ if isfolder(FileName)
     '*','All files, incl. JEOL (*.*)';...
     '*.spe;*.xml','Magnettech (*.spe,*.xml)';...
     '*.esr','Active Spectrum (*.esr)';...
-    '*.epr','CIQTEK (*.epr)';...
-    '*.spk;*.ref','Varian (*.spk,*.ref)';...
-    '*.eco','qese/tryscore (*.eco)';...
-    '*.d00','ETH/WIS (*.d00)';...
-    '*.plt','Magres (*.plt)'},...
+    '*.epr','CIQTEK (*.epr)'},...
     'Load EPR data file...');
   cd(CurrDir);
   if uiFile==0
@@ -116,10 +107,6 @@ switch upper(strtrim(FileExtension))
   case '.EPR', FileFormat = 'CIQTEK';
   case '.DAT', FileFormat = 'AdaniDAT';
   case '.JSON', FileFormat = 'AdaniJSON';
-  case '.ECO', FileFormat = 'qese/tryscore';
-  case '.PLT', FileFormat = 'MAGRES';
-  case {'.SPK','.REF'}, FileFormat = 'VarianETH';
-  case '.D00', FileFormat = 'WeizmannETH';
   otherwise
     % Test for JEOL file
     h = fopen(FileName,'r');
@@ -169,14 +156,6 @@ switch FileFormat
     [out{1:nOut}] = eprload_AdaniJSON(FileName);
   case 'JEOL'
     [out{1:nOut}] = eprload_jeol(FileName);
-  case 'qese/tryscore'
-    [out{1:nOut}] = eprload_qeseETH(FileName);
-  case 'MAGRES'
-    [out{1:nOut}] = eprload_MAGRES(FileName);
-  case 'VarianETH'
-    [out{1:nOut}] = eprload_VarianE9ETH(FileName);
-  case 'WeizmannETH'
-    [out{1:nOut}] = eprload_d00WISETH(FileName);
   otherwise
     error('File format ''%s'' not implemented.',FileFormat);
 end

@@ -89,18 +89,6 @@ parameter file extension. If no extension is given, <code>eprload</code> tries s
 </table>
 
 <p>
-In addition, several older academic file formats are supported:
-</p>
-
-<table>
-<tr><td>Varian</td><td><code>spk,res</code></td><td>-</td></tr>
-<tr><td>qese, tryscore</td><td><code>ECO</code></td><td>-</td></tr>
-<tr><td>MAGRES</td><td><code>PLT</code></td><td>-</td></tr>
-<tr><td>ESE WIS/ETH</td><td><code>d00</code></td><td><code>exp</code></td></tr>
-</table>
-
-
-<p>
 Depending on the nature of the data, a real or complex 1D, 2D or 3D array (up to 4D for SpecMan files) is returned in <code>y</code>. If a BES<sup>3</sup>T file contains several data values for each point (for example, from two detection channels), <code>y</code> is a cell array with one array for each of them.
 </p>
 

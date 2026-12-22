@@ -1,4 +1,4 @@
-function ok = test(opt)
+function ok = test(opt)  %#ok<FNDEF>
 
 BaseDir = 'eprfiles/';
 
@@ -6,16 +6,13 @@ BaseDir = 'eprfiles/';
 % Test: Read several formats
 %-------------------------------------------------
 
-Extensions = {...
-'*.dsc','*.dta','*.DSC','*.DTA',...
-'*.spc','*.par','*.PAR','*.SPC','*.eco',...
-'*.d00','*.d01'...
-};
-
-Files = [];
-for k = 1:numel(Extensions)
-  Files = [Files;dir([BaseDir Extensions{k}])];
-end
+% Bruker files; match extensions case-insensitively, so that each file is
+% read once both on case-insensitive (Windows, macOS) and case-sensitive
+% (Linux) file systems
+Extensions = {'.dsc','.dta','.par','.spc'};
+Files = dir(BaseDir);
+[~,~,FileExt] = cellfun(@fileparts,{Files.name},'UniformOutput',false);
+Files = Files(ismember(lower(FileExt),Extensions));
 
 for iFile = 1:numel(Files)
   if (opt.Display)
