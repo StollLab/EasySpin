@@ -12,6 +12,8 @@ function ok = test() %#ok<FNDEF>
 %   eigenvectors), with finite pulses: two equivalent 1H (degenerate
 %   levels), and 14N with 1H (frame labels that change with the RF
 %   frequency)
+% - a 1H powder gives the same signal alone and with a decoupled 14N (with
+%   Q) and two decoupled 1H, i.e. with 24 instead of 2 nuclear states
 % - 2H with Q in a powder: the field-reversed partners of the orientations
 %   (half sphere) give the same signal as the full sphere
 % - a strong RF pulse at low NMR frequencies, beyond the rotating-wave
@@ -98,6 +100,19 @@ ok(7) = areequal(info1.rfRWAError,info2.rfRWAError,0.05,'rel');
 
 % the product rule does not support RF pulses
 ok(8) = errors(Sys13C,ExpT,struct('Method','subspace','ProductRule',true),'Opt.ProductRule');
+
+% 1H powder, alone and with decoupled nuclei
+Sys = struct('Nucs','1H','A',[-1 -1 5]);
+SysDec = struct('Nucs','1H,14N,1H,1H','A',[-1 -1 5; zeros(3)],'Q',[0 0 0; -1 -1 2; zeros(2,3)]*0.3);
+ExpD = rmfield(Exp,{'CrystalSymmetry','MolFrame'});
+ExpD.Sequence = {p90 0.2 p90 0 struct('Channel','rf','tp',10,'B2',0.5) 0.1 p90 0.2};
+ExpD.rfFreq = 13;  % MHz
+ExpD.Dim1 = {'rfFreq',0.9};
+ExpD.nPoints = 5;
+Opt = struct('Method','subspace','GridSize',7);
+[~,y] = saffron(Sys,ExpD,Opt);
+[~,yDec] = saffron(SysDec,ExpD,Opt);
+ok(9) = areequal(y,yDec,1e-9*max(abs(y-y(1))),'abs');
 
 end
 

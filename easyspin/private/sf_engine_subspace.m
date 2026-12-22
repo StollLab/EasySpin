@@ -2002,10 +2002,16 @@ end
 %   F = (NMR frequency)/2. Where the error of the left-out terms
 %   (rfLabels) exceeds the threshold, endorSweep errors and points to the
 %   full-space engine. The labels of the whole nuclear space are the
-%   sums of the labels of the factors. The average over the RF phase phi,
-%   which turns U into d.*U.*d' with d = exp(-1i*phi*f), keeps the
-%   products of the elements of U whose label differences are equal
-%   (propagatorResponse).
+%   sums of the labels of the factors. The average over the RF phase phi
+%   turns U into d.*U.*d' with d = exp(-1i*phi*f), and keeps the products
+%   of the elements of U whose label differences are equal.
+%
+%   Each unit has several terms (G,D), one per pathway and resonance offset.
+%   sweepSignal computes the propagators U (rfPropagators) and passes them
+%   with the terms to the MEX function sf_rfsignal, which averages over the
+%   RF phase and sums over the terms. The entries are processed in blocks,
+%   to limit the memory for G, D and U, and the average over the RF field
+%   direction converges for each block.
 %
 %   Input:
 %     E             entries, see the header of sf_engine_subspace
@@ -2021,7 +2027,8 @@ end
 %   Output:
 %     y            signal over the RF axis (seq.rfAxis), row vector
 %     nOff         number of resonance offsets
-%     nDirections  number of RF field directions in the average
+%     nDirections  number of RF field directions in the average (largest
+%                  over the blocks of entries)
 %     rwaError     largest rotating-wave error of the RF pulse
 function [y,nOff,nDirections,rwaError] = endorSweep(E,seq,rf)
 
@@ -2044,7 +2051,8 @@ end
 % rotating-wave error. The frame of the whole nuclear space leaves out the
 % terms that the frames of the factors leave out.
 nE = E.nE;
-units = reshape((1:nE).' + (unique(seq.ctp(:,iRF)).'-1)*nE,1,[]);
+manifolds = unique(seq.ctp(:,iRF)).';
+units = reshape((1:nE).' + (manifolds-1)*nE,1,[]);
 rfFreqs = seq.rfAxis;  % absolute RF frequencies (MHz)
 frames = E.rf;
 rwaError = 0;
@@ -2072,61 +2080,45 @@ seqG.incScheme(iRF-1) = 1;
 % Average over the inhomogeneous line: exact for ideal pulses
 % (exp(-(pi*sigma*Tnet)^2) per pathway and entry), otherwise over the
 % offsets from offsetQuadrature
-sigma = E.offWidth/(2*sqrt(log(2)));  % 1/e half width of the line (MHz)
 if seq.finitePulses
   [offsets,offsetWeights] = offsetQuadrature(seq,E.offWidth,E.offsetTolerance);
+  Tnet = [];
 else
   offsets = 0; offsetWeights = 1;
   Tnet = netCoherenceTimes(seq);
 end
 nOff = numel(offsets);
 
-% Signal without RF pulse (yBaseline), and the amplitudes K of the RF
-% response of each unit, summed over offsets and pathways: the signal is
-% trace(D*U*G*U') = vec(U).'*kron(G,D.')*conj(vec(U)), so that
-% K(k+(l-1)*n,i+(j-1)*n) is the amplitude of U_kl*conj(U_ij)
+% Signal y, and signal without RF pulse (yBaseline), summed over blocks of
+% entries. The matrices of a block (G and D for each pathway and offset, U
+% for each RF frequency) have at most about 1e6 elements (16 MB). Smaller
+% blocks are slower, since the MATLAB functions are called more often.
+y = 0;
 yBaseline = 0;
+nDirections = 1;
+converged = true;
 n = size(E.Ea{1},1);
-K = zeros(n^2,n^2,2*nE);
-chunks = entryChunks(E,max(1,floor(4e6/n^2)));
-for iChunk = 1:numel(chunks)
-  ec = chunks{iChunk};
-  Ed0 = entrySlice(E,1,ec);
-  for iOff = 1:nOff
-    Ed = addOffsets(Ed0,Ed0.offCenter + offsets(iOff)*sigma(ec));
-    if seq.finitePulses
-      PulseSub = finitePulsePropagators(Ed,seq);
-    else
-      PulseSub = [];
-    end
-    for p = 1:seq.nPathways
-      [G,D] = evaluatePathways(Ed,seqG,p,PulseSub);
-      wp = seq.pathwayprefactor(p)*offsetWeights(iOff)*reshape(Ed.w,1,1,[]);
-      if ~seq.finitePulses
-        wp = wp.*reshape(exp(-(pi*sigma(ec)*Tnet(p)).^2),1,1,[]);
-      end
-      G = G.*wp;
-      Dt = permute(D,[2 1 3]);
-      yBaseline = yBaseline + sum(G.*Dt,'all');  % trace(D*G)
-      u = ec + (seq.ctp(p,iRF)-1)*nE;  % units: manifold of the RF pulse
-      K(:,:,u) = K(:,:,u) + kronPages(G,Dt);
-    end
+nMatrices = 2*nOff*seq.nPathways + numel(rfFreqs);  % per entry
+blocks = entryChunks(E,max(1,floor(1e6/(n^2*nMatrices))));
+for iBlock = 1:numel(blocks)
+  ec = blocks{iBlock};
+  [G,D] = rfTerms(E,seqG,iRF,manifolds,ec,offsets,offsetWeights,Tnet);
+  for m = 1:numel(manifolds)
+    yBaseline = yBaseline + sum(G{m}.*permute(D{m},[2 1 3 4]),'all');  % trace(D*G)
   end
+  signal = @(chi) sweepSignal(G,D,frames,ec,nE,chi,rfFreqs,rf);
+  if rf.averageDirections
+    [yBlock,nDirs,blockConverged] = sf_rfdirectionaverage(signal,pi);
+    nDirections = max(nDirections,nDirs);
+    converged = converged && blockConverged;
+  else
+    yBlock = signal(pi/2);  % RF field along yL
+  end
+  y = y + yBlock;
 end
-
-% Average over the RF field direction. propagatorResponse keeps the products
-% U_kl*conj(U_ij) that survive the average over the RF phase.
-K = K(:,:,units);
-signal = @(chi) propagatorResponse(frames,K,chi,rfFreqs,rf);
-if ~rf.averageDirections
-  nDirections = 1;
-  y = signal(pi/2);  % RF field along yL
-else
-  [y,nDirections,converged] = sf_rfdirectionaverage(signal,pi);
-  if ~converged
-    warning(['The average over the RF field direction did not converge with %d directions. ' ...
-      'The result can be inaccurate.'],nDirections);
-  end
+if ~converged
+  warning(['The average over the RF field direction did not converge with %d directions. ' ...
+    'The result can be inaccurate.'],nDirections);
 end
 
 % The RF pulse does not change the echo (up to rounding errors): the ENDOR
@@ -2164,9 +2156,9 @@ end
 %   strength, and each links its two levels with f(k)-f(l) = 1, unless they
 %   are linked already through stronger terms (Kruskal's algorithm for a
 %   maximum spanning tree). For a single spin-1/2 nucleus, this gives the
-%   upper level the label 1 above the lower one, at every RF frequency. The
-%   rotating-wave error is the strength of the strongest left-out term (as
-%   in sf_rfframe).
+%   upper level the label 1 above the lower one, at every RF frequency, so
+%   the labels are set directly. The rotating-wave error is the strength of
+%   the strongest left-out term (as in sf_rfframe).
 %
 %   Input:
 %     frame    energies E and RF operators Ox, Oy of one factor of the
@@ -2193,6 +2185,17 @@ end
 Xabs = reshape(Xabs,n^2,nU);
 [k,l] = ndgrid(1:n);  % terms (k,l); those with k = l never link levels
 dE = frame.E(k(:),:) - frame.E(l(:),:);
+
+% Single spin-1/2 nucleus: the term (2,1) is the closest to resonance at
+% all RF frequencies, since the energies are in ascending order (eig). So
+% the labels are always the same. The left-out terms (1,1), (2,2) and (1,2)
+% have E(k)-E(l) <= 0, so they are strongest at the lowest RF frequency.
+if n==2
+  f = repmat([-1;0],1,numel(rfFreqs),nU);
+  strength = abs(rf.B2)*Xabs./max(abs(dE-min(rfFreqs)),1/(pi*rf.tp));
+  rwaError = max(strength(k(:)<=l(:),:),[],'all');
+  return
+end
 
 f = zeros(n,numel(rfFreqs),nU);
 rwaError = 0;
@@ -2244,62 +2247,104 @@ O = pagemtimes(pagemtimes(V,'ctranspose',O,'none'),V);
 end
 
 %-------------------------------------------------------------------------------
-% propagatorResponse  Signal over the RF frequency for one RF field direction
+% rfTerms  Nuclear state and detection operator at the RF pulse
 %
-%   y = propagatorResponse(frames,K,chi,rfFreqs,rf)
+%   [G,D] = rfTerms(E,seqG,iRF,manifolds,ec,offsets,offsetWeights,Tnet)
 %
-%   See endorSweep. The propagator U of the RF pulse of each unit is the
-%   Kronecker product of the propagators of the factors (rfPropagators),
-%   and its labels f are the sums of their labels. The average over the RF
-%   phase keeps the products conj(U_ij)*U_kl with f(i)-f(j) = f(k)-f(l),
-%   and the signal is vec(U).'*K*conj(vec(U)) over these products, summed
-%   over the units.
+%   See endorSweep. The signal of a unit is the sum of trace(D*U*G*U') over
+%   its terms, one per resonance offset and pathway.
 %
 %   Input:
+%     E              entries, see the header of sf_engine_subspace
+%     seqG           parsed sequence, split at the RF pulse, see endorSweep
+%     iRF            index of the RF pulse
+%     manifolds      electron manifolds that the pathways pass during the RF
+%                    pulse (1 = alpha, 2 = beta)
+%     ec             indices of the entries
+%     offsets        resonance offsets, in units of the 1/e half width of
+%                    the inhomogeneous line
+%     offsetWeights  weights of the offsets
+%     Tnet           net electron coherence time (µs) of each pathway, for
+%                    the exact average over the line; used only with ideal
+%                    pulses
+%
+%   Output:
+%     G    nuclear states at the start of the RF pulse, in the eigenbasis of
+%          the nuclear Hamiltonian of the manifold, including the weights of
+%          entry, pathway and offset (with ideal pulses, also the exact
+%          factor of the inhomogeneous line): cell array over manifolds of
+%          n x n x nTerms x numel(ec) arrays
+%     D    detection operators propagated back to the start of the RF
+%          pulse, same basis and sizes. They include the free evolution
+%          during the pulse, since the RF propagator is in the interaction
+%          frame of the nuclear Hamiltonian.
+function [G,D] = rfTerms(E,seqG,iRF,manifolds,ec,offsets,offsetWeights,Tnet)
+n = size(E.Ea{1},1);
+nOff = numel(offsets);
+sigma = E.offWidth(ec)/(2*sqrt(log(2)));  % 1/e half width of the line (MHz)
+G = cell(1,numel(manifolds));
+D = G;
+for m = 1:numel(manifolds)
+  nTerms = nOff*nnz(seqG.ctp(:,iRF)==manifolds(m));
+  G{m} = complex(zeros(n,n,nTerms,numel(ec)));
+  D{m} = G{m};
+end
+nFilled = zeros(1,numel(manifolds));
+Ed0 = entrySlice(E,1,ec);
+for iOff = 1:nOff
+  Ed = addOffsets(Ed0,Ed0.offCenter + offsets(iOff)*sigma);
+  if seqG.finitePulses
+    PulseSub = finitePulsePropagators(Ed,seqG);
+  else
+    PulseSub = [];
+  end
+  for p = 1:seqG.nPathways
+    [Gp,Dp] = evaluatePathways(Ed,seqG,p,PulseSub);
+    wp = seqG.pathwayprefactor(p)*offsetWeights(iOff)*Ed.w;
+    if ~seqG.finitePulses
+      wp = wp.*exp(-(pi*sigma*Tnet(p)).^2);
+    end
+    % the term belongs to the manifold that pathway p is in during the RF
+    % pulse
+    m = find(manifolds==seqG.ctp(p,iRF));
+    nFilled(m) = nFilled(m) + 1;
+    G{m}(:,:,nFilled(m),:) = Gp.*reshape(wp,1,1,[]);
+    D{m}(:,:,nFilled(m),:) = Dp;
+  end
+end
+end
+
+%-------------------------------------------------------------------------------
+% sweepSignal  Signal over the RF frequency for one RF field direction
+%
+%   y = sweepSignal(G,D,frames,ec,nE,chi,rfFreqs,rf)
+%
+%   Sums the signal trace(D*U*G*U'), averaged over the RF phase, over the
+%   terms of all units of a block of entries. U is the propagator of the RF
+%   pulse.
+%
+%   Input:
+%     G, D     terms of the units of each electron manifold, from rfTerms
 %     frames   RF frames of the factors, structure array, see endorSweep
-%     K        amplitudes, n^2 x n^2 x nUnits: K(k+(l-1)*n,i+(j-1)*n) for
-%              U_kl*conj(U_ij), see endorSweep
+%     ec       indices of the entries in the block
+%     nE       total number of entries (the unit of entry e in the m-th
+%              manifold is column e+(m-1)*nE of the frames)
 %     chi      RF field direction (radians from xL)
 %     rfFreqs  absolute RF frequencies (MHz), row
 %     rf       RF pulse, see endorSweep
 %
 %   Output:
 %     y        signal, row over rfFreqs
-function y = propagatorResponse(frames,K,chi,rfFreqs,rf)
-nF = numel(rfFreqs);
-[n2,~,nU] = size(K);
-y = zeros(1,nF);
-block = max(1,floor(3e4/(n2*nF)));  % units per block
-for j0 = 1:block:nU
-  j = j0:min(j0+block-1,nU);
-  nj = numel(j);
-  % U and its labels f, from those of the factors
-  U = ones(1,1,nF*nj);
-  f = zeros(1,nF,nj);
-  for iFactor = 1:numel(frames)
-    [Uk,fk] = rfPropagators(frames(iFactor),chi,j,rfFreqs,rf);
-    U = kronPages(U,Uk);
-    f = reshape(reshape(fk,[],1,nF,nj) + reshape(f,1,[],nF,nj),[],nF,nj);
+function y = sweepSignal(G,D,frames,ec,nE,chi,rfFreqs,rf)
+y = zeros(1,numel(rfFreqs));
+nFactors = numel(frames);
+U = cell(1,nFactors);
+f = cell(1,nFactors);
+for m = 1:numel(G)
+  for iFactor = 1:nFactors
+    [U{iFactor},f{iFactor}] = rfPropagators(frames(iFactor),chi,ec+(m-1)*nE,rfFreqs,rf);
   end
-  n = size(f,1);
-  U = reshape(U,n^2,nF,nj);  % vec(U)
-  [k,l] = ndgrid(1:n);
-  if all(f==f(:,1,:),'all')
-    % the same labels at all RF frequencies (e.g. spin-1/2 nuclei): one
-    % mask on K per unit, from the label difference of each element of
-    % vec(U)
-    q = f(k(:),1,:) - f(l(:),1,:);
-    Kj = K(:,:,j).*(q==pagetranspose(q));
-    y = y + reshape(sum(U.*pagemtimes(Kj,conj(U)),[1 3]),1,nF);
-  else
-    % labels that change with the RF frequency: the sum over the label
-    % differences h of the products of the elements with difference h
-    q = f(k(:),:,:) - f(l(:),:,:);
-    for h = min(q,[],'all'):max(q,[],'all')
-      Uh = U.*(q==h);
-      y = y + reshape(sum(Uh.*pagemtimes(K(:,:,j),conj(Uh)),[1 3]),1,nF);
-    end
-  end
+  y = y + sf_rfsignal(G{m},D{m},U,f);
 end
 end
 

@@ -92,6 +92,33 @@ catch err
 end
 cases{end+1} = {sprintf('%-10s %-8s plain','1H','MimsENDOR'),Se,Ee,struct('GridSize',31)};
 
+% Mims ENDOR with several nuclei, weak RF pulse, RF ranges off and on the
+% 14N lines. An RF pulse with a given RF field amplitude (B2) needs the new
+% interface.
+if newInterface
+  p90.Flip = pi/2;
+  rf = struct('Channel','rf','tp',20,'B2',0.05);
+  Eb = struct('Field',350,'Pathways','+00-');
+  Eb.Sequence = {p90 0.2 p90 0.5 rf 0.5 p90 0.2};
+  S14N = struct('Nucs','14N','A',[1.2 0.3 0.4],'Q',0.1,'g',[2.0 2.01 2.02]);
+  S2H = struct('Nucs','1H,1H','A',[2 3 9; 1 2 5],'g',[2.0 2.01 2.02]);
+  S3H = nucspinadd(S2H,'1H',[-2 -2 4]);
+  S3H.nn = [0.01 0.01 0.01];
+  S14N2H = nucspinadd(nucspinadd(S14N,'1H',[2 3 9]),'1H',[1 2 5]);
+  endorCases = {'2x1H','B2',S2H,[10 20],501,19; ...
+    '14N','B2',S14N,[0.5 3],101,10; ...
+    '14N+2x1H','B2 1H',S14N2H,[10 20],21,10; ...
+    '14N+2x1H','B2 14N',S14N2H,[0.5 3],21,10; ...
+    '3x1H','B2 nn',S3H,[12 18],51,7};
+  for k = 1:size(endorCases,1)
+    [name,variant,S,rfRange,nPoints,gridSize] = endorCases{k,:};
+    Eb.rfFreq = rfRange(1);
+    Eb.Dim1 = {'rfFreq',diff(rfRange)/(nPoints-1)};
+    Eb.nPoints = nPoints;
+    cases{end+1} = {sprintf('%-10s %-8s %s',name,'MimsENDOR',variant),S,Eb,struct('GridSize',gridSize)};
+  end
+end
+
 nCases = numel(cases);
 R.names = cell(1,nCases);
 R.time = zeros(1,nCases);
