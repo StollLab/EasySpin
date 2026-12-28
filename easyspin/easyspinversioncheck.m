@@ -1,32 +1,32 @@
-% easyspinversioncheck Checks online for a new version 
-
+% easyspinversioncheck  Checks online for a new version
+%
 % Possible calls:
-% 
+%
 %   easyspinversioncheck
 %   easyspinversioncheck(InstallInfo)
-%   easyspinversioncheck(InstallInfo, Opt)
-% 
-%   [UpdateAvailable, OnlineVersion] = easyspinversioncheck
-%   [UpdateAvailable, OnlineVersion] = easyspinversioncheck(InstallInfo) 
-%   [UpdateAvailable, OnlineVersion] = easyspinversioncheck(InstallInfo, Opt)
-% 
-% Input: 
-%   InstallInfo             structure, get it by running: 
-%                           InstallInfo = easyspin('info')
-%         .ReleaseChannel   release channel of current installation
+%   easyspinversioncheck(InstallInfo,Opt)
+%
+%   [UpdateAvailable,OnlineVersion] = easyspinversioncheck
+%   [UpdateAvailable,OnlineVersion] = easyspinversioncheck(InstallInfo)
+%   [UpdateAvailable,OnlineVersion] = easyspinversioncheck(InstallInfo,Opt)
+%
+% Input:
+%   InstallInfo             structure with information about the installation,
+%                           as returned by InstallInfo = easyspin('info')
+%         .ReleaseChannel   release channel of the installation
 %         .Version          EasySpin version
-%         .Root             Installation path
-% 
-%   Opt                     options
-%         .Silent           T/F - if T supress messages
-%         .Branch           string, find newest version of specified
-%                           release branch online
-% 
+%   Opt                     structure with options
+%         .Silent           true/false; if true, suppress messages
+%         .Channel          release channel to look up instead of the installed
+%                           one, e.g. 'stable'; the installed version is then
+%                           ignored, and UpdateAvailable is true if the
+%                           channel is found
+%
 % Output:
-%   UpdateAvailable         T/F, T if update is available
-%   OnlineVersion           string, most upto-date EasySpin version that is
-%                           currently available for installed branch or
-%                           branch that was specified with Opt.Branch
+%   UpdateAvailable         true if an update is available, false otherwise
+%   OnlineVersion           newest version available online for the release
+%                           channel, e.g. '6.0.15'; empty if it could not be
+%                           determined
 
 function varargout = easyspinversioncheck(VersionInfo, Opt)
 
@@ -42,58 +42,20 @@ if nargin == 2
   end
 end
 
-% Check if MATLAB has write access to working directory
-%--------------------------------------------------------------
-fileName = '.\tmpeasyspinupdatetest.txt';
-[fid,errmsg] = fopen(fileName, 'w');
-if ~isempty(errmsg)
-  if messages
-    error('MATLAB can not write to the working directory. Please change your working directory and try again.');
-  else
-    fprintf('\n  MATLAB does not have write access to the current working directory.')
-    fprintf('\n  For optimal performance, please switch to writeable working directory. \n');
-    varargout = {0 []};
-    return
-  end
-else
-    fclose(fid);
-    delete(fileName);
+% Output for all cases where no update can be determined
+if nargout > 0
+  varargout = {false []};
 end
 
-% First check if computer is online and easyspin.org reachable
-%--------------------------------------------------------------
-if ~testing
-  if ispc
-    [isOffline,~] = system('ping -n 1 www.google.com');
-    [EasySpinOrgOffline,~] = system('ping -n 1 easyspin.org');
-  elseif isunix
-    [isOffline,~] = system('ping -c 1 www.google.com');
-    [EasySpinOrgOffline,~] = system('ping -c 1 easyspin.org');
-  end
-  
-  
-  if isOffline
-    msg = 'Could not reach EasySpin server. You need to be connect to the internet to check for a new EasySpin version or to update.';
-    if messages; disp(msg); end
-    varargout = {0 []};
-    return
-  elseif EasySpinOrgOffline
-    msg = '<a href="easyspin.org">easyspin.org</a> appears to be offline, please try again later.';
-    if messages; disp(msg); end
-    varargout = {0 []};
-    return
-  end
-end
-
-% Computer is online, continue by processing info of installed version
+% Process info of installed version
 %--------------------------------------------------------------
 if nargin == 0
   % get version if called without input argument
   VersionInfo = easyspin_info;
 end
 
-if nargin == 2 && isfield(Opt,'Branch')
-  ReleaseChannel = Opt.Branch;
+if nargin == 2 && isfield(Opt,'Channel')
+  ReleaseChannel = Opt.Channel;
   installedVersion =  '0.0.0';
 else
   ReleaseChannel   =  VersionInfo.ReleaseChannel;
@@ -104,9 +66,6 @@ end
 if strcmp(ReleaseChannel,'$ReleaseChannel$')
   msg = 'Your EasySpin installation appears to be on version control. Use your source control tool to check for a newer version.';
   if messages; disp(msg); end
-  if nargout > 0
-    varargout = {false []};
-  end
   return
 end
 
@@ -127,39 +86,42 @@ installedVersion = convertVersionNumber(VersionInfo);
 msg = 'Checking for a new version...';
 if messages, disp(msg); end
 
-if ~testing
-  versionsInfoFile = websave('versions.txt','http://easyspin.org/versions.txt');
+if testing
+  versionsText = fileread('./data/versions.txt');
 else
-  versionsInfoFile = './data/versions.txt';
+  try
+    options = weboptions('ContentType','text','Timeout',10);
+    versionsText = webread('https://easyspin.org/versions.txt',options);
+  catch
+    versionsText = '';
+  end
 end
 
-fileID = fopen(versionsInfoFile,'r');
-
 expression = ['([a-z]+):' matchVersioning];
-tline = fgetl(fileID);
-
-while ischar(tline)
-  V = regexp(tline,expression,'tokens');
+onlineVersions = struct;
+versionsLines = splitlines(versionsText);
+for k = 1:numel(versionsLines)
+  V = regexp(versionsLines{k},expression,'tokens');
   if ~isempty(V)
     V = V{:};
     [onlineVersions.(V{1}).Numeric, onlineVersions.(V{1}).String] = convertVersionNumber(V(2:end));
   end
-  tline = fgetl(fileID);
 end
 
-fclose(fileID);
-
-if ~testing
-  delete(versionsInfoFile);
+% No versions are found if offline, if easyspin.org is down, or if a network
+% login page is returned instead of the file
+if isempty(fieldnames(onlineVersions))
+  msg = 'Could not get version information from easyspin.org. Please check your internet connection or try again later.';
+  if messages; disp(msg); end
+  return
 end
 
 % Check if the releasechannel of the currently installed version (or the
 % requested releasechannel) are tracked on easyspin.org
 %----------------------------------------------------------
 if ~isfield(onlineVersions,ReleaseChannel)
-  msg = ['The release channel you are currently on - "' ReleaseChannel '" - does not support automatic updates.'];
+  msg = ['The release channel "' ReleaseChannel '" does not support automatic updates.'];
   if messages; disp(msg); end
-    varargout = {false []};
   return
 end
 

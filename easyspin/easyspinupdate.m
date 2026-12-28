@@ -1,11 +1,14 @@
-% easyspinupdate  Checks online for a new version and updates if requested
+% easyspinupdate  Checks online for a new version and installs it
 %
 % Possible calls:
-%   easyspinupdate           checks online for update and downloads and
-%                            install newest version
-%   easyspinupdate('stable') downloads most recent version of requested
-%                            release branch (stable or development)
-%   easyspinupdate('5.2.22') downloads specific EasySpin version
+%   easyspinupdate            installs the newest version of the installed
+%                             release channel, if an update is available
+%   easyspinupdate('stable')  installs the newest version of the given release
+%                             channel ('stable' or 'development')
+%   easyspinupdate('6.0.15')  installs the given EasySpin version
+%
+% The new version is installed next to the folder of the current installation
+% and added to the MATLAB search path. The current installation is not removed.
 
 function easyspinupdate(onlineVersion)
 
@@ -23,36 +26,14 @@ end
 
 if all(isstrprop(onlineVersion,'alpha'))
   installedVersion = easyspin('info');
-  UpdateOpt.Branch = onlineVersion;
+  UpdateOpt.Channel = onlineVersion;
   UpdateOpt.Silent = true;
   [~, onlineVersion] = easyspinversioncheck(installedVersion,UpdateOpt);
   if isempty(onlineVersion)
-    msg = [UpdateOpt.Branch ' is not a valid branch name.'];
+    msg = ['Could not find the latest version for release channel "' UpdateOpt.Channel '". Please check the channel name and your internet connection.'];
     disp(msg)
     return
   end
-end
-
-% ----------------------------------------------------------------
-% First check if server can be reached
-if ispc
-  [isOffline,~] = system('ping -n 1 www.google.com');
-  [EasySpinOrgOffline,~] = system('ping -n 1 easyspin.org');
-elseif isunix
-  [isOffline,~] = system('ping -c 1 www.google.com');
-  [EasySpinOrgOffline,~] = system('ping -c 1 easyspin.org');
-end
-
-if isOffline
-  msg = 'Could not reach EasySpin server. You have to be connect to the internet to update EasySpin.';
-  disp(msg)
-  return
-end
-
-if EasySpinOrgOffline
-  msg = '<a href="easyspin.org">easyspin.org</a> appears to be offline, please try again later.';
-  disp(msg)
-  return
 end
 
 % ---------------------------------------------------------------
@@ -62,12 +43,20 @@ versionToGet = onlineVersion;
 
 % Determine installation path of currently installed EasySpin
 installedVersion = easyspin('info');
-installationPath = installedVersion.Root;
+oldPath = installedVersion.Root;
 
-% The installation target is two directories above the easyspin functions:
-Path = strsplit(installationPath,filesep);
-installationPath = join(Path(1:end-2),filesep);
-installationPath = installationPath{1};
+if strcmp(versionToGet,installedVersion.Version)
+  disp(['EasySpin version ' versionToGet ' is already installed.']);
+  return
+end
+
+% The new version is installed next to the folder of the current one
+installationPath = fileparts(oldPath);
+
+% Don't unzip over the current installation, e.g. if its folder was renamed
+if strcmpi(fullfile(installationPath,['easyspin-' versionToGet]),oldPath)
+  error('EasySpin %s is installed in %s, which is the folder needed for version %s. Please rename this folder, update the MATLAB search paths, and try again.',installedVersion.Version,oldPath,versionToGet);
+end
 
 % Before downloading, check if the previous installation is in a write
 % protected directory
@@ -80,28 +69,21 @@ else
   delete(fileName);
 end
 
-oldPath = join(Path(1:end-1),filesep);
-oldPath = oldPath{1};
-
 disp(['Downloading EasySpin version (' versionToGet ')']);
 zipName = ['easyspin-' versionToGet '.zip'];
 
 % set time out to 60 seconds
 options = weboptions('Timeout',60);
 
-% download from easyspin.org
+% download from easyspin.org to the temporary folder
 try
-  zipFile = websave(zipName,['http://easyspin.org/easyspin/' zipName],options);
-catch
-  if exist([zipName '.html'], 'file') == 2
-    % if the file can not be downloaded, MATLAB
-    % creates a file 'filename.html', this removes the file
-    delete([zipName '.html']); 
-    errMsg = ['The file ' zipName ' was not found on easyspin.org.'];
+  zipFile = websave(fullfile(tempdir,zipName),['https://easyspin.org/easyspin/' zipName],options);
+catch ME
+  if contains(ME.identifier,'HTTP404')
+    error('The file %s was not found on easyspin.org.',zipName);
   else
-    errMsg = 'It appears the connection has timed out. Please try again.';
+    error('Could not download %s from easyspin.org. Please check your internet connection and try again.\n%s',zipName,ME.message);
   end
-  error(errMsg);
 end
 
 disp('Installing...');
@@ -121,7 +103,12 @@ if exist(newESPath,'dir')
   addpath(newESPath);
   savepath
   msg = ['EasySpin was successfully installed to' newline newESPath newline 'and added to the MATLAB search paths.' newline];
-  msg = [msg 'For optimal performance, your should remove EasySpin installation (' oldPath ') from the MATLAB search paths and delete the folder from your system.']; 
+  if installedVersion.Version(1)=='$'
+    % source checkout: don't suggest deleting it
+    msg = [msg 'Please remove your EasySpin source folder (' oldPath ') from the MATLAB search paths.'];
+  else
+    msg = [msg 'For optimal performance, you should remove the old EasySpin installation (' oldPath ') from the MATLAB search paths and delete the folder from your system.'];
+  end
   disp(msg);
 else
   errMsg = ['EasySpin was successfully downloaded to' newline newESPath newline];

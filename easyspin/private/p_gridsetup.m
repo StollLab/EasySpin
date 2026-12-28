@@ -9,6 +9,8 @@
 %   Opt.GridSymmetry (optional)
 %   Opt.GridFrame (optional)
 %   Opt.GridSize
+%   Opt.callerHandlesAntipodes (optional, default false): true if the caller includes the
+%     opposite directions -n itself
 %   electronLabels, nucLabels (only for spin-selective observables): labels for spins
 %     that contribute differently to the observable, see syssymm
 %
@@ -32,7 +34,9 @@
 % non-equilibrium state is not time-even. In this case, Opt.antipodes is true, and the
 % fields in Exp list all -n after all n, in the same order. Opt.GridParams describes the
 % region of n. If intensities are linear in the state, -n can be avoided by calling this
-% function with the time-even part of the state (see timeevenstate).
+% function with the time-even part of the state (see timeevenstate). A caller that
+% includes -n itself, where needed (saffron), sets Opt.callerHandlesAntipodes; the grid
+% then never contains -n, but its symmetry still accounts for the full state.
 %
 % A spin-selective observable can have a lower symmetry than the spin system. Functions
 % that calculate one must provide spin labels, otherwise the grid can be too small.
@@ -102,8 +106,11 @@ if ~userGridSymmetry
     Sys.tdm = [];
   end
   [Opt.GridSymmetry,Opt.GridFrame] = syssymm(Sys,electronLabels,nucLabels);
-  [~,isTimeEven] = timeevenstate(Sys);
-  Opt.antipodes = ~isTimeEven;
+  callerHandlesAntipodes = isfield(Opt,'callerHandlesAntipodes') && Opt.callerHandlesAntipodes;
+  if ~callerHandlesAntipodes
+    [~,isTimeEven] = timeevenstate(Sys);
+    Opt.antipodes = ~isTimeEven;
+  end
   msg = '  grid: automatically determined grid symmetry and frame';
 else
   msg = '  grid: user-specified grid symmetry and frame';
