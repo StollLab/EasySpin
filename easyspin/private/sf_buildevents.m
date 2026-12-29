@@ -733,11 +733,10 @@ end
 %     with exp(-2i*pi*f0*t). Without B2, the amplitude is nominal: the flip
 %     angle of a bare nucleus with the gyromagnetic ratio Settings.rfGammaRef
 %     (MHz/mT).
-%   - Finite microwave pulses: from pulse(), through the resonator, shifted
-%     to the simulation frame.
-%   - User-defined waveforms, upconverted with the carrier at Exp.mwFreq:
-%     multiplied with the phase factor, through the resonator, shifted to
-%     the simulation frame and resampled with the integration time step.
+%   - Finite microwave pulses: from sf_mwwaveform, shifted from the frame of
+%     the carrier to the simulation frame.
+%   - User-defined waveforms: from sf_mwwaveform, shifted from the lab frame
+%     to the simulation frame and resampled with the integration time step.
 %
 %   Input:
 %     Pulse             pulse parameters (see pulse()), or IQ and t, and
@@ -783,20 +782,12 @@ if Pulse.isRF
   end
   return
 end
+[t,IQ,ringing] = sf_mwwaveform(Par,Settings.Resonator);
 userDefined = isfield(Pulse,'IQ');
 if userDefined
-  t = Pulse.t{1};
-  IQ = exp(1i*Pulse.Phase)*Pulse.IQ{1}(:).';
-  freqShift = -Settings.frameShift;
+  freqShift = -Settings.frameShift;  % from the lab frame
 else
-  [t,IQ] = pulse(Par);
-  freqShift = Settings.freqShift;
-end
-if ~isempty(Settings.Resonator)
-  % pulses are elongated due to ringing; its duration is returned
-  tOrig = t(end);
-  [t,IQ] = resonator(t,IQ,Settings.Resonator{:});
-  ringing = t(end) - tOrig;
+  freqShift = Settings.freqShift;  % from the frame of the carrier
 end
 if freqShift~=0 || userDefined
   [t,IQ] = rfmixer(t,IQ,freqShift,'IQshift',Settings.Mixer);
