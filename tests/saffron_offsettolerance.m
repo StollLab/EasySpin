@@ -8,8 +8,8 @@ function ok = test() %#ok<FNDEF>
 %   echoes from the offset grid)
 % - convergence with Opt.OffsetTolerance (finite pulses): errors of the
 %   order of the tolerance; info.nOffsets grows as it decreases
-% - ideal pulses, unrefocused pathways: the product rule gives the same
-%   signal, and an ENDOR signal decays by exp(-(pi*lw*t)^2/(4*ln2))
+% - ideal pulses, unrefocused pathways: an ENDOR signal decays by
+%   exp(-(pi*lw*t)^2/(4*ln2))
 % - errors: Opt.nOffsets, invalid Opt.OffsetTolerance
 
 lw = 60;  % MHz
@@ -71,25 +71,6 @@ SysN.lwAnisoG = 0;
 [~,~,info] = saffron(SysN,Exp2,Opt2);
 ok(6) = info.nOffsets==1;
 
-% ideal pulses, product rule: same signal, including the pathways that do
-% not refocus (d1 incremented)
-SysP.g = gfree;
-SysP.Nucs = '1H,1H';
-SysP.A = [1 2 3; 2 3 4];  % MHz
-SysP.lwAnisoG = [15 20 30];  % MHz
-Exp3.mwFreq = 9.5;  % GHz
-Exp3.Field = mhz2mt(9500);
-Exp3.Sequence = {p90 0.1 p180 0.1};
-Exp3.Dim1 = {'d1' 0.02};
-Exp3.nPoints = 4;
-Opt3.Method = 'subspace';
-Opt3.GridSize = 10;
-Opt3.ProductRule = false;
-[~,yNoProduct] = saffron(SysP,Exp3,Opt3);
-Opt3.ProductRule = true;
-[~,yProduct] = saffron(SysP,Exp3,Opt3);
-ok(7) = areequal(yProduct,yNoProduct,1e-10,'rel');
-
 % ideal pulses, ENDOR: the pathway '-00-' has net coherence time -2*tau
 % and decays with the line (single orientation, isotropic line)
 SysE.Nucs = '1H';
@@ -107,12 +88,12 @@ ExpE.Pathways = '-00-';
 [~,yNarrow] = saffron(SysE,ExpE,Opt);
 SysE.lwAnisoG = 2;  % MHz
 [~,yLine] = saffron(SysE,ExpE,Opt);
-ok(8) = areequal(yLine,yNarrow*lineDecay(2*tau,2),1e-10,'rel');
+ok(7) = areequal(yLine,yNarrow*lineDecay(2*tau,2),1e-10,'rel');
 
 % errors
-ok(9) = throwsWith(@() saffron(SysN,Exp2,struct('nOffsets',31)),'OffsetTolerance');
-ok(10) = throwsWith(@() saffron(SysN,Exp2,struct('OffsetTolerance',0)),'OffsetTolerance');
-ok(11) = throwsWith(@() saffron(SysN,Exp2,struct('OffsetTolerance',1)),'OffsetTolerance');
+ok(8) = throwsWith(@() saffron(SysN,Exp2,struct('nOffsets',31)),'OffsetTolerance');
+ok(9) = throwsWith(@() saffron(SysN,Exp2,struct('OffsetTolerance',0)),'OffsetTolerance');
+ok(10) = throwsWith(@() saffron(SysN,Exp2,struct('OffsetTolerance',1)),'OffsetTolerance');
 
 end
 

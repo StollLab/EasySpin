@@ -1,7 +1,7 @@
 function ok = test(opt)
 
-% Checks whether product-rule simulations are independent
-% of the order of the nuclei in Sys.Nucs.
+% Checks whether simulations are independent of the order of
+% the nuclei in Sys.Nucs.
 
 Exp.Sequence = '3pESEEM';
 Exp.Field = 340.2; % mT
@@ -16,7 +16,6 @@ Exp.SampleFrame = [1.1234 2.534 0.5];
 
 Opt.GridSize = 101;
 Opt.IdealPulses = true;
-Opt.ProductRule = 1;
 
 A_63Cu = [96 96 570];
 A_2H = [-0.553 -0.553 1.128];

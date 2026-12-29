@@ -15,8 +15,8 @@
 %       OriWeights    weights of the orientations, sum 1
 %       and the fields used by sf_parsesequence, for point-by-point dimensions
 %     Opt           options, parsed by saffron; uses
-%       ProductRule, Transitions, OriThreshold, OffsetTolerance, Expand,
-%       Binning, IdealPulses, Relaxation, rfEnhancement
+%       Transitions, OriThreshold, OffsetTolerance, Expand, Binning,
+%       IdealPulses, Relaxation, rfEnhancement
 %                     see the saffron documentation
 %       crystalSample, nOctants   sample type and grid octants
 %     Sim           data computed by saffron (see saffron_single); uses
@@ -43,7 +43,6 @@
 %                             single points and integrated signals
 %       decayRates            decay rates (1/µs) of the pathway groups, for
 %                             processing; empty for ENDOR
-%       ProductRule           true if the product rule was used
 %       reversedField         handling of field-reversed partners: "none",
 %                             "compute", "conj" or "conjtranspose"
 %       nSkippedOrientations  number of orientations without excitation
@@ -92,7 +91,7 @@
 %     pulses, the offset enters a pathway only as a phase over its net
 %     electron coherence time Tnet, and the average over the line is
 %     exp(-(pi*sigma*Tnet)^2). This is used wherever the signal is neither
-%     binned nor integrated (single points, product rule, ENDOR).
+%     binned nor integrated (single points, ENDOR).
 %     Otherwise, the average uses the trapezoid rule (offsetQuadrature).
 %   - RF pulses (ENDOR, one rectangular pulse in an electron population
 %     interval): the RF pulse propagates the nuclear state within the
@@ -124,9 +123,8 @@
 %       rev               true for field-reversed partners (the second half
 %                         of the entries, if present)
 %       moment            transition moments |<a|S+|b>|, empty: all 1
-%       Ea{s}, Eb{s}      nuclear energies (MHz) of manifolds a and b, one
-%                         cell per subspace s, n x nE
-%       M{s}              overlap matrices Va'*Vb, n x n x nE
+%       Ea, Eb            nuclear energies (MHz) of manifolds a and b, n x nE
+%       M                 overlap matrices Va'*Vb, n x n x nE
 %       rf                factors of the nuclear space for the RF pulse
 %                         (ENDOR only): one per nucleus without
 %                         nuclear-nuclear couplings, otherwise the whole
@@ -141,7 +139,7 @@
 %       offsetTolerance   error target of the average over this
 %                         distribution (Opt.OffsetTolerance), see
 %                         offsetQuadrature
-%     Ed  data of K entries of one subspace, from entrySlice
+%     Ed  data of K entries, from entrySlice
 %       Ea, Eb            nuclear energies (MHz), n x K
 %       Ea3, Eb3          same, n x 1 x K
 %       M, Mt             overlap matrices and their conjugate transposes,
@@ -216,41 +214,13 @@ if Sys.nNuclei>=2 && any(Sys.nn(:))
 end
 twoElectronManifolds = Sys.nElectrons==1 && Sys.S==1/2 && numel(shfNuclei)==Sys.nNuclei;
 
-% Product rule: exact for ideal pulses and S = 1/2, but it needs a Fourier
-% transform per entry, pathway and nucleus. Benchmarks (2026-11-03) found
-% it slower than the full nuclear space in most cases, and it adds binning
-% errors, so it is used only on request (Opt.ProductRule = true).
-if ~isfield(Opt,'ProductRule') || isempty(Opt.ProductRule) || strcmp(Opt.ProductRule,'auto')
-  productRule = false;
-else
-  productRule = logical(Opt.ProductRule);
-  if productRule && (seq.finitePulses || isENDOR)
-    error('Opt.ProductRule requires ideal pulses and no RF pulses.');
-  end
-  if productRule && transient
-    error('Opt.ProductRule cannot be used with transient detection (Exp.DetWindow).');
-  end
-  if productRule && integrateSignal
-    % the integral of a product is not the product of the integrals
-    error('Opt.ProductRule cannot be used with echo integration (Exp.DetIntegrate).');
-  end
-  if productRule && ~isempty(nnPairs)
-    error('Opt.ProductRule requires independent nuclei and cannot be used with nuclear-nuclear couplings (Sys.nn).');
-  end
-end
-if numel(shfNuclei)<=1, productRule = false; end
-info.ProductRule = productRule;
-
-% Nuclear sub-Hamiltonians, as factors of the subspaces
+% Nuclear sub-Hamiltonians, as factors of the nuclear space
 %-------------------------------------------------------------------------------
 % Without nuclear-nuclear couplings, the nuclear Hamiltonian of each
 % manifold is a sum over the nuclei, so its eigenstates are products of
 % those of the nuclei, and so is the RF propagator: the nuclear space has
-% one factor per nucleus. With couplings, it is a single factor. With the
-% product rule, each subspace holds one nucleus.
+% one factor per nucleus. With couplings, it is a single factor.
 NucHams = nuclearHamiltonians(Sys,shfNuclei,isempty(nnPairs),nnPairs,nnTensors);
-if productRule, factorHams = num2cell(NucHams); else, factorHams = {NucHams}; end
-nSubSpaces = numel(factorHams);
 
 % Electronic core system (not needed for S = 1/2 with all nuclei)
 if ~twoElectronManifolds
@@ -336,7 +306,7 @@ lwAnisoG = Sys.lwAnisoG(:).'.*[1 1 1];
 % They do not hold in general away from the echo maximum, so the partners
 % are also computed for integrated signals.
 partialSphereGrid = ~Opt.crystalSample && isfield(Opt,'nOctants') && Opt.nOctants~=8;
-hasStaticTerms = any(arrayfun(@(N)any(N.Hstatic(:)~=0),[factorHams{:}]));
+hasStaticTerms = any(arrayfun(@(N)any(N.Hstatic(:)~=0),NucHams));
 reversedWeights = partialSphereGrid && userInitState;
 shortcutAllowed = ~seq.finitePulses && ~isENDOR && ~any(seq.kind==3) && ...
   ~separatePathways && ~integrateSignal;
@@ -349,7 +319,7 @@ if partialSphereGrid && hasStaticTerms
 end
 
 % Entries: one per excited EPR transition and orientation (and reversed
-% field), with nuclear energies and overlap matrices of all subspaces
+% field), with nuclear energies and overlap matrices
 %-------------------------------------------------------------------------------
 E = struct;
 E.w = zeros(1,0);            % weight (orientation, selection, population difference)
@@ -566,41 +536,39 @@ else
 end
 
 % Nuclear eigenstates of the entries in manifolds a and b, with the
-% electron spin expectation values SA and SB, per factor of each subspace.
-% The eigenstates of a subspace are the products of those of its factors:
-% their energies add, and their overlap matrices M = Va'*Vb multiply
-% (kron). For ENDOR, the factors keep their energies and the RF operators
-% in their eigenbases (E.rf).
+% electron spin expectation values SA and SB, per factor of the nuclear
+% space. The eigenstates of the nuclear space are the products of those of
+% its factors: their energies add, and their overlap matrices M = Va'*Vb
+% multiply (kron). For ENDOR, the factors keep their energies and the RF
+% operators in their eigenbases (E.rf).
 B = Exp.Field*zE;
 E.rf = struct('E',{},'Ox',{},'Oy',{});
-for s = 1:nSubSpaces
-  n = 1;
-  Ea = zeros(1,nE); Eb = Ea; M = ones(1,1,nE);
-  for k = 1:numel(factorHams{s})
-    N = factorHams{s}(k);
-    nk = size(N.Hnzz,1);
-    Eak = zeros(nk,nE); Ebk = Eak; Vak = zeros(nk,nk,nE); Vbk = Vak;
-    for e = 1:nE
-      Hnuc = B(1,e)*N.Hnzx + B(2,e)*N.Hnzy + B(3,e)*N.Hnzz + N.Hstatic;
-      Ha = Hnuc + SA(1,e)*N.Hhfx + SA(2,e)*N.Hhfy + SA(3,e)*N.Hhfz;
-      Hb = Hnuc + SB(1,e)*N.Hhfx + SB(2,e)*N.Hhfy + SB(3,e)*N.Hhfz;
-      [Vak(:,:,e),ea] = eig((Ha+Ha')/2,'vector');
-      [Vbk(:,:,e),eb] = eig((Hb+Hb')/2,'vector');
-      Eak(:,e) = real(ea); Ebk(:,e) = real(eb);
-    end
-    Ea = reshape(reshape(Eak,nk,1,nE) + reshape(Ea,1,n,nE),n*nk,nE);
-    Eb = reshape(reshape(Ebk,nk,1,nE) + reshape(Eb,1,n,nE),n*nk,nE);
-    M = kronPages(M,pagemtimes(Vak,'ctranspose',Vbk,'none'));
-    n = n*nk;
-    if isENDOR
-      E.rf(k).E = cat(3,Eak,Ebk);
-      % RF field along xL and along yL, in manifolds a and b
-      E.rf(k).Ox = cat(4,rfOperator(N,xE,dSa(1:3,:),Vak),rfOperator(N,xE,dSb(1:3,:),Vbk));
-      E.rf(k).Oy = cat(4,rfOperator(N,yE,dSa(4:6,:),Vak),rfOperator(N,yE,dSb(4:6,:),Vbk));
-    end
+n = 1;
+Ea = zeros(1,nE); Eb = Ea; M = ones(1,1,nE);
+for k = 1:numel(NucHams)
+  N = NucHams(k);
+  nk = size(N.Hnzz,1);
+  Eak = zeros(nk,nE); Ebk = Eak; Vak = zeros(nk,nk,nE); Vbk = Vak;
+  for e = 1:nE
+    Hnuc = B(1,e)*N.Hnzx + B(2,e)*N.Hnzy + B(3,e)*N.Hnzz + N.Hstatic;
+    Ha = Hnuc + SA(1,e)*N.Hhfx + SA(2,e)*N.Hhfy + SA(3,e)*N.Hhfz;
+    Hb = Hnuc + SB(1,e)*N.Hhfx + SB(2,e)*N.Hhfy + SB(3,e)*N.Hhfz;
+    [Vak(:,:,e),ea] = eig((Ha+Ha')/2,'vector');
+    [Vbk(:,:,e),eb] = eig((Hb+Hb')/2,'vector');
+    Eak(:,e) = real(ea); Ebk(:,e) = real(eb);
   end
-  E.Ea{s} = Ea; E.Eb{s} = Eb; E.M{s} = M;
+  Ea = reshape(reshape(Eak,nk,1,nE) + reshape(Ea,1,n,nE),n*nk,nE);
+  Eb = reshape(reshape(Ebk,nk,1,nE) + reshape(Eb,1,n,nE),n*nk,nE);
+  M = kronPages(M,pagemtimes(Vak,'ctranspose',Vbk,'none'));
+  n = n*nk;
+  if isENDOR
+    E.rf(k).E = cat(3,Eak,Ebk);
+    % RF field along xL and along yL, in manifolds a and b
+    E.rf(k).Ox = cat(4,rfOperator(N,xE,dSa(1:3,:),Vak),rfOperator(N,xE,dSb(1:3,:),Vbk));
+    E.rf(k).Oy = cat(4,rfOperator(N,yE,dSa(4:6,:),Vak),rfOperator(N,yE,dSb(4:6,:),Vbk));
+  end
 end
+E.Ea = Ea; E.Eb = Eb; E.M = M;
 
 % Field-reversed partners, computed explicitly (M -> conj(M)). With
 % an initial state, the reversed orientations have their own weights
@@ -632,11 +600,9 @@ if userInitState && nE>0
       if ~isempty(E.(fld)), E.(fld) = E.(fld)(:,keep); end
     end
     wRev = wRev(keep);
-    for s = 1:nSubSpaces
-      E.Ea{s} = E.Ea{s}(:,keep);
-      E.Eb{s} = E.Eb{s}(:,keep);
-      E.M{s} = E.M{s}(:,:,keep);
-    end
+    E.Ea = E.Ea(:,keep);
+    E.Eb = E.Eb(:,keep);
+    E.M = E.M(:,:,keep);
     for k = 1:numel(E.rf)
       E.rf(k).E = E.rf(k).E(:,keep,:);
       E.rf(k).Ox = E.rf(k).Ox(:,:,keep,:);
@@ -653,11 +619,9 @@ if reversedField=="compute"
   E.ori = [E.ori E.ori];
   E.rev = [false(1,nE) true(1,nE)];
   if ~isempty(E.moment), E.moment = [E.moment E.moment]; end
-  for s = 1:nSubSpaces
-    E.Ea{s} = [E.Ea{s} E.Ea{s}];
-    E.Eb{s} = [E.Eb{s} E.Eb{s}];
-    E.M{s} = cat(3,E.M{s},conj(E.M{s}));
-  end
+  E.Ea = [E.Ea E.Ea];
+  E.Eb = [E.Eb E.Eb];
+  E.M = cat(3,E.M,conj(E.M));
   % The nuclear eigenstates of a partner are the time-reversed ones, and the
   % RF operator is odd under time reversal (linear in the nuclear spins), so
   % its matrix elements change to -conj
@@ -697,8 +661,7 @@ Rel.T1 = T1; Rel.T2 = T2; Rel.on = relaxation;
 % Linear delay increments (kind 1): binned in the frequency domain or
 % stepped point by point, per dimension (Opt.Binning)
 if ~isfield(Opt,'Binning') || isempty(Opt.Binning), Opt.Binning = 'auto'; end
-nStates = max([1 cellfun(@(Ea)size(Ea,1),E.Ea)]);
-binnedDims = chooseBinning(Opt.Binning,seq,nStates,E.nE,productRule);
+binnedDims = chooseBinning(Opt.Binning,seq,size(E.Ea,1),E.nE);
 seq.binned = binnedDims(seq.kind1Dims);
 info.binnedDims = find(binnedDims);
 if separatePathways && any(binnedDims)
@@ -738,7 +701,7 @@ if isENDOR
   rates = [];
 else
   if isempty(kind3)
-    [y,rates,nOffsets] = pathwaySignal(E,seq,Rel,productRule,expandFactor);
+    [y,rates,nOffsets] = pathwaySignal(E,seq,Rel,expandFactor);
   else
     % Point-by-point dimensions: pulse program at each point, with the
     % other dimensions
@@ -760,7 +723,7 @@ else
       seqk.binned = binnedDims(keepDims(seqk.kind1Dims));
       seqk = pulseSteps(seqk,E,Exp);
       if separatePathways, seqk.outputPathways = seq.outputPathways; end
-      [yk{iPt},rates,nOffk] = pathwaySignal(E,seqk,Rel,productRule,expandFactor);
+      [yk{iPt},rates,nOffk] = pathwaySignal(E,seqk,Rel,expandFactor);
       yk{iPt} = toDetectionFrame(yk{iPt},seqk);
       nOffsets = max(nOffsets,nOffk);
     end
@@ -965,7 +928,7 @@ end
 %===============================================================================
 % pathwaySignal  Signal over the linearly incremented dimensions (kind 1)
 %
-%   [y,rates,nOff] = pathwaySignal(E,seq,Rel,productRule,expandFactor)
+%   [y,rates,nOff] = pathwaySignal(E,seq,Rel,expandFactor)
 %
 %   Sums the signal over all entries, resonance offsets and pathways. Along
 %   the binned dimensions (seq.binned), the peaks of each pathway are binned
@@ -974,8 +937,8 @@ end
 %   point, the incremented delays have fixed lengths (steppedSignal). A
 %   transient without binned dimensions is computed by transientSignal. With
 %   ideal pulses, the average over the inhomogeneous line is exact where
-%   the signal is neither binned nor integrated (stepped points, product
-%   rule), see the header of sf_engine_subspace.
+%   the signal is neither binned nor integrated (stepped points), see the
+%   header of sf_engine_subspace.
 %
 %   Input:
 %     E             entries, see the header of sf_engine_subspace
@@ -983,7 +946,6 @@ end
 %                   binned (true for each binned kind-1 dimension)
 %     Rel           relaxation, with fields T1, T2 (µs, Inf: no relaxation)
 %                   and on (true/false)
-%     productRule   true: multiply the signals of the nuclear subspaces
 %     expandFactor  the binning buffers are 2^expandFactor times longer
 %                   than the signal, along each binned dimension
 %
@@ -994,9 +956,8 @@ end
 %     rates  distinct decay rates (1/µs) of the pathways, one row per group
 %            of pathways and one column per kind-1 dimension
 %     nOff   number of resonance offsets (largest over the points)
-function [y,rates,nOff] = pathwaySignal(E,seq,Rel,productRule,expandFactor)
+function [y,rates,nOff] = pathwaySignal(E,seq,Rel,expandFactor)
 
-nOff = 1;
 N = seq.N;
 nP = seq.nPathways;
 nDims = numel(seq.kind1Dims);
@@ -1046,7 +1007,7 @@ if seq.finitePulses && nDims>0 && ~any(seq.binned)
 end
 
 % Stepped dimensions: point by point, with fixed delays at each point
-if any(~seq.binned) && ~productRule
+if any(~seq.binned)
   [y,nOff] = steppedSignal(E,seq,Rel,expandFactor);
   return
 end
@@ -1061,61 +1022,9 @@ if nDims>0
   if nDims==1, siz = [1 nPointsF]; else, siz = nPointsF; end
 end
 
-nSub = numel(E.Ea);
-[t0,tStep] = netCoherenceTimes(seq);
+t0 = netCoherenceTimes(seq);
 sigma = E.offWidth/(2*sqrt(log(2)));  % 1/e half width of the line (MHz)
-if productRule
-  % per pathway and subspace, time domain products, per entry
-  y = 0;
-  stepped = ~any(seq.binned);
-  for e = 1:E.nE
-    for p = 1:nP
-      td_ = 1;
-      for s = 1:nSub
-        Ed = entrySlice(E,s,e);
-        % the electron resonance offset enters once (ideal pulses only)
-        if s==1, Ed = addOffsets(Ed,Ed.offCenter); end
-        if stepped
-          % point by point, with fixed delays at each point
-          td1 = zeros([seq.nPointsInc 1 1]);
-          for iPt = 1:numel(td1)
-            sk = fixDelays(seq,1:nDims,stepsAtPoint(seq.nPointsInc,iPt));
-            [~,D] = evaluatePathways(Ed,sk,p,[]);
-            td1(iPt) = trace(D);
-          end
-          if nDims==1, td1 = td1.'; end
-          if s==1, td1 = td1*pref(p)*E.w(e); end
-          td_ = td_.*td1;
-          continue
-        end
-        [G,D,BL,BR] = evaluatePathways(Ed,seq,p,[]);
-        if s==1, G = G*pref(p)*E.w(e); end
-        buff = complex(zeros(siz));  % sf_peaks adds to it in place
-        sf_peaks(buff,seq.dt,incScheme,seq.idxFreeL(p,incIntervals),seq.idxFreeR(p,incIntervals),...
-          Ed.Ea,Ed.Eb,G,D,BL{:},BR{:});
-        if nDims==1
-          td1 = ifft(buff)*numel(buff);
-          td1 = td1(1:seq.nPointsInc);
-        else
-          td1 = ifft2(buff)*numel(buff);
-          td1 = td1(1:seq.nPointsInc(1),1:seq.nPointsInc(2));
-        end
-        td_ = td_.*td1;
-      end
-      % exact average over the inhomogeneous line (ideal pulses), with the
-      % net electron coherence time Tnet at each point
-      Tnet = t0(p);
-      if nDims>0, Tnet = Tnet + tStep(p,1)*(0:seq.nPointsInc(1)-1); end
-      if nDims>1, Tnet = Tnet.' + tStep(p,2)*(0:seq.nPointsInc(2)-1); end
-      td_ = td_.*exp(-(pi*sigma(e)*Tnet).^2);
-      td_ = applyDecay(td_,rates(group(p),:),seq);
-      y = y + td_;
-    end
-  end
-  return
-end
 
-% Without product rule: one subspace
 if nDims>0
   % complex buffers, one per group; sf_peaks adds to them in place
   buffers = cell(1,nGroups);
@@ -1126,7 +1035,7 @@ else
   yScalar = zeros(1,nGroups);
 end
 
-n = size(E.Ea{1},1);
+n = size(E.Ea,1);
 chunk = max(1,floor(4e6/n^2));
 % Average over the inhomogeneous line: exact for ideal pulses at a single
 % point (exp(-(pi*sigma*Tnet)^2) per pathway and entry), unless the signal
@@ -1144,7 +1053,7 @@ offsetFree = ~seq.finitePulses & refocusedPathways(seq);
 chunks = entryChunks(E,chunk);
 for iChunk = 1:numel(chunks)
   ec = chunks{iChunk};
-  Ed0 = entrySlice(E,1,ec);
+  Ed0 = entrySlice(E,ec);
   for iOff = 1:nOff
     Ed = addOffsets(Ed0,Ed0.offCenter + offsets(iOff)*sigma(ec));
     if seq.tIntegrate>0, Ed.Det = detectionOperator(Ed,seq); end
@@ -1214,7 +1123,7 @@ end
 %-------------------------------------------------------------------------------
 % chooseBinning  Binned or stepped computation of each kind-1 dimension
 %
-%   binnedDims = chooseBinning(OptBinning,seq,nStates,nEntries,productRule)
+%   binnedDims = chooseBinning(OptBinning,seq,nStates,nEntries)
 %
 %   Along a binned dimension, the peaks of each pathway are binned in the
 %   frequency domain (sf_peaks). With K incremented intervals, a pathway
@@ -1235,14 +1144,13 @@ end
 %                  dimensions, or one true/false per dimension of the
 %                  experiment (Exp.nPoints), then the transient (if any)
 %     seq          parsed sequence
-%     nStates      number of nuclear states (largest subspace)
+%     nStates      number of nuclear states
 %     nEntries     number of entries
-%     productRule  true: product rule
 %
 %   Output:
 %     binnedDims   true for each binned dimension of the experiment, 1 x
 %                  numel(seq.kind)
-function binnedDims = chooseBinning(OptBinning,seq,nStates,nEntries,productRule)
+function binnedDims = chooseBinning(OptBinning,seq,nStates,nEntries)
 
 nDimsExp = numel(seq.kind);
 kind1 = seq.kind1Dims;
@@ -1258,7 +1166,7 @@ if ischar(OptBinning) || isstring(OptBinning)
   best = Inf;
   for c = 0:2^numel(kind1)-1
     binned = logical(bitget(c,1:numel(kind1)));
-    if ~isempty(binningProblem(seq,binned,productRule)), continue; end
+    if ~isempty(binningProblem(seq,binned)), continue; end
     cost = binningCost(seq,binned,nStates,nEntries);
     if cost<best
       best = cost;
@@ -1283,7 +1191,7 @@ else
     error('Opt.Binning: dimension %d does not change delays linearly and cannot be binned.',notDelays(1));
   end
 end
-msg = binningProblem(seq,binnedDims(kind1),productRule);
+msg = binningProblem(seq,binnedDims(kind1));
 if ~isempty(msg)
   error('Opt.Binning: %s.',msg);
 end
@@ -1293,20 +1201,18 @@ end
 %-------------------------------------------------------------------------------
 % binningProblem  Why a choice of binned dimensions is not possible
 %
-%   msg = binningProblem(seq,binned,productRule)
+%   msg = binningProblem(seq,binned)
 %
 %   Binning is limited to 2 dimensions and to K <= 4 incremented intervals
-%   (nStates^(2K) peaks per pathway and entry). With the product rule, all
-%   dimensions are binned or none.
+%   (nStates^(2K) peaks per pathway and entry).
 %
 %   Input:
 %     seq          parsed sequence
 %     binned       true for each binned kind-1 dimension
-%     productRule  true: product rule
 %
 %   Output:
 %     msg          the reason, '' if the choice is possible
-function msg = binningProblem(seq,binned,productRule)
+function msg = binningProblem(seq,binned)
 msg = '';
 K = sum(any(seq.incScheme(:,binned)~=0,2));
 if sum(binned)>2
@@ -1314,8 +1220,6 @@ if sum(binned)>2
 elseif K>4
   msg = sprintf(['binning is limited to 4 incremented intervals, but the binned ' ...
     'dimensions change %d intervals; compute a dimension point by point (false)'],K);
-elseif productRule && any(binned) && ~all(binned)
-  msg = 'with Opt.ProductRule, all dimensions must be binned or all computed point by point';
 end
 end
 
@@ -1386,7 +1290,7 @@ nOff = 1;
 for iPt = 1:prod(nPointsStep)
   k = stepsAtPoint(nPointsStep,iPt);
   s = fixDelays(seq,stepDims,k);
-  [yPt,~,nOffPt] = pathwaySignal(E,s,Rel,false,expandFactor);
+  [yPt,~,nOffPt] = pathwaySignal(E,s,Rel,expandFactor);
   at(stepDims) = num2cell(k+1);
   y(at{:}) = yPt;
   nOff = max(nOff,nOffPt);
@@ -1485,11 +1389,11 @@ for iPt = 1:nPts
 end
 
 y = zeros(nPts,nT,nOutputs);
-n = size(E.Ea{1},1);
+n = size(E.Ea,1);
 chunks = entryChunks(E,max(1,floor(2e6/(n*max(n,nT)))));
 for iChunk = 1:numel(chunks)
   ec = chunks{iChunk};
-  Ed0 = entrySlice(E,1,ec);
+  Ed0 = entrySlice(E,ec);
   Ed0 = addOffsets(Ed0,Ed0.offCenter);
   w = reshape(Ed0.w,1,1,[]);
   sigma_ = reshape(sigma(ec),1,1,[]);
@@ -1615,26 +1519,25 @@ end
 end
 
 %-------------------------------------------------------------------------------
-% entrySlice  Extract the data of some entries for one subspace
+% entrySlice  Extract the data of some entries
 %
-%   Ed = entrySlice(E,s,ec)
+%   Ed = entrySlice(E,ec)
 %
 %   Input:
 %     E   entries, see the header of sf_engine_subspace
-%     s   subspace index
 %     ec  entry indices
 %
 %   Output:
 %     Ed  data of the entries, in page form (n x 1 x K, n x n x K), see the
 %         header of sf_engine_subspace
-function Ed = entrySlice(E,s,ec)
+function Ed = entrySlice(E,ec)
 K = numel(ec);
-n = size(E.Ea{s},1);
-Ed.Ea = E.Ea{s}(:,ec);
-Ed.Eb = E.Eb{s}(:,ec);
+n = size(E.Ea,1);
+Ed.Ea = E.Ea(:,ec);
+Ed.Eb = E.Eb(:,ec);
 Ed.Ea3 = reshape(Ed.Ea,n,1,K);
 Ed.Eb3 = reshape(Ed.Eb,n,1,K);
-Ed.M = E.M{s}(:,:,ec);
+Ed.M = E.M(:,:,ec);
 Ed.Mt = pagectranspose(Ed.M);
 Ed.Det = Ed.M;
 Ed.w = E.w(ec);
@@ -1996,7 +1899,7 @@ if isfield(Exp,'mwFreq'), mwFreq = Exp.mwFreq; end
 % inhomogeneous line (see offsetQuadrature) and the nuclear energies
 sigma = E.offWidth/(2*sqrt(log(2)));
 maxOffset = max(abs(E.offCenter) + erfcinv(E.offsetTolerance)*sigma) + ...
-  max(abs(E.Ea{1}(:))) + max(abs(E.Eb{1}(:)));
+  max(abs(E.Ea(:))) + max(abs(E.Eb(:)));
 
 for k = shapedPulses
   Par = rmfield(seq.Pulse(k).Par,'Channel');
@@ -2529,7 +2432,7 @@ y = 0;
 yBaseline = 0;
 nDirections = 1;
 converged = true;
-n = size(E.Ea{1},1);
+n = size(E.Ea,1);
 nMatrices = 2*nOff*seq.nPathways + numel(rfFreqs);  % per entry
 blocks = entryChunks(E,max(1,floor(1e6/(n^2*nMatrices))));
 for iBlock = 1:numel(blocks)
@@ -2711,7 +2614,7 @@ end
 %          during the pulse, since the RF propagator is in the interaction
 %          frame of the nuclear Hamiltonian.
 function [G,D] = rfTerms(E,seqG,iRF,manifolds,ec,offsets,offsetWeights,Tnet)
-n = size(E.Ea{1},1);
+n = size(E.Ea,1);
 nOff = numel(offsets);
 sigma = E.offWidth(ec)/(2*sqrt(log(2)));  % 1/e half width of the line (MHz)
 G = cell(1,numel(manifolds));
@@ -2722,7 +2625,7 @@ for m = 1:numel(manifolds)
   D{m} = G{m};
 end
 nFilled = zeros(1,numel(manifolds));
-Ed0 = entrySlice(E,1,ec);
+Ed0 = entrySlice(E,ec);
 for iOff = 1:nOff
   Ed = addOffsets(Ed0,Ed0.offCenter + offsets(iOff)*sigma);
   if seqG.finitePulses

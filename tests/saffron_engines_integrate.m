@@ -110,18 +110,6 @@ y = integrated(Sys0,E,sub);
 E.DetWindow = 0;
 ok(end+1) = areequal(y,0.13*saffron(Sys0,E,sub),1e-6,'rel');
 
-% The product rule does not apply to integrals
-Sys2 = struct('Nucs','1H,1H','A',[2 6; 1 3]);
-E = Exp;
-E.Sequence = {p90 0.1 p180 0.1};
-E.DetIntegrate = true;
-try
-  saffron(Sys2,E,struct('ProductRule',true));
-  ok(end+1) = false;
-catch err
-  ok(end+1) = contains(err.message,'DetIntegrate');
-end
-
 end
 
 function y = integrated(Sys,Exp,Opt)

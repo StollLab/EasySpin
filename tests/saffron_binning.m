@@ -10,7 +10,7 @@ function ok = test() %#ok<FNDEF>
 %   binned
 % - invalid values are rejected: unknown string, wrong number of entries,
 %   binning a dimension that is not a delay increment, more than 4
-%   incremented intervals, mixed choices with the product rule
+%   incremented intervals
 
 Sys.g = gfree;
 Sys.Nucs = '1H';
@@ -66,10 +66,6 @@ ok(9) = isequal(info.binnedDims,[1 2]);
 % invalid values
 E = HY;
 E.Dim2 = {'p3.Flip' pi/40};  % not a delay increment
-Sys2 = Sys;
-Sys2.Nucs = '1H,1H';
-Sys2.A = [0.5 1 2; 1 1 3];
-Sys2.AFrame = [0 0.6 0; 0 0 0];
 CP5 = Exp;
 CP5.Sequence = {p90 0.1 p180 0.2 p180 0.2 p180 0.2 p180 0.1};
 CP5.nPoints = 100;
@@ -78,8 +74,7 @@ CP5.Pathways = '-+-+-';
 cases = {Sys,HY,struct('Binning','fast'),'must be ''auto''';
   Sys,HY,struct('Binning',[true false true]),'one true/false per dimension';
   Sys,E,struct('Binning',[false true]),'cannot be binned';
-  Sys,CP5,struct('Binning',true),'limited to 4 incremented intervals';
-  Sys2,HY,struct('Binning',[true false],'ProductRule',true),'all dimensions must be binned or all computed point by point'};
+  Sys,CP5,struct('Binning',true),'limited to 4 incremented intervals'};
 for k = 1:size(cases,1)
   try
     saffron(cases{k,1:3});

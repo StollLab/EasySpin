@@ -955,11 +955,6 @@ List of the nuclei (indices in <code>Sys.Nucs</code>) whose modulations are simu
 For S &gt; 1/2: list of the EPR transitions to include, as rows of level pairs <code>[i j]</code>. Electron spins with S &gt; 1/2 are simulated with the <em>subspace</em> method only if requested (<code>Opt.Method = 'subspace'</code>), as an approximation that treats each transition separately.
 </div>
 
-<div class="optionfield"><code>ProductRule</code></div>
-<div class="optiondescr">
-Determines whether the product rule is used or not (<code>true</code> or <code>false</code>). By default, it is not used. It needs ideal pulses and no RF pulses. The result is independent of this choice, up to small numerical differences.
-</div>
-
 <div class="optionfield"><code>Binning</code>
 <code>'auto'</code> (default), <code>true</code>, <code>false</code>, or one <code>true</code>/<code>false</code> per dimension</div>
 <div class="optiondescr">
@@ -1085,7 +1080,7 @@ A structure with additional information:
 </table>
 
 <p>
-<b>The <em>subspace</em> method</b> uses matrix-based methods similar to those employed by Mims (1972) to compute the frequencies and amplitudes of all peaks for ESEEM and ENDOR. With these peaks, a spectrum histogram is constructed, from which the time-domain signal is obtained by inverse Fourier transform. Alternatively, it computes the signal point by point, with the delays fixed at each point (see <code>Opt.Binning</code>). For systems with several nuclei, it simulates without product rules by default. To generate the spectrum from the time-domain signal (<code>info.fd</code>), <code>saffron</code> performs (1) baseline correction, (2) apodization, (3) zero-filling, and (4) Fourier transform.
+<b>The <em>subspace</em> method</b> uses matrix-based methods similar to those employed by Mims (1972) to compute the frequencies and amplitudes of all peaks for ESEEM and ENDOR. With these peaks, a spectrum histogram is constructed, from which the time-domain signal is obtained by inverse Fourier transform. Alternatively, it computes the signal point by point, with the delays fixed at each point (see <code>Opt.Binning</code>). To generate the spectrum from the time-domain signal (<code>info.fd</code>), <code>saffron</code> performs (1) baseline correction, (2) apodization, (3) zero-filling, and (4) Fourier transform.
 </p>
 
 <p>

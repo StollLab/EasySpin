@@ -7,8 +7,8 @@ function ok = test() %#ok<FNDEF>
 % - nn makes the echo of a mirror-symmetric sequence complex at a single
 %   orientation (also an isotropic J), so a partial-sphere powder grid needs
 %   the field-reversed orientations; with them, it agrees with the full sphere
-% - errors: product rule, nn-coupled nuclei outside Opt.Nuclei, and
-%   strongly coupled nuclei with nn and Opt.IdealPulses
+% - errors: nn-coupled nuclei outside Opt.Nuclei, and strongly coupled
+%   nuclei with nn and Opt.IdealPulses
 
 Sys.g = gfree;
 Sys.Nucs = '1H,1H';
@@ -101,7 +101,6 @@ end
 % Errors
 E = Exps{1};
 E.Pathways = 'echo';
-ok(end+1) = throwsWith(@() saffron(Sys,E,struct('Method','subspace','ProductRule',true)),'ProductRule');
 ok(end+1) = throwsWith(@() saffron(Sys,E,struct('Method','subspace','Nuclei',1)),'Opt.Nuclei');
 % a strongly coupled nucleus cannot be moved to the core system with
 % Opt.IdealPulses if it has an nn coupling

@@ -71,7 +71,7 @@
 %                    (subspace)
 %     rfEnhancement  true (default): RF pulses act on the nuclei with the
 %                    hyperfine enhancement; false: nuclear Zeeman only
-%     OriThreshold, Nuclei, Transitions, ProductRule, Expand (subspace)
+%     OriThreshold, Nuclei, Transitions, Expand (subspace)
 %     separate       '' (default, total signal), 'components', or
 %                    'pathways': the signals of the coherence pathways, for
 %                    transients (subspace)
@@ -212,7 +212,7 @@ if isfield(Opt,'nOffsets')
   error(['Opt.nOffsets is no longer supported. The number of resonance offsets is chosen ' ...
     'automatically; use Opt.OffsetTolerance to set the accuracy.']);
 end
-for f = {'TimeDomain','PartialIFFT','logplot','ExcOperator'}
+for f = {'TimeDomain','PartialIFFT','logplot','ExcOperator','ProductRule'}
   if isfield(Opt,f{1})
     error('Opt.%s is no longer supported.',f{1});
   end

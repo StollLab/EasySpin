@@ -3,7 +3,7 @@ function ok = test() %#ok<FNDEF>
 % Options that saffron does not support give an error instead of being
 % ignored, with any Opt.Method: a pulse field Operator, Opt.StateTrajectories,
 % Sys.lwAnisoG and Opt.IdealPulses when the full-space engine is needed,
-% and Opt.DetOperator
+% Opt.DetOperator, and the removed Opt.ProductRule
 
 Sys.Nucs = '1H';
 Sys.A = [2 3 9];  % MHz
@@ -53,6 +53,9 @@ ok(11) = throwsWith(@() saffron(Sys,EF,setfield(full,'IdealPulses',true)),'Ideal
 E = EF;
 E.DetOperator = {'z1'};  % needs the full-space engine
 ok(12) = throwsWith(@() saffron(Sys,E,struct('IdealPulses',true)),'IdealPulses');
+
+% Opt.ProductRule
+ok(13) = throwsWith(@() saffron(Sys,Exp,struct('ProductRule',true)),'Opt.ProductRule');
 
 end
 

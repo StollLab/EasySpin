@@ -21,7 +21,6 @@ function ok = test() %#ok<FNDEF>
 %   engine, also with Opt.Method = 'auto'
 % - the rotating-wave error in a crystal is that of the full-space engine:
 %   only the RF field direction y(Lab) counts
-% - the product rule (Opt.ProductRule) errors with RF pulses
 
 p90.Flip = pi/2;
 Exp.Field = 350;  % mT
@@ -98,9 +97,6 @@ ExpS.Sequence{5}.B2 = 4;  % mT, error above 0.01 for an RF field along x(Lab)
 [~,~,info2] = saffron(Sys,ExpS,struct('Method','fullspace'));
 ok(7) = areequal(info1.rfRWAError,info2.rfRWAError,0.05,'rel');
 
-% the product rule does not support RF pulses
-ok(8) = errors(Sys13C,ExpT,struct('Method','subspace','ProductRule',true),'Opt.ProductRule');
-
 % 1H powder, alone and with decoupled nuclei
 Sys = struct('Nucs','1H','A',[-1 -1 5]);
 SysDec = struct('Nucs','1H,14N,1H,1H','A',[-1 -1 5; zeros(3)],'Q',[0 0 0; -1 -1 2; zeros(2,3)]*0.3);
@@ -112,7 +108,7 @@ ExpD.nPoints = 5;
 Opt = struct('Method','subspace','GridSize',7);
 [~,y] = saffron(Sys,ExpD,Opt);
 [~,yDec] = saffron(SysDec,ExpD,Opt);
-ok(9) = areequal(y,yDec,1e-9*max(abs(y-y(1))),'abs');
+ok(8) = areequal(y,yDec,1e-9*max(abs(y-y(1))),'abs');
 
 end
 
