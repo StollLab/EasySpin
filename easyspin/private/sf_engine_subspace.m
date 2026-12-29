@@ -33,8 +33,11 @@
 %
 %   Output:
 %     y     signal, with one array dimension per indirect dimension
-%           (Exp.Dim1, Exp.Dim2, ...), normalized and phased (Exp.DetPhase)
+%           (Exp.Dim1, Exp.Dim2, ...), then the transient time (if any),
+%           normalized and phased (Exp.DetPhase)
 %     info  structure with fields
+%       transientAxis         time axis of the transient (µs), empty for
+%                             single points
 %       decayRates            decay rates (1/µs) of the pathway groups, for
 %                             processing; empty for ENDOR
 %       ProductRule           true if the product rule was used
@@ -71,6 +74,11 @@
 %     domain (sf_peaks) and Fourier transformed. Along a stepped dimension,
 %     the delays are fixed at each point and the signal is computed point
 %     by point (Opt.Binning, chooseBinning).
+%   - Transient detection: the spins evolve freely, so the detection time
+%     is a linearly incremented delay after the last pulse, the last
+%     dimension of seq. If no dimension is binned, the transient is
+%     computed directly from the electron coherence at the start of the
+%     detection window (transientSignal).
 %   - Inhomogeneous line (Sys.lwAnisoG): a Gaussian distribution of
 %     resonance offsets per entry, with 1/e half width sigma. With ideal
 %     pulses, the offset enters a pathway only as a phase over its net
@@ -140,6 +148,8 @@ function [y,info] = sf_engine_subspace(Sys,Exp,Opt,Sim,Orientations)
 seq = Sim.seq;
 nOrientations = size(Orientations,1);
 info = struct;
+info.transientAxis = seq.transientAxis;
+transient = ~isempty(seq.transientAxis);
 
 % Relaxation times (0 or not given: no relaxation)
 T1 = 0; T2 = 0;
@@ -204,6 +214,9 @@ else
   productRule = logical(Opt.ProductRule);
   if productRule && (seq.finitePulses || isENDOR)
     error('Opt.ProductRule requires ideal pulses and no RF pulses.');
+  end
+  if productRule && transient
+    error('Opt.ProductRule cannot be used with transient detection (Exp.DetWindow).');
   end
   if productRule && ~isempty(nnPairs)
     error('Opt.ProductRule requires independent nuclei and cannot be used with nuclear-nuclear couplings (Sys.nn).');
@@ -668,7 +681,16 @@ binnedDims = chooseBinning(Opt.Binning,seq,nStates,E.nE,productRule);
 seq.binned = binnedDims(seq.kind1Dims);
 info.binnedDims = find(binnedDims);
 expandFactor = 6;  % 2^expandFactor buffer expansion for binning
-if sum(seq.binned)==2, expandFactor = 2; end
+if sum(seq.binned)==2
+  expandFactor = 2;
+  if transient && seq.binned(end)
+    % Transients oscillate at the resonance offsets, much faster than the
+    % nuclear modulation, and need finer bins: 4, or less to keep the
+    % buffer below 2^25 elements (0.5 GB)
+    nPointsBinned = prod(seq.nPointsInc(seq.binned));
+    expandFactor = max(2,min(4,floor(log2(2^25/nPointsBinned)/2)));
+  end
+end
 if isfield(Opt,'Expand') && ~isempty(Opt.Expand), expandFactor = Opt.Expand; end
 
 if isENDOR
@@ -697,6 +719,7 @@ else
     keepDims = setdiff(1:numel(seq.kind),kind3);
     Expk = Exp;
     if ~isempty(seq.echoOrders), Expk.Pathways = seq.echoOrders; end
+    if transient, Expk.DetTimeStep = seq.dt(end); end  % the same at all points
     nPts = seq.nPoints(kind3);
     yk = cell([nPts 1]);
     nOffsets = 1;
@@ -887,7 +910,8 @@ end
 %   the binned dimensions (seq.binned), the peaks of each pathway are binned
 %   in the frequency domain (sf_peaks) and Fourier transformed. Along the
 %   stepped dimensions, the signal is computed point by point: at each
-%   point, the incremented delays have fixed lengths (steppedSignal). With
+%   point, the incremented delays have fixed lengths (steppedSignal). A
+%   transient without binned dimensions is computed by transientSignal. With
 %   ideal pulses, the average over the inhomogeneous line is exact where
 %   the signal is not binned (stepped points, product rule), see the header
 %   of sf_engine_subspace.
@@ -932,6 +956,12 @@ pRates = rateInt*seq.incSchemeRelax;
 [rates,~,group] = unique(pRates,'rows');
 nGroups = size(rates,1);
 pref = seq.pathwayprefactor(:).*fixedDecay;
+
+% Transient without binned dimensions
+if ~isempty(seq.transientAxis) && ~any(seq.binned)
+  [y,nOff] = transientSignal(E,seq,pref,pRates);
+  return
+end
 
 % Stepped dimensions: point by point, with fixed delays at each point
 if any(~seq.binned) && ~productRule
@@ -1109,15 +1139,17 @@ end
 %   fixed delays at each point (steppedSignal); this is exact and costs a
 %   pathway evaluation per point.
 %
-%   With 'auto', the dimensions are stepped if all kind-1 dimensions
-%   together have at most 64 points (exact, cheap). Otherwise, of the
-%   possible choices (binningProblem), the one with the smallest estimated
-%   run time is used (binningCost).
+%   With 'auto', no dimension is binned if all kind-1 dimensions together
+%   have at most 64 points (exact, cheap), or if there is a transient: it
+%   oscillates at the resonance offsets, for which binning is inaccurate
+%   (errors up to 10%), and transientSignal is exact and fast. Otherwise,
+%   of the possible choices (binningProblem), the one with the smallest
+%   estimated run time is used (binningCost).
 %
 %   Input:
 %     OptBinning   Opt.Binning: 'auto', true or false for all kind-1
 %                  dimensions, or one true/false per dimension of the
-%                  experiment (Exp.nPoints)
+%                  experiment (Exp.nPoints), then the transient (if any)
 %     seq          parsed sequence
 %     nStates      number of nuclear states (largest subspace)
 %     nEntries     number of entries
@@ -1136,7 +1168,8 @@ if ischar(OptBinning) || isstring(OptBinning)
   if ~strcmp(OptBinning,'auto')
     error('Opt.Binning must be ''auto'', true, false, or one true/false per dimension.');
   end
-  if prod(seq.nPointsInc)<=64, return; end  % few points: all stepped (exact)
+  % few points, or a transient: no binning (exact)
+  if prod(seq.nPointsInc)<=64 || ~isempty(seq.transientAxis), return; end
   % all choices of binned kind-1 dimensions
   best = Inf;
   for c = 0:2^numel(kind1)-1
@@ -1275,6 +1308,132 @@ for iPt = 1:prod(nPointsStep)
   nOff = max(nOff,nOffPt);
 end
 if isscalar(seq.nPointsInc), y = y.'; end  % row vector
+
+end
+
+%-------------------------------------------------------------------------------
+% transientSignal  Transient after the last pulse
+%
+%   [y,nOff] = transientSignal(E,seq,pref,pRates)
+%
+%   After the last pulse, the density matrix block rho between the manifolds
+%   b and a (electron coherence order -1) evolves freely: its element (i,j)
+%   oscillates with the energy difference Eb(i)-Ea(j). Detection of S+, with
+%   the overlaps M(j,i) = <a_j|b_i>, gives
+%
+%     V(t) = sum_ij rho(i,j)*M(j,i)*exp(-2i*pi*(Eb(i)-Ea(j))*t)
+%
+%   with t from the start of the detection window. This is exact. The pulses
+%   and delays before the window are evaluated once for all t.
+%
+%   Other incremented delays have a fixed length at each of their points.
+%   The propagators of the pulses and the free evolution during detection
+%   do not depend on them, and are computed once for all points.
+%
+%   Average over the inhomogeneous line: with ideal pulses, it is
+%   exp(-(pi*sigma*Tnet)^2) for a pathway with the net electron coherence
+%   time Tnet at t. With finite pulses, rho depends on the resonance offset,
+%   and the sum is over the offsets from offsetQuadrature.
+%
+%   During detection, all pathways evolve in the same way, except for this
+%   decay with Tnet. So the rho of pathways with equal Tnet are added up
+%   before detection (all pathways, if there is no such decay).
+%
+%   Input:
+%     E, seq   see pathwaySignal; the transient is the last kind-1
+%              dimension of seq
+%     pref     amplitude of each pathway at the first point, with the
+%              relaxation until the start of the window, nPathways x 1
+%     pRates   decay rates (1/µs) of each pathway, nPathways x nDims
+%
+%   Output:
+%     y     signal, with one array dimension per kind-1 dimension, row
+%           vector for a single dimension
+%     nOff  number of resonance offsets
+function [y,nOff] = transientSignal(E,seq,pref,pRates)
+
+nT = seq.nPointsInc(end);
+t = (0:nT-1)*seq.dt(end);  % detection times (µs), from the start of the window
+sigma = E.offWidth/(2*sqrt(log(2)));  % 1/e half width of the line (MHz)
+
+if seq.finitePulses
+  [offsets,offsetWeights] = offsetQuadrature(seq,E.offWidth,E.offsetTolerance);
+else
+  offsets = 0; offsetWeights = 1;
+end
+nOff = numel(offsets);
+lineDecay = ~seq.finitePulses && any(sigma>0);  % decay with Tnet
+
+% At each point of the other dimensions: sequence with fixed delays,
+% pathway amplitudes with relaxation until the start of the window, and
+% groups of pathways with equal net coherence time Tnet at this start
+stepDims = 1:numel(seq.nPointsInc)-1;
+nPointsStep = seq.nPointsInc(stepDims);
+nPts = prod(nPointsStep);
+[t0,tStep] = netCoherenceTimes(seq);
+points = cell(1,nPts);
+for iPt = 1:nPts
+  k = stepsAtPoint(nPointsStep,iPt);
+  s = fixDelays(seq,stepDims,k);
+  s.amplitude = pref.*exp(-pRates(:,stepDims)*(k.*seq.dt(stepDims)).');
+  if lineDecay
+    [s.Tnet,~,s.group] = uniquetol(t0 + tStep(:,stepDims)*k.',1e-12);
+  else
+    s.Tnet = 0;  % not used
+    s.group = ones(seq.nPathways,1);
+  end
+  points{iPt} = s;
+end
+
+y = zeros(nPts,nT);
+n = size(E.Ea{1},1);
+chunks = entryChunks(E,max(1,floor(2e6/(n*max(n,nT)))));
+for iChunk = 1:numel(chunks)
+  ec = chunks{iChunk};
+  Ed0 = entrySlice(E,1,ec);
+  Ed0 = addOffsets(Ed0,Ed0.offCenter);
+  w = reshape(Ed0.w,1,1,[]);
+  sigma_ = reshape(sigma(ec),1,1,[]);
+
+  % detection operator, and free evolution of the two manifolds during
+  % detection (n x nT x K), at the center of the line
+  overlap = permute(Ed0.M,[2 1 3]);  % M(j,i)
+  evolveA = exp(+2i*pi*Ed0.Ea3.*t);
+  evolveB = exp(-2i*pi*Ed0.Eb3.*t);
+
+  for iOff = 1:nOff
+    offset = offsets(iOff)*sigma_;  % MHz, from the center of the line
+    Ed = addOffsets(Ed0,offset(:).');
+    PulseSub = [];
+    if seq.finitePulses, PulseSub = finitePulsePropagators(Ed,seq); end
+    offsetPhase = exp(2i*pi*offset.*t);  % the offset shifts all Eb-Ea by -offset
+
+    for iPt = 1:nPts
+      s = points{iPt};
+      rho = cell(1,numel(s.Tnet));  % one per group of pathways
+      rho(:) = {0};
+      memo = [];
+      for p = 1:seq.nPathways
+        [rhop,~,~,~,memo] = evaluatePathways(Ed,s,p,PulseSub,memo);
+        rho{s.group(p)} = rho{s.group(p)} + s.amplitude(p)*rhop;
+      end
+      for g = 1:numel(rho)
+        V = sum(evolveB.*pagemtimes(rho{g}.*overlap,evolveA),1);  % 1 x nT x K
+        V = w.*V.*offsetPhase;
+        if lineDecay
+          % the detected coherence has order -1, so Tnet decreases with t
+          V = V.*exp(-(pi*sigma_.*(s.Tnet(g)-t)).^2);
+        end
+        y(iPt,:) = y(iPt,:) + offsetWeights(iOff)*sum(V,3);
+      end
+    end
+  end
+end
+
+% Relaxation of the detected electron coherence, the same for all pathways
+y = y.*exp(-pRates(1,end)*t);
+
+if numel(stepDims)>1, y = reshape(y,seq.nPointsInc); end
 
 end
 

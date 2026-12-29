@@ -28,6 +28,7 @@ P180.Flip = pi;
 Exp.Sequence = {P90 0.2 P180 0.2};
 Exp.DetWindow = [-0.004 0.004];
 
+Opt.Method = 'fullspace';
 Opt.GridSize = 7;
 
 % (1)
@@ -61,7 +62,6 @@ Exp.tau = 0.12;
 Exp.T = 0.1;
 Exp.dt = 0.1;
 Exp.nPoints = 10;
-Opt.Method = 'fullspace';
 SysR = Sys;
 SysR.T2 = 0.5;
 [~,yScalar] = saffron(SysR,Exp,Opt);

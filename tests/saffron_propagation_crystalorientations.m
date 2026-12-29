@@ -15,17 +15,19 @@ Exp.nPoints = 10;
 Exp.Field = 350;  % mT
 
 Exp.DetWindow = [-0.05 0.05];  % µs
+Exp.DetTimeStep = 1.075e-4;  % µs
 Exp.mwFreq = 9.3;  % GHz
 
 Exp.MolFrame = [0 0 0];
 Exp.SampleFrame = [0 -pi/2 0];
-[x1, y1] = saffron(Sys,Exp);
+Opt.Method = 'fullspace';
+[x1, y1] = saffron(Sys,Exp,Opt);
 
 data.x1 = x1;
 data.y1 = y1;
 
 Exp.SampleFrame = [0 -pi/2 0; 0 0 0];
-[x2, y2] = saffron(Sys,Exp);
+[x2, y2] = saffron(Sys,Exp,Opt);
 
 data.x2 = x2;
 data.y2 = y2;

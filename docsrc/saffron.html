@@ -585,7 +585,7 @@ To remove all signal that does not depend on a pulse, as with a pulse switched o
 <div class="optiondescr">
 The field <code>DetWindow</code> controls detection and is given in microseconds.
 The zero-time of the detection is taken as the end of the last element in <code>Exp.Sequence</code>.
-The default is <code>0</code>, a single point at the end of the sequence. Single points, at the end of the sequence or shifted from it, work with both methods. Transients, and <code>'sequence'</code> (see below), use the <em>full-space</em> method.
+The default is <code>0</code>, a single point at the end of the sequence. Single points and transients work with both methods (transients with RF pulses only with the <em>full-space</em> method). <code>'sequence'</code> (see below) uses the <em>full-space</em> method.
 
 <p>
 <img src="img/detection_windows.png" width="600">
@@ -699,8 +699,9 @@ Time step for detection in the detection window (<code>DetWindow</code>), in mic
 The signal is computed directly at these time points, so a larger step makes the simulation faster without making it less accurate.
 If the length of the detection window is not a multiple of <code>DetTimeStep</code>, the step is shortened slightly, so that the points are evenly spaced and the last point falls on the end of the window.
 <p>
-If <code>DetTimeStep</code> is not given, it is set to about a quarter of the period of the highest pulse frequency in the simulation frame (a multiple of <code>Opt.IntTimeStep</code>).
-If both are given, <code>DetTimeStep</code> must be a multiple of <code>Opt.IntTimeStep</code>.
+If <code>DetTimeStep</code> is not given, it is 0.001 (1 ns), which is short enough for signals with frequencies up to 500 MHz in the detection frame (<code>DetFreq</code>). If a pulse frequency differs by more than 250 MHz from <code>DetFreq</code>, a quarter of the period of the largest difference is used instead. Give a shorter step for wider spectra, e.g. with large g anisotropy at high fields and short or ideal pulses.
+In the <em>full-space</em> method, the default is shortened to a multiple of <code>Opt.IntTimeStep</code> if this is given, and is shorter with <code>DetIntegrate</code>, for an accurate integral. The <em>subspace</em> method has no integration time step and ignores <code>Opt.IntTimeStep</code>.
+In the <em>full-space</em> method, <code>DetTimeStep</code> must be a multiple of <code>Opt.IntTimeStep</code> if both are given.
 </p>
 </div>
 
@@ -954,6 +955,9 @@ How the subspace method computes dimensions in which delays change by fixed step
 <p>
 With <code>'auto'</code>, signals with up to 64 points are computed point by point, and otherwise <code>saffron</code> uses whichever it estimates to be faster. The effort of binning grows steeply with the number of delays between pulses that change: e.g. for 2D-CP (four changing delays) and larger spin systems, point by point is faster. Binning is possible for at most two dimensions and at most four changing delays between pulses. <code>info.binnedDims</code> lists the binned dimensions.
 </p>
+<p>
+A transient (see <code>Exp.DetWindow</code>) counts as an additional dimension after the indirect dimensions, also for <code>Opt.Binning</code> and <code>info.binnedDims</code>. With <code>'auto'</code>, simulations of transients are not binned. The transient is then computed exactly and in one go, which is fast also for many time points. Binning can be faster for long indirect dimensions, but is less accurate: errors can reach 10% of the signal maximum.
+</p>
 <pre class="matlab">
 Opt.Binning = false;          % all dimensions point by point (exact)
 Opt.Binning = [true false];   % first dimension binned, second point by point
@@ -962,7 +966,7 @@ Opt.Binning = [true false];   % first dimension binned, second point by point
 
 <div class="optionfield"><code>Expand</code></div>
 <div class="optiondescr">
-Expansion factor of the subspace method for binned dimensions (see <code>Binning</code>), a non-negative integer. The signal is computed via a frequency-domain buffer that is 2<sup><code>Expand</code></sup> times longer than the signal along each binned dimension. The higher the factor, the more accurate the simulation, but the more memory and time it needs, especially for 2D simulations. Default values are 6 for one binned dimension and 2 for two.
+Expansion factor of the subspace method for binned dimensions (see <code>Binning</code>), a non-negative integer. The signal is computed via a frequency-domain buffer that is 2<sup><code>Expand</code></sup> times longer than the signal along each binned dimension. The higher the factor, the more accurate the simulation, but the more memory and time it needs, especially for 2D simulations. Default values are 6 for one binned dimension and 2 for two (up to 4 if one of them is a transient).
 </div>
 
 <p>
@@ -1011,6 +1015,7 @@ Accurate results are obtained for an integration time step that corresponds to a
 <p>
 User-provided integration time steps must at least fulfill the Nyquist criterion, or an error is thrown.
 For integration time steps larger than the recommended ones, a warning is printed to the command line.
+For each pulse, the step is shortened slightly if needed, so that the pulse lasts exactly <code>tp</code>.
 </p>
 </div>
 
@@ -1058,7 +1063,7 @@ A structure with additional information:
 <tr><td>RF pulses</td><td>one rectangular RF pulse, with a sweep of <code>Exp.rfFreq</code> or of the frequency of the RF pulse; no electron coherence during the RF pulse (select the pathways with <code>Exp.Pathways</code>); random RF phase; the RF pulse changes nuclear populations and the nuclear coherences created by the microwave pulses; rotating-wave approximation for the RF field, with an error where it is not accurate enough; hyperfine enhancement (<code>Opt.rfEnhancement</code>)</td><td>yes; rotating-wave approximation for the RF field where it is accurate, otherwise time steps (see <code>Opt.SimFreq</code>); random or fixed RF phase (<code>Exp.rfPhaseLocked</code>); hyperfine enhancement (<code>Opt.rfEnhancement</code>)</td></tr>
 <tr><td>Indirect dimensions</td><td>delays, moving pulses (<code>Position</code>), pulse flip angle, phase, length, frequency and amplitude, RF frequency; pulses must not cross</td><td>any field, also frequency bands and user-defined waveforms; pulses may cross</td></tr>
 <tr><td>Pathways, phase cycles</td><td>yes</td><td>yes</td></tr>
-<tr><td>Detection</td><td>single point (<code>DetWindow</code> a single number, or two equal numbers), <i>&Scirc;</i><sub>+</sub>, any detection frame (<code>DetFreq</code>)</td><td>also transients, <code>'sequence'</code>, other detection operators, echo integration</td></tr>
+<tr><td>Detection</td><td>single points and, without RF pulses, transients (<code>DetWindow</code>), <i>&Scirc;</i><sub>+</sub>, any detection frame (<code>DetFreq</code>)</td><td>also transients with RF pulses, <code>'sequence'</code>, other detection operators, echo integration</td></tr>
 <tr><td>Relaxation</td><td>scalar <code>T1</code>, <code>T2</code>, as decays during the delays, per element of the sequence</td><td>scalar or matrix <code>T1</code>, <code>T2</code>, <code>eqState</code>, per element of the sequence</td></tr>
 <tr><td>Initial state (<code>initState</code>)</td><td>electron spin only, powders</td><td>yes</td></tr>
 <tr><td>Resonator</td><td>no</td><td>yes</td></tr>

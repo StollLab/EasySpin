@@ -18,6 +18,7 @@ Pulse.Flip = pi/2;
 Exp.Field = mhz2mt(9500);  % mT
 Exp.MolFrame = [0 0 0];  % single orientation
 Exp.DetWindow = [0 0.05];  % µs
+Exp.DetTimeStep = 1e-4;  % µs
 Exp.DetOperator = {'+1','z1'};
 Exp.DetFreq = 9.5;  % GHz
 

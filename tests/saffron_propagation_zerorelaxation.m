@@ -15,6 +15,7 @@ Exp.Field = mhz2mt(9500);  % mT, resonance field for g = gfree
 Exp.MolFrame = [0 0 0];  % single orientation
 Exp.DetWindow = [0 0.1];  % µs
 
+Opt.Method = 'fullspace';
 Opt.SimFreq = 9.4;
 
 [~,y0] = saffron(Sys,Exp,Opt);

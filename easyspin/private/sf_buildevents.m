@@ -14,6 +14,9 @@
 %                           'sequence' for the whole sequence
 %       mwFreq              microwave carrier frequency (GHz), optional
 %       DetTimeStep         detection time step (µs), optional
+%       DetFreq             detection frame frequency (GHz), optional;
+%                           used for the default of DetTimeStep
+%       DetIntegrate        true to integrate the transient, optional
 %       mwPolarization      'linear' (default) or 'circular'
 %       ResonatorFrequency, ResonatorQL, FrequencyResponse, ResonatorMode
 %                           resonator, see resonator()
@@ -252,38 +255,18 @@ end
 %-------------------------------------------------------------------------------
 logmsg(1,'  determining simulation frame frequency');
 
-if isfield(Exp,'mwFreq')
-  freqShift = Exp.mwFreq;
-else
-  freqShift = 0;  % GHz
-end
-
+if noCarrier, mwFreq = 0; else, mwFreq = Exp.mwFreq; end  % GHz
+SimFreq = [];  % default
 if isfield(Opt,'SimFreq')
   % User-provided value for simulation frequency shift; frames rotate in
   % the positive sense (as Exp.DetFreq)
   if ~isscalar(Opt.SimFreq) || ~isreal(Opt.SimFreq) || Opt.SimFreq<0
     error('Opt.SimFreq must be a single nonnegative frequency (in GHz).');
   end
-  frameShift = Opt.SimFreq;
-  freqShift = freqShift - frameShift;
-  
-else
-
-  % Determine minimum frequency used by microwave pulses (RF pulses don't
-  % determine the frame)
-  minFreq = inf;
-  for k = find(~isRF)
-    minFreq = min(minFreq,freqShift+min(Program.Pulses{k}.Frequency/1e3));  % MHz -> GHz
-  end
-  
-  % Have at least 2 GHz difference to the lowest frequency (for the frame shift)
-  % Only shift down, not up - if lab frame frequencies exist that are < 2 GHz,
-  % simulate in the lab frame
-  limFreq = 2;  % GHz
-  if isinf(minFreq), minFreq = freqShift; end  % no microwave pulses
-  frameShift = max(floor(minFreq-limFreq),0);
-  freqShift = freqShift - frameShift;
+  SimFreq = Opt.SimFreq;
 end
+[frameShift,NyquistTime,RefIntTimeStep] = sf_simframe(Program,mwFreq,SimFreq);
+freqShift = mwFreq - frameShift;  % GHz
 
 Setup.FrameShift = frameShift;
 
@@ -300,21 +283,14 @@ end
 % compute a new one
 logmsg(1,'  determining minimal required time step');
 
-% Determine maximum frequency used by microwave pulses (relative to sim freq)
-maxFreq = -inf;
-for k = find(~isRF)
-  pulseFreq = Program.Pulses{k}.Frequency/1e3;  % MHz -> GHz
-  maxFreq = max(max(abs(freqShift+pulseFreq)),maxFreq);  % pulses can be below the simulation frame
+% Default detection time step. An integrated transient (Exp.DetIntegrate) is
+% summed over the detected points, so its accuracy depends on the step: use
+% a finer one.
+if isfield(Exp,'DetIntegrate') && Exp.DetIntegrate
+  RefDetTimeStep = 25*RefIntTimeStep;
+else
+  RefDetTimeStep = sf_dettimestep(Program,Exp);
 end
-
-if isinf(maxFreq), maxFreq = abs(freqShift); end  % no microwave pulses
-NyquistFreq = 2*maxFreq;
-NyquistTime = 1/NyquistFreq/1000; % Time Step is in microseconds and Frequencies in GHz
-
-IntStepFactor = 50; % control the size of the integration time step - 1/x of Nyquist
-DetStepFactor = IntStepFactor/2; % gets the scaling factor for the detection time step (approx. 1/2 the size of the Nyquist step), in terms of multiples of integration time step
-RefIntTimeStep = round(NyquistTime/IntStepFactor,2,'significant'); % The default integration time step
-RefDetTimeStep = DetStepFactor*RefIntTimeStep; % The default dection time step
 
 % Validate time step
 if isfield(Opt,'IntTimeStep') && ~isfield(Exp,'DetTimeStep')
@@ -322,7 +298,7 @@ if isfield(Opt,'IntTimeStep') && ~isfield(Exp,'DetTimeStep')
   if Opt.IntTimeStep > NyquistTime
     errMsg = ['Your integration time step (Opt.IntTimeStep) does not fulfill the Nyquist criterion for the pulses you provided. For best results, change it to ' num2str(RefIntTimeStep, '%10.1e') ' µs or less.'];
     error(errMsg);
-  elseif Opt.IntTimeStep > NyquistTime/(1/2*IntStepFactor)
+  elseif Opt.IntTimeStep > 2*RefIntTimeStep
     warnMsg = ['Although your integration time step (Opt.IntTimeStep) fulfills the Nyquist criterion for the pulses you provided, it might not be small enough for accurate results. You might want to change it to ' num2str(RefIntTimeStep, '%10.1e') ' µs or less.'];
     warning(warnMsg);
   end
@@ -330,15 +306,16 @@ if isfield(Opt,'IntTimeStep') && ~isfield(Exp,'DetTimeStep')
   % largest multiple of the integration time step that does not exceed
   % the default detection time step
   logmsg(1,'  automatically assuming a suitable detection time step');
-  Exp.DetTimeStep = max(1,floor(RefDetTimeStep/Opt.IntTimeStep))*Opt.IntTimeStep;
+  Exp.DetTimeStep = max(1,floor(RefDetTimeStep/Opt.IntTimeStep+1e-9))*Opt.IntTimeStep;
 
-elseif ~isfield(Opt,'IntTimeStep') && isfield(Exp,'DetTimeStep')
+elseif ~isfield(Opt,'IntTimeStep')
   
-  logmsg(1,'  computing an integration time step that fits the provided Exp.DetTimeStep');
-  factor = ceil(Exp.DetTimeStep/RefIntTimeStep);
+  if ~isfield(Exp,'DetTimeStep'), Exp.DetTimeStep = RefDetTimeStep; end
+  logmsg(1,'  computing an integration time step that fits the detection time step');
+  factor = max(1,ceil(Exp.DetTimeStep/RefIntTimeStep-1e-9));
   Opt.IntTimeStep = Exp.DetTimeStep/factor; 
   
-elseif isfield(Opt,'IntTimeStep') && isfield(Exp,'DetTimeStep')
+else
   
   ratio = Exp.DetTimeStep/Opt.IntTimeStep;
   if round(ratio)<1 || abs(ratio-round(ratio)) > 1e-9*ratio
@@ -349,17 +326,11 @@ elseif isfield(Opt,'IntTimeStep') && isfield(Exp,'DetTimeStep')
   if Opt.IntTimeStep > NyquistTime
     errMsg = ['Your integration time step (Opt.IntTimeStep) does not fulfill the Nyquist criterion for the pulses you provided. For best results adapt it to ' num2str(RefIntTimeStep, '%10.1e') ' µs or less.'];
     error(errMsg);
-  elseif Opt.IntTimeStep > NyquistTime/(2/3*IntStepFactor)
+  elseif Opt.IntTimeStep > 1.5*RefIntTimeStep
     warnMsg = ['Although your integration time step (Opt.IntTimeStep) fulfills the Nyquist criterion for the pulses you provided, it might not be small enough for accurate results. You might want to adapt it to ' num2str(RefIntTimeStep, '%10.1e') ' µs or less.'];
     warning(warnMsg);
   end
  
-else
-  
-  logmsg(1,'  automatically assuming a suitable integration time step');
-  Opt.IntTimeStep = RefIntTimeStep;
-  Exp.DetTimeStep = RefDetTimeStep;
-  
 end
 
 Setup.IntTimeStep = Opt.IntTimeStep;
@@ -401,7 +372,6 @@ if includeResonator
   Settings.Resonator = {Exp.mwFreq,Resonator.Arg1,Resonator.Arg2,Resonator.Arg3};
 end
 Settings.Mixer = Opt;
-Settings.Mixer.dt = Opt.IntTimeStep;
 Settings.rfGammaRef = Sim.rfGammaRef;
 % In the lab frame with the hyperfine enhancement, the RF operator
 % includes the electron magnetic moment, so the sampling of the RF field
@@ -698,7 +668,7 @@ end
 %       frameShift         simulation frame frequency (GHz)
 %       Resonator          arguments of resonator() after the waveform, cell
 %                          array; empty without resonator
-%       Mixer              options for rfmixer()
+%       Mixer              options for rfmixer(), except the time step dt
 %       rfGammaRef         gyromagnetic ratio (MHz/mT) for RF pulses without
 %                          B2, can be empty
 %       maxTransitionFreq  see rfTimeStep
@@ -729,7 +699,14 @@ if Pulse.isRF
   Wave.TimeStep = rfTimeStep(Pulse,Settings.DetTimeStep);
   [Wave.FrameOffset,Wave.FrameFreq,Wave.FrameBand] = rfFrameParameters(Pulse);
 end
+% Finite microwave pulses last exactly tp: a whole number of steps, slightly
+% shorter than IntTimeStep if needed. Pulses shorter than IntTimeStep keep
+% it, and give an error in sf_propagate.
+if ~Pulse.isRF && ~isIdeal && ~isfield(Pulse,'IQ') && Pulse.tp>=Settings.IntTimeStep
+  Wave.TimeStep = Pulse.tp/ceil(Pulse.tp/Settings.IntTimeStep-1e-9);
+end
 Pulse.TimeStep = Wave.TimeStep;
+Settings.Mixer.dt = Wave.TimeStep;
 startPhase = Pulse.Phase;
 if isfield(Pulse,'IQ'), startPhase = 0; end  % Pulse.Phase does not apply to user-defined waveforms
 for iStep = 1:size(phases,1)

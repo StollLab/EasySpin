@@ -36,6 +36,7 @@ Opt.Relaxation = 1;
 
 Exp.mwPolarization = 'circular';
 Exp.DetWindow = 0;
+Exp.DetTimeStep = 1e-4;  % µs
 signalEnd = saffron(Sys,Exp,Opt);
 
 Exp.DetWindow = 'sequence';

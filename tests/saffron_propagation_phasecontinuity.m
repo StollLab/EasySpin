@@ -41,6 +41,7 @@ ok(end+1) = phasediff(phi,phi(1)) < tol;
 % its middle, otherwise the pulses lag by pi*carrierfrequency*dt)
 Exp.DetWindow = [-0.002 0.002];
 Exp.Sequence = {P90 tau(1) P180 tau(1)+P90.tp/2};
+OptFixed.Method = 'fullspace';
 OptFixed.IntTimeStep = 5e-6;  % µs
 SimFreqFixed = [6 8.5];  % GHz, 3.5 and 1 GHz below Exp.mwFreq
 phi = zeros(1,numel(SimFreqFixed));

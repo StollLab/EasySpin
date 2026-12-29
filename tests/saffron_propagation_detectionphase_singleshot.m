@@ -14,6 +14,7 @@ Exp.mwFreq = 9.5;
 Exp.Field = mhz2mt(9500);  % mT, resonance field for g = gfree
 Exp.MolFrame = [0 0 0];  % single orientation
 Exp.DetWindow = 'sequence';
+Exp.DetTimeStep = 1e-4;  % µs
 
 % Test 1 - comparison for default detection operator
 s1_nodetectionphase = saffron(Sys,Exp);

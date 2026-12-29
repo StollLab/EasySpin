@@ -88,11 +88,11 @@
 %             of the sequence (EchoTimes, µs, NaN without echo), the
 %             number of resonance offsets in the average over the
 %             inhomogeneous line (nOffsets, subspace), the binned
-%             dimensions (binnedDims, subspace), and the number of RF
-%             field directions in the average over them in powders
-%             (nRFDirections, ENDOR), and the largest error of the
-%             rotating-wave approximation of the RF pulses (rfRWAError,
-%             ENDOR)
+%             dimensions (binnedDims, subspace; the transient is the
+%             last), the number of RF field directions in the average over
+%             them in powders (nRFDirections, ENDOR), and the largest error
+%             of the rotating-wave approximation of the RF pulses
+%             (rfRWAError, ENDOR)
 
 function varargout = saffron(Sys,Exp,Opt)
 
@@ -474,7 +474,7 @@ simulate = @(Sys,Exp,Opt) saffron_single(Sys,Exp,Opt,Sim);
 % Axes, output arrangement, processing
 %===============================================================================
 x = {Program.Dims.axis};
-if ~subspaceEngine && isfield(info,'transientAxis') && ~isempty(info.transientAxis)
+if ~isempty(info.transientAxis)
   x{end+1} = info.transientAxis;
 end
 if isscalar(x), x = x{1}; end
@@ -496,7 +496,7 @@ if ~isempty(pathwaySeq)
   symbols = '-0+';
   info.Pathways = reshape(symbols(co(idx,:)+2),size(co));
 end
-if isfield(info,'transientAxis'), info = rmfield(info,'transientAxis'); end
+info = rmfield(info,'transientAxis');
 if isfield(info,'decayRates')
   decayAdded = ~isempty(info.decayRates) && any(info.decayRates(:)>0);
 else

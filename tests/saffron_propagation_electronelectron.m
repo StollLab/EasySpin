@@ -24,6 +24,7 @@ Opt.IntTimeStep = 0.0001; % µs
 Exp.mwFreq = 33.5;
 Exp.MolFrame = [0 0 0];  % single orientation
 Exp.DetWindow = 'sequence';
+Exp.DetTimeStep = 1e-4;  % µs
 Exp.DetPhase = 0;
 
 % Options ---------------------------

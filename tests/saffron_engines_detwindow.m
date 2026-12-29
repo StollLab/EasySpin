@@ -9,7 +9,7 @@ function ok = test()  %#ok<FNDEF>
 % - the shift takes the relaxation setting of the last delay
 %   (Opt.Relaxation)
 % - echo times stay relative to the end of the sequence
-% - transients and 'sequence' need the full-space engine
+% - 'sequence' needs the full-space engine
 % - errors: invalid windows, detection points in a pulse
 
 Sys.g = 2.005;
@@ -108,14 +108,12 @@ yOff = saffron(SysR,E,setfield(OptOff,'Method','subspace')); %#ok<SFLD>
 yOffFull = saffron(SysR,E,setfield(full,'Relaxation',OptOff.Relaxation)); %#ok<SFLD>
 ok(end+1) = areequal(yOn,yOff*exp(-0.25/SysR.T2),1e-12,'rel') && areequal(yOff,yOffFull,1e-4,'rel');
 
-% Transients and detection during the whole sequence: full-space engine
+% Detection during the whole sequence: full-space engine
 E = Exp;
 E.Sequence = {p90 0.2 p180 0.2};
 E.DetWindow = 'sequence';
 [~,~,info] = saffron(Sys,E,rmfield(full,'Method'));
 ok(end+1) = strcmp(info.Method,'fullspace') && contains(info.MethodReason,'whole sequence');
-E.DetWindow = [-0.01 0.01];
-ok(end+1) = throwsError(@()saffron(Sys,E,sub),'transient detection');
 
 % A detection point before the last delay, or before a final pulse: error
 % in both engines

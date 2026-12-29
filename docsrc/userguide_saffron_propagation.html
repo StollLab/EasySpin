@@ -37,11 +37,11 @@ If you have not read the first part of the guide yet, it can be found <a class="
 </p>
 
 <p>
-The fast <em>subspace</em> method handles one electron spin with S = 1/2, with or without nuclei, with ideal or rectangular pulses and a single detection point at the end of the sequence. For everything else, <a class="esf" href="saffron.html">saffron</a> uses the <em>full-space</em> method, for example for
+The fast <em>subspace</em> method handles one electron spin with S = 1/2, with or without nuclei, with ideal or rectangular pulses and detection of single points or transients after the last pulse. For everything else, <a class="esf" href="saffron.html">saffron</a> uses the <em>full-space</em> method, for example for
 </p>
 <ul>
 <li>shaped and frequency-swept pulses, and user-defined waveforms</li>
-<li>detection of transients, or during the whole sequence, and detection of other quantities than the electron coherence</li>
+<li>detection during the whole sequence, and detection of other quantities than the electron coherence</li>
 <li>several electron spins and high spins</li>
 <li>transition-selective relaxation times, and relaxation during selected elements of the sequence</li>
 <li>non-equilibrium initial states</li>
@@ -106,7 +106,7 @@ We added three lines: <code>p90.tp</code>, <code>Exp.mwFreq</code> and <code>Exp
 </p>
 
 <p>
-<code>p90.tp</code> gives the pulses a length. With <code>Exp.mwFreq</code> we tell <a class="esf" href="saffron.html">saffron</a> the carrier frequency for these monochromatic pulses (frequency-swept pulses will be discussed later), and with <code>Exp.DetWindow</code> we request a detection window with a width of 200 ns, centered around the end of the second &tau; period. The detection window is what needs the <em>full-space</em> method here.
+<code>p90.tp</code> gives the pulses a length. With <code>Exp.mwFreq</code> we tell <a class="esf" href="saffron.html">saffron</a> the carrier frequency for these monochromatic pulses (frequency-swept pulses will be discussed later), and with <code>Exp.DetWindow</code> we request a detection window with a width of 200 ns, centered around the end of the second &tau; period. Both methods can simulate this experiment; <a class="esf" href="saffron.html">saffron</a> uses the faster <em>subspace</em> method, unless you set <code>Opt.Method = 'fullspace'</code>.
 </p>
 
 <p>

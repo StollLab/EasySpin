@@ -19,6 +19,11 @@
 %     3  any other parameter of the pulses or delays, computed point by
 %        point from the pulse program at each point (sf_programpoint)
 %
+%   Transient detection adds a dimension of kind 1 after the indirect
+%   dimensions: the spins evolve freely during detection, so the signal at
+%   detection time t is that of a sequence whose last interval is longer
+%   by t.
+%
 %   Coherence transfer pathways are coded per interval as 1 = alpha
 %   population, 2 = beta population, 3 = +1 coherence, 4 = -1 coherence.
 %
@@ -29,9 +34,10 @@
 %                        and receiver phase (radians), checked by saffron
 %       DetPhase         detection phase (radians), default 0
 %       mwFreq           microwave carrier frequency (GHz), optional
-%       DetWindow        detection window: a single point shifts the end of
-%                        the last interval; also used for Exp.Pathways =
-%                        'echo' (transients need the full-space engine)
+%       DetWindow        detection window: its start shifts the end of the
+%                        last interval; also used for Exp.Pathways = 'echo'
+%       DetTimeStep      time step (µs) of transients, optional, default
+%                        from sf_dettimestep
 %       DetOperator, DetIntegrate, DetFreq, ResonatorFrequency,
 %       ResonatorQL, FrequencyResponse, rfPhaseLocked
 %                        only checked for unsupported features (DetFreq
@@ -51,7 +57,7 @@
 %       idealPulses      true: finite pulses treated as ideal (input)
 %       t                delay after each pulse (µs), 1xN; the last one
 %                        includes the shift of the detection point
-%                        (Exp.DetWindow)
+%                        (start of Exp.DetWindow)
 %       tRelax           part of t with relaxation on (µs), 1xN
 %       delayInterval    interval of each delay in Exp.Sequence (0: before
 %                        the first pulse)
@@ -64,7 +70,10 @@
 %                        point, at the first point
 %       tLengthChange    its change along each dimension, cell array with
 %                        one row vector (one value per point) per dimension
-%       nPoints, kind    number of points and kind (1, 2, 3) of each dimension
+%       nPoints, kind    number of points and kind (1, 2, 3) of each
+%                        dimension, including that of the transient
+%       transientAxis    detection times (µs) of a transient, relative to
+%                        the end of the sequence; empty for a single point
 %       prePulseDims     dimensions that only change delays before the first
 %                        pulse (no effect on the initial state -Sz; the
 %                        subspace engine rejects them)
@@ -242,19 +251,23 @@ elseif isnumeric(Exp.DetWindow)
 else
   detWindow = [];
 end
-% A single detection point (scalar Exp.DetWindow, or two equal values) is
-% supported: it shifts the end of the last interval by detShift, so the
-% delays after the last pulse get longer (or shorter, for a negative
-% shift; saffron checks that the point stays after the last pulse).
-% Transients and 'sequence' need the full-space engine.
+% The start of the detection window shifts the end of the last interval by
+% detShift, so the delays after the last pulse get longer (or shorter, for a
+% negative shift; saffron checks that the window starts after the last
+% pulse). A window with different start and end gives a transient, a single
+% number (or two equal ones) a single point.
+sequence.transientAxis = [];
 if isempty(detWindow)
   reasons{end+1} = 'detection during the whole sequence (Exp.DetWindow = ''sequence'')';
   detShift = 0;
-elseif detWindow(1)~=detWindow(2)
-  reasons{end+1} = 'transient detection (Exp.DetWindow)';
-  detShift = 0;
 else
   detShift = detWindow(1);
+  if detWindow(2)>detWindow(1)
+    sequence.transientAxis = transientAxis(detWindow,Exp,Program);
+    if any(isRF)
+      reasons{end+1} = 'transient detection with RF pulses (Exp.DetWindow)';
+    end
+  end
 end
 if isfield(Exp,'DetOperator') && ~isempty(Exp.DetOperator)
   reasons{end+1} = 'detection operators (Exp.DetOperator)';
@@ -414,17 +427,29 @@ nPathways = size(ctp,1);
 % sequence. The shift takes the relaxation setting of the delay it
 % changes, as in the full-space engine: the last element of the sequence
 % if it is a delay, otherwise the last delay (or, without delays, on if
-% relaxation is on anywhere).
-if detShift~=0
-  if ~isPulse(end)
-    shiftRelaxed = relaxed(end);
-  elseif ~isempty(idxDelay)
-    shiftRelaxed = relaxed(idxDelay(end));
-  else
-    shiftRelaxed = any(relaxed);
-  end
-  sequence.t(nPulses) = sequence.t(nPulses) + detShift;
-  sequence.tRelax(nPulses) = sequence.tRelax(nPulses) + shiftRelaxed*detShift;
+% relaxation is on anywhere). The same applies to the transient.
+if ~isPulse(end)
+  detRelaxed = relaxed(end);
+elseif ~isempty(idxDelay)
+  detRelaxed = relaxed(idxDelay(end));
+else
+  detRelaxed = any(relaxed);
+end
+sequence.t(nPulses) = sequence.t(nPulses) + detShift;
+sequence.tRelax(nPulses) = sequence.tRelax(nPulses) + detRelaxed*detShift;
+
+% Transient: the last interval gets longer by one time step per point
+if ~isempty(sequence.transientAxis)
+  tDet = sequence.transientAxis - detShift;  % from the start of the window
+  lastInterval = double((1:nPulses).'==nPulses);
+  sequence.nPoints(end+1) = numel(tDet);
+  sequence.kind(end+1) = 1;
+  sequence.kind1Dims(end+1) = numel(sequence.kind);
+  sequence.incScheme(:,end+1) = lastInterval;
+  sequence.incSchemeRelax(:,end+1) = lastInterval*detRelaxed;
+  sequence.dt(end+1) = tDet(2);
+  sequence.nPointsInc(end+1) = numel(tDet);
+  sequence.tLengthChange{end+1} = tDet;
 end
 
 % Block information for left and right propagation
@@ -496,6 +521,31 @@ sequence.nPathways = numel(prefactor);
 
 reasons = unique(reasons,'stable');
 
+end
+
+%-------------------------------------------------------------------------------
+% transientAxis  Detection times of a transient
+%
+%   t = transientAxis(detWindow,Exp,Program)
+%
+%   Input:
+%     detWindow  detection window [start end] (µs) relative to the end of
+%                the sequence
+%     Exp        experiment; uses DetTimeStep, mwFreq, DetFreq
+%     Program    pulse program, from sf_pulseprogram
+%
+%   Output:
+%     t          evenly spaced times (µs) from start to end, with steps of
+%                Exp.DetTimeStep, or slightly shorter ones if the window is
+%                not a multiple of it, as in the full-space engine
+function t = transientAxis(detWindow,Exp,Program)
+if isfield(Exp,'DetTimeStep')
+  dt = Exp.DetTimeStep;
+else
+  dt = sf_dettimestep(Program,Exp);
+end
+nSteps = ceil(diff(detWindow)/dt-1e-9);
+t = linspace(detWindow(1),detWindow(2),nSteps+1);
 end
 
 %-------------------------------------------------------------------------------

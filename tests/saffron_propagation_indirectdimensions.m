@@ -28,6 +28,7 @@ Chirp180.Frequency = [-300 300];
 
 Exp.Sequence = {Chirp90 0.25 Chirp180 0.25};
 Exp.DetWindow = [-0.05 0.05] + Chirp180.tp;
+Exp.DetTimeStep = 8e-5;  % µs
 Exp.DetPhase = 0;
 
 Exp.nPoints = 2;

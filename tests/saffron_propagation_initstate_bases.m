@@ -16,6 +16,7 @@ Exp.Field = 340;
 Exp.mwFreq = 9.5;
 Exp.MolFrame = [0 0 0];  % single orientation
 Exp.DetWindow = [0 0.05];  % µs
+Opt.Method = 'fullspace';
 Opt.IntTimeStep = 5e-4;
 Opt.SimFreq = 9.48;
 

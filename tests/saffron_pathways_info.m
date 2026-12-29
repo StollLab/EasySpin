@@ -40,14 +40,13 @@ Ee.Pathways = info.Pathways;
 [~,yExplicit] = saffron(Sys,Ee);
 ok(4) = abs(yCycle)>0.1 && areequal(yExplicit,yCycle,1e-10,'rel');
 
-% Echoes within a transient window (full-space engine)
+% Echoes within a transient window
 Et = Exp;
 Et.DetWindow = [0 2];  % µs
 Et.DetTimeStep = 0.01;  % µs
 Et.Pathways = 'echo';
 [~,~,info] = saffron(Sys,Et);
-ok(5) = strcmp(info.Method,'fullspace') && ...
-  isequal(info.Pathways,['+0-'; '-+-'; '0+-'; '++-']) && ...
+ok(5) = isequal(info.Pathways,['+0-'; '-+-'; '0+-'; '++-']) && ...
   areequal(info.EchoTimes,[0.1; 0.4; 0.5; 0.6],1e-12,'abs');
 
 % Predefined experiment: its pathway

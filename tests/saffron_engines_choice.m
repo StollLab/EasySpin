@@ -31,12 +31,12 @@ E.Sequence = {chirp 0.2 p90 0.1};
 [~,~,info] = saffron(Sys,E);
 ok(2) = strcmp(info.Method,'fullspace') && contains(info.MethodReason,'shaped');
 
-% transient detection: propagation
+% detection of another operator: propagation
 E = Exp;
 E.Sequence = {p90 0.1 p90 0.1};
-E.DetWindow = [-0.01 0.01];
+E.DetOperator = {'z1'};
 [~,~,info] = saffron(Sys,E,struct('IntTimeStep',1e-4));
-ok(3) = strcmp(info.Method,'fullspace') && contains(info.MethodReason,'DetWindow');
+ok(3) = strcmp(info.Method,'fullspace') && contains(info.MethodReason,'DetOperator');
 
 % explicit pathways with an unsupported feature: error naming it
 E = Exp;

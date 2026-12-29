@@ -28,6 +28,7 @@ Pulse2.Frequency = [-300 300];
 
 Exp.Sequence = {Pulse1 0.25 Pulse2 0.25};
 Exp.DetWindow = [-0.05 0.05] + Pulse2.tp;
+Exp.DetTimeStep = 5e-5;  % µs
 Exp.DetPhase = 0;
 
 Opt.GridSize = 7;

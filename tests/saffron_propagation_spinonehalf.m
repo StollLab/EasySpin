@@ -23,6 +23,7 @@ Exp.mwFreq = 33.5;
 Exp.Field = mhz2mt(33500);  % mT, resonance field for g = gfree
 Exp.MolFrame = [0 0 0];  % single orientation
 Exp.DetWindow = 'sequence';
+Exp.DetTimeStep = 1e-4;  % µs
 
 % Detection -------------------------
 Exp.DetOperator = {'z1','+1'};

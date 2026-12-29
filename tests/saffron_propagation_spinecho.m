@@ -33,6 +33,7 @@ Exp.Sequence = {Pulse1 tau Pulse2 tau};
 
 % Define detection
 Exp.DetWindow = [-0.05 0.05] + Pulse2.tp;
+Exp.DetTimeStep = 8e-5;  % µs
 Exp.DetPhase = 0;
 
 % Options
