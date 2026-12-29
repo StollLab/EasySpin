@@ -33,6 +33,7 @@ Exp.DetPhase = 0;
 
 Opt.GridSize = 7;
 Opt.SimFreq = 30;
+Opt.Method = 'fullspace';
 
 [x, y] = saffron(Sys,Exp,Opt);
 

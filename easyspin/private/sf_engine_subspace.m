@@ -71,7 +71,9 @@
 %     with the population difference of its two levels (in E.w).
 %   - Ideal microwave pulses give pathway prefactors (sf_parsesequence);
 %     rectangular pulses are exact 2n x 2n propagators at each resonance
-%     offset. Free evolution is a diagonal phase factor.
+%     offset. Shaped pulses, also user-defined waveforms, are trains of short
+%     rotations and free evolutions (shapedPulsePropagator). Free evolution
+%     is a diagonal phase factor.
 %   - Linearly incremented delays: each interval gets longer by a fixed
 %     amount per step (incrementation scheme, seq.incScheme). Along a
 %     binned dimension, the signal
@@ -704,6 +706,9 @@ if sum(seq.binned)==2
 end
 if isfield(Opt,'Expand') && ~isempty(Opt.Expand), expandFactor = Opt.Expand; end
 
+kind3 = find(seq.kind==3);
+if isempty(kind3), seq = pulseSteps(seq,E,Exp); end
+
 if isENDOR
   % RF field amplitude B2 (mT): given, or nominal from the flip angle for
   % the reference nucleus (Sim.rfGammaRef)
@@ -721,7 +726,6 @@ if isENDOR
   [y,nOffsets,info.nRFDirections,info.rfRWAError] = endorSweep(E,seq,rf);
   rates = [];
 else
-  kind3 = find(seq.kind==3);
   if isempty(kind3)
     [y,rates,nOffsets] = pathwaySignal(E,seq,Rel,productRule,expandFactor);
   else
@@ -743,8 +747,10 @@ else
         error('The subspace engine cannot simulate point %d: %s.',iPt,strjoin(reasons,', '));
       end
       seqk.binned = binnedDims(keepDims(seqk.kind1Dims));
+      seqk = pulseSteps(seqk,E,Exp);
       if separatePathways, seqk.outputPathways = seq.outputPathways; end
       [yk{iPt},rates,nOffk] = pathwaySignal(E,seqk,Rel,productRule,expandFactor);
+      yk{iPt} = toDetectionFrame(yk{iPt},seqk,Exp);
       nOffsets = max(nOffsets,nOffk);
     end
     % Assemble: kind-1 dims (and separate pathways) first, then kind-3 dims,
@@ -784,20 +790,8 @@ switch reversedField
     y = (y + y')/2;
 end
 
-% Detection frame (Exp.DetFreq): the signal is computed in the frame rotating
-% at Exp.mwFreq. In a frame rotating at DetFreq, the detected -1 coherence
-% has the phase factor exp(-2i*pi*(DetFreq-mwFreq)*t), with t the time from
-% the start of the sequence to the detection point. The factor is the same
-% for all orientations and field-reversed partners.
-if isfield(Exp,'DetFreq') && ~isempty(Exp.DetFreq) && Exp.DetFreq~=Exp.mwFreq
-  t = seq.tLength;
-  for d = 1:numel(seq.nPoints)
-    t = t + reshape(seq.tLengthChange{d},[ones(1,d-1) seq.nPoints(d) 1]);
-  end
-  detFramePhase = exp(-2i*pi*(Exp.DetFreq-Exp.mwFreq)*1e3*t);  % GHz*µs -> rad
-  if ~separatePathways, detFramePhase = reshape(detFramePhase,size(y)); end
-  y = y.*detFramePhase;
-end
+% With kind-3 dimensions, this is done above for each point
+if isempty(kind3), y = toDetectionFrame(y,seq,Exp); end
 
 % Separate pathways: from the last to the first dimension
 if separatePathways
@@ -812,6 +806,37 @@ end
 S = Sys.S;
 y = y/(prod(2*Sys.I+1)*(4*S*(S+1)*(2*S+1))/6);
 
+end
+
+
+%===============================================================================
+% toDetectionFrame  Transform the signal to the detection frame (Exp.DetFreq)
+%
+%   y = toDetectionFrame(y,seq,Exp)
+%
+%   The signal is computed in the frame rotating at Exp.mwFreq. In a frame
+%   rotating at DetFreq, the detected -1 coherence has the phase factor
+%   exp(-2i*pi*(DetFreq-mwFreq)*t), with t the time from the start of the
+%   sequence to the detection point. The factor is the same for all
+%   orientations and field-reversed partners.
+%
+%   Input:
+%     y    signal over the dimensions of seq, see pathwaySignal
+%     seq  parsed sequence without kind-3 dimensions; uses tLength,
+%          tLengthChange, nPoints, outputPathways
+%     Exp  experiment; uses mwFreq and DetFreq (GHz)
+%
+%   Output:
+%     y    signal in the detection frame
+function y = toDetectionFrame(y,seq,Exp)
+if ~isfield(Exp,'DetFreq') || isempty(Exp.DetFreq) || Exp.DetFreq==Exp.mwFreq, return; end
+t = seq.tLength;
+for d = 1:numel(seq.nPoints)
+  t = t + reshape(seq.tLengthChange{d},[ones(1,d-1) seq.nPoints(d) 1]);
+end
+phaseFactor = exp(-2i*pi*(Exp.DetFreq-Exp.mwFreq)*1e3*t);  % GHz*µs -> rad
+if ~isfield(seq,'outputPathways'), phaseFactor = reshape(phaseFactor,size(y)); end
+y = y.*phaseFactor;
 end
 
 
@@ -987,6 +1012,21 @@ pref = seq.pathwayprefactor(:).*fixedDecay;
 % Transient without binned dimensions
 if ~isempty(seq.transientAxis) && ~any(seq.binned)
   [y,nOff] = transientSignal(E,seq,pref,pRates);
+  return
+end
+
+% Finite pulses, only stepped dimensions: a transient with a single point.
+% This computes the pulse propagators once for all points.
+if seq.finitePulses && nDims>0 && ~any(seq.binned)
+  s = seq;
+  s.kind1Dims(end+1) = numel(seq.kind)+1;
+  s.incScheme(:,end+1) = (1:N).'==N;
+  s.incSchemeRelax(:,end+1) = 0;
+  s.dt(end+1) = 0;
+  s.nPointsInc(end+1) = 1;
+  s.binned(end+1) = false;
+  [y,nOff] = transientSignal(E,s,pref,[pRates zeros(nP,1)]);
+  if nDims==1, y = y(:).'; end
   return
 end
 
@@ -1777,12 +1817,13 @@ end
 %   frame and transformed back to the frame rotating at mwFreq, in which the
 %   free evolution and the detection are computed:
 %   U = exp(-2i*pi*f*tp*Sz)*exp(-2i*pi*Hp*tp). Without pulse term (Flip = 0),
-%   this is the free evolution exp(-2i*pi*H0*tp).
+%   this is the free evolution exp(-2i*pi*H0*tp). Shaped pulses are computed
+%   directly in the frame rotating at mwFreq (shapedPulsePropagator).
 %
 %   Input:
 %     Ed        entry data, with the energies including the resonance
 %               offsets (see addOffsets)
-%     seq       parsed sequence; uses N, isRF, Pulse
+%     seq       parsed sequence, from pulseSteps; uses N, isRF, Pulse
 %
 %   Output:
 %     PulseSub  sub-propagators for all entries, n x n x K, in a cell array
@@ -1796,6 +1837,10 @@ idxa = 1:n; idxb = n+1:2*n;
 Szdiag = [ones(n,1); -ones(n,1)]/2;
 for i = 1:N
   if seq.isRF(i) || seq.Pulse(i).ideal, continue; end
+  if seq.Pulse(i).shaped
+    PulseSub(i,:) = shapedPulsePropagator(Ed,seq.Pulse(i).nu1,seq.Pulse(i).dt);
+    continue
+  end
   tp = seq.Pulse(i).tp;
   % nutation frequency of each transition (MHz): pulse amplitude times the
   % transition moment |<a|S+|b>| (1 for S = 1/2 with all nuclei)
@@ -1828,6 +1873,132 @@ for i = 1:N
   PulseSub{i,2} = U(idxb,idxb,:);
   PulseSub{i,3} = U(idxa,idxb,:)*phaseFactor;
   PulseSub{i,4} = U(idxb,idxa,:)*conj(phaseFactor);
+end
+end
+
+%-------------------------------------------------------------------------------
+% shapedPulsePropagator  Sub-propagators of a shaped microwave pulse
+%
+%   Blocks = shapedPulsePropagator(Ed,nu1,dt)
+%
+%   In the frame rotating at Exp.mwFreq, the Hamiltonian during the pulse is
+%   H = H0 + H1(t), with H0 diagonal and H1 = Re(nu1)*Sx + Im(nu1)*Sy, where
+%   the electron spin operators connect the nuclear states of the two
+%   manifolds via the overlap matrix M. The pulse is divided into steps of
+%   length dt, each with the propagator
+%
+%     exp(-1i*pi*H0*dt) * exp(-2i*pi*H1*dt) * exp(-1i*pi*H0*dt)
+%
+%   (symmetric splitting, error ~ dt^2). So the pulse is a train of ideal
+%   pulses, separated by free evolution. Since M is unitary, the rotation by
+%   the flip angle theta = 2*pi*abs(nu1)*dt about the axis with the phase
+%   phi = angle(nu1) is known analytically. It has the blocks
+%     aa, bb:  cos(theta/2)
+%     ab:      -1i*sin(theta/2)*exp(-1i*phi)*M
+%     ba:      -1i*sin(theta/2)*exp(+1i*phi)*M'
+%   as for ideal pulses (sf_parsesequence).
+%
+%   Input:
+%     Ed      entry data, with the energies including the resonance offsets
+%     nu1     microwave field (MHz) at the middle of each step, in the frame
+%             rotating at Exp.mwFreq, complex, 1 x nSteps
+%     dt      length of the steps (µs)
+%
+%   Output:
+%     Blocks  sub-propagators aa, bb, ab, ba, each n x n x K, 1 x 4 cell array
+function Blocks = shapedPulsePropagator(Ed,nu1,dt)
+
+n = Ed.n;
+moment = 1;  % transition moments |<a|S+|b>|
+if ~isempty(Ed.moment), moment = reshape(Ed.moment,1,1,[]); end
+
+% Free evolution over half a step, in the two manifolds
+freeA = exp(-1i*pi*Ed.Ea3*dt);
+freeB = exp(-1i*pi*Ed.Eb3*dt);
+
+% Rows of the propagator in manifold a (Ua) and b (Ub), n x 2n x K
+Ua = repmat([eye(n) zeros(n)],1,1,Ed.K);
+Ub = repmat([zeros(n) eye(n)],1,1,Ed.K);
+for k = 1:numel(nu1)
+  theta = 2*pi*abs(nu1(k))*dt*moment;
+  phi = angle(nu1(k));
+  c = cos(theta/2);
+  s = -1i*sin(theta/2);
+
+  Ua = freeA.*Ua;
+  Ub = freeB.*Ub;
+  UaNew = c.*Ua + s*exp(-1i*phi).*pagemtimes(Ed.M,Ub);
+  UbNew = c.*Ub + s*exp(+1i*phi).*pagemtimes(Ed.Mt,Ua);
+  Ua = freeA.*UaNew;
+  Ub = freeB.*UbNew;
+end
+
+Blocks = {Ua(:,1:n,:), Ub(:,n+1:end,:), Ua(:,n+1:end,:), Ub(:,1:n,:)};
+end
+
+%-------------------------------------------------------------------------------
+% pulseSteps  Divide the shaped microwave pulses into steps
+%
+%   seq = pulseSteps(seq,E,Exp)
+%
+%   The steps have to resolve the difference between the frequency of the
+%   pulse and the resonance frequencies of the spins, and the nutation. The
+%   number of steps per period of the sum of the largest frequencies (in
+%   the frame rotating at Exp.mwFreq) is 40, with at least 100 steps per pulse
+%   (amplitude shapes). For chirp, sech/tanh, Gaussian, sinc and I-BURP
+%   pulses, this gives errors of the propagator elements of up to about
+%   1e-3. They decrease with the square of the step length.
+%
+%   Input:
+%     seq     parsed sequence; uses Pulse
+%     E       entries, see the header of sf_engine_subspace
+%     Exp     experiment; uses mwFreq (GHz), optional: sf_parsesequence
+%             rejects pulses that need it if it is not given
+%
+%   Output:
+%     seq     parsed sequence, with additional fields for shaped pulses
+%       Pulse.nu1  microwave field (MHz) at the middle of each step, in the
+%                  frame rotating at Exp.mwFreq, complex, 1 x nSteps
+%       Pulse.dt   length of the steps (µs)
+function seq = pulseSteps(seq,E,Exp)
+
+shapedPulses = find([seq.Pulse.shaped]);
+if isempty(shapedPulses) || E.nE==0, return; end
+
+mwFreq = 0;
+if isfield(Exp,'mwFreq'), mwFreq = Exp.mwFreq; end
+
+% Largest resonance offset of the spins from mwFreq (MHz), over the
+% inhomogeneous line (see offsetQuadrature) and the nuclear energies
+sigma = E.offWidth/(2*sqrt(log(2)));
+maxOffset = max(abs(E.offCenter) + erfcinv(E.offsetTolerance)*sigma) + ...
+  max(abs(E.Ea{1}(:))) + max(abs(E.Eb{1}(:)));
+
+for k = shapedPulses
+  Par = rmfield(seq.Pulse(k).Par,'Channel');
+  tp = seq.Pulse(k).tp;
+
+  % Waveform on a fine time grid, and its largest frequency (MHz)
+  if isfield(Par,'IQ')
+    Par.Phase = 0;  % Pulse.Phase does not apply to user-defined waveforms
+    [t,nu1] = sf_mwwaveform(Par,mwFreq,{});
+    % frequency from the phase advance between samples, where the field is
+    % not close to zero
+    freq = angle(conj(nu1(1:end-1)).*nu1(2:end))./(2*pi*diff(t));
+    strong = abs(nu1(1:end-1))>0.01*max(abs(nu1));
+    maxFreq = max(abs(freq(strong)));
+  else
+    maxFreq = max(abs(Par.Frequency));
+    Par.TimeStep = tp/ceil(1000 + 40*tp*maxFreq);
+    [t,nu1] = sf_mwwaveform(Par,mwFreq,{});
+  end
+
+  nSteps = max(100,ceil(40*tp*(maxFreq + maxOffset + max(abs(nu1)))));
+  dt = tp/nSteps;
+
+  % Field at the middle of each step
+  seq.Pulse(k).nu1 = interp1(t,nu1,((1:nSteps)-0.5)*dt,'spline');
+  seq.Pulse(k).dt = dt;
 end
 end
 

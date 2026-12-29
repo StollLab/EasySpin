@@ -10,7 +10,9 @@
 %
 %   Capability table: the subspace engine supports one electron spin with
 %   S = 1/2 (S > 1/2 only when requested explicitly, as a transition-selective
-%   approximation), ideal and rectangular microwave pulses, single rectangular
+%   approximation), microwave pulses of any shape without resonator (with
+%   relaxation, shaped pulses only when requested explicitly, since there is
+%   no relaxation during pulses), single rectangular
 %   RF pulses with an RF frequency sweep, linear delay increments (also
 %   moving pulses, binned or point by point, see Opt.Binning), other delay
 %   and pulse parameter increments point by point, coherence pathway
@@ -55,10 +57,17 @@ requested = char(Opt.Method);
 
 seq = [];
 reasons = {};
+relaxedShapedPulse = false;
 if ~strcmp(requested,'fullspace')
   relaxation = [];  % not given: set for each spin system (see saffron_single)
   if isfield(Opt,'Relaxation'), relaxation = Opt.Relaxation; end
   [seq,reasons] = sf_parsesequence(Exp,Program,Opt.IdealPulses,relaxation);
+
+  % Shaped microwave pulses with relaxation switched on. They can be long,
+  % and the subspace engine has no relaxation during pulses.
+  if isempty(relaxation), relaxation = true; end
+  relaxed = relaxation(:).' & true(size(Program.isPulse));  % per element of Exp.Sequence
+  relaxedShapedPulse = any(relaxed(Program.isPulse) & [seq.Pulse.shaped]);
 end
 
 % Spin system features
@@ -71,6 +80,10 @@ for c = 1:numel(SysList)
     reasons{end+1} = 'more than one electron spin'; %#ok<*AGROW>
   elseif Svals~=1/2
     highSpin = true;
+  end
+  relaxationTimes = (isfield(S_,'T1') && any(S_.T1(:))) || (isfield(S_,'T2') && any(S_.T2(:)));
+  if relaxationTimes && relaxedShapedPulse && ~strcmp(requested,'subspace')
+    reasons{end+1} = 'relaxation during shaped microwave pulses (use Opt.Method = ''subspace'' to neglect it)';
   end
   if isfield(S_,'initState') && ~isempty(S_.initState)
     % Electron-only states (dimension prod(2S+1)) on powders, without
@@ -85,7 +98,6 @@ for c = 1:numel(SysList)
     if isfield(Opt,'crystalSample') && Opt.crystalSample
       reasons{end+1} = 'initial states in crystals (Sys.initState)';
     end
-    relaxationTimes = (isfield(S_,'T1') && any(S_.T1(:))) || (isfield(S_,'T2') && any(S_.T2(:)));
     relaxationOn = ~isfield(Opt,'Relaxation') || isempty(Opt.Relaxation) || any(Opt.Relaxation);
     if relaxationTimes && relaxationOn
       reasons{end+1} = 'initial states with relaxation (Sys.initState)';

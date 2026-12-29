@@ -25,11 +25,13 @@ E.Sequence = {p90 0.1 p90 0.1};
 [~,~,info] = saffron(Sys,E);
 ok(1) = strcmp(info.Method,'subspace');
 
-% shaped pulse: propagation
+% resonator: propagation
 E = Exp;
-E.Sequence = {chirp 0.2 p90 0.1};
+E.Sequence = {chirp 0.2 chirp 0.2};
+E.ResonatorFrequency = Exp.mwFreq;
+E.ResonatorQL = 100;
 [~,~,info] = saffron(Sys,E);
-ok(2) = strcmp(info.Method,'fullspace') && contains(info.MethodReason,'shaped');
+ok(2) = strcmp(info.Method,'fullspace') && contains(info.MethodReason,'resonator');
 
 % detection of another operator: propagation
 E = Exp;
@@ -40,12 +42,14 @@ ok(3) = strcmp(info.Method,'fullspace') && contains(info.MethodReason,'DetOperat
 
 % explicit pathways with an unsupported feature: error naming it
 E = Exp;
-E.Sequence = {chirp 0.2 p90 0.1};
+E.Sequence = {chirp 0.2 chirp 0.2};
+E.ResonatorFrequency = Exp.mwFreq;
+E.ResonatorQL = 100;
 try
   saffron(Sys,E,struct('Method','subspace'));
   ok(4) = false;
 catch err
-  ok(4) = contains(err.message,'shaped');
+  ok(4) = contains(err.message,'resonator');
 end
 
 % initial state: propagation

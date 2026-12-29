@@ -40,8 +40,8 @@
 %         Channel       'mw' (default) or 'rf'
 %         Type          default 'rectangular'
 %         tp            length (µs), default 0; for a user-defined waveform
-%                       (IQ), by default the length of its time axis t (of
-%                       the longest one, if there is one per point)
+%                       (IQ), the length of its time axis t (of the longest
+%                       one, if there is one per point)
 %         Frequency     [start end], equal for a single frequency, default 0
 %         Phase         default 0
 %                     For user-defined waveforms, IQ and t are cell arrays,
@@ -192,9 +192,7 @@ else
     error(['Pulse %d: Pulse.IQ must be a single waveform (a vector), or a cell array of waveforms ' ...
       'for an indirect dimension. To change its phase in a phase cycle, use Exp.PhaseCycle.'],k);
   end
-  if ~isGiven('tp')
-    Pulse.tp = max(cellfun(@(t) t(end)-t(1),Pulse.t),[],'all');
-  end
+  Pulse.tp = max(cellfun(@(t) t(end)-t(1),Pulse.t),[],'all');
 end
 
 if ~isGiven('Phase'), Pulse.Phase = 0; end

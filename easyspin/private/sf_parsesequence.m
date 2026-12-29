@@ -53,7 +53,10 @@
 %     seq  sequence structure (N intervals, nPathways pathways), with fields
 %       N                number of intervals (number of pulses)
 %       Pulse            1xN structure array, with fields Phase, tp,
-%                        Frequency, Flip, ideal, B2 (RF pulses)
+%                        Frequency, Flip, ideal, B2 (RF pulses), shaped (true
+%                        for finite microwave pulses that are not rectangular
+%                        with a single frequency, including user-defined
+%                        waveforms), and Par (their parameters, as in Program)
 %       idealPulses      true: finite pulses treated as ideal (input)
 %       t                delay after each pulse (µs), 1xN; the last one
 %                        includes the shift of the detection point
@@ -68,8 +71,9 @@
 %       DetPhase         detection phase (radians)
 %       tLength          length of the sequence (µs) up to the detection
 %                        point, at the first point
-%       tLengthChange    its change along each dimension, cell array with
-%                        one row vector (one value per point) per dimension
+%       tLengthChange    its change along each dimension due to delays, cell
+%                        array with one row vector (one value per point) per
+%                        dimension
 %       nPoints, kind    number of points and kind (1, 2, 3) of each
 %                        dimension, including that of the transient
 %       transientAxis    detection times (µs) of a transient, relative to
@@ -149,39 +153,38 @@ sequence.tRelax = tRelax;
 Pulses = struct('Phase',cell(1,nPulses));
 for k = 1:nPulses
   pulse_ = Program.Pulses{k};
-  if isfield(pulse_,'IQ')
-    reasons{end+1} = 'user-defined pulse waveforms (IQ)'; %#ok<*AGROW>
-  end
+  hasIQ = isfield(pulse_,'IQ');  % user-defined waveform
   Pulses(k).Phase = pulse_.Phase;
   Pulses(k).tp = pulse_.tp;
+  Pulses(k).shaped = false;
+  Pulses(k).Par = pulse_;
   Pulses(k).Frequency = pulse_.Frequency(1);
   swept = pulse_.Frequency(1)~=pulse_.Frequency(2);
   rect = any(strcmp(pulse_.Type,{'rectangular','rectangular/none'}));
   switch pulse_.Channel
     case 'mw'
-      if ~rect
-        reasons{end+1} = 'shaped or frequency-swept microwave pulses';
+      Pulses(k).ideal = Pulses(k).tp==0 || idealPulses;
+      Pulses(k).shaped = Pulses(k).tp>0 && (~rect || hasIQ);
+      if Pulses(k).shaped && idealPulses
+        reasons{end+1} = 'shaped microwave pulses as ideal pulses (Opt.IdealPulses)'; %#ok<*AGROW>
       end
-      if swept
-        reasons{end+1} = 'frequency-swept microwave pulses';
+      if ~Pulses(k).shaped && swept
+        reasons{end+1} = 'rectangular microwave pulses with a frequency range';
       end
-      if isfield(pulse_,'Flip') && ~isempty(pulse_.Flip)
+      if Pulses(k).shaped
+        Pulses(k).Flip = pi;  % placeholder, the waveform sets the strength
+      elseif isfield(pulse_,'Flip') && ~isempty(pulse_.Flip)
         Pulses(k).Flip = pulse_.Flip;
       elseif isfield(pulse_,'Amplitude') && Pulses(k).tp>0
         Pulses(k).Flip = 2*pi*pulse_.Amplitude*Pulses(k).tp;
-      elseif rect && ~isfield(pulse_,'IQ') && Pulses(k).tp==0
+      elseif Pulses(k).tp==0
         error('Pulse %d: the flip angle (Flip) is missing.',k);
       else
-        % placeholder: shaped and IQ pulses are not supported, and finite
-        % pulses with other amplitude fields (e.g. Qcrit) need the
-        % full-space engine
-        if rect && ~isfield(pulse_,'IQ')
-          reasons{end+1} = 'microwave pulses without Flip or Amplitude';
-        end
+        % placeholder: rectangular pulses with other amplitude fields (e.g.
+        % Qcrit) need the full-space engine
+        reasons{end+1} = 'rectangular microwave pulses without Flip or Amplitude';
         Pulses(k).Flip = pi;
       end
-      % user-defined waveforms are finite pulses, also without a time axis
-      Pulses(k).ideal = (Pulses(k).tp==0 && ~isfield(pulse_,'IQ')) || idealPulses;
     case 'rf'
       if ~rect
         reasons{end+1} = 'shaped or frequency-swept RF pulses';
@@ -233,7 +236,7 @@ sequence.finitePulses = any(~[Pulses.ideal] & ~isRF);
 % engine.
 if ~isfield(Exp,'mwFreq')
   for p = find(~isRF & ~[Pulses.ideal])
-    if any(Program.Pulses{p}.Frequency~=0)
+    if any(Program.Pulses{p}.Frequency~=0) || isfield(Program.Pulses{p},'IQ')
       reasons{end+1} = 'absolute pulse frequencies (no Exp.mwFreq)';
       break
     end
@@ -350,14 +353,10 @@ for d = 1:nDims
   else
     kind(d) = 3;
     for C = Changes(~isDelay)
-      if strcmp(C.type,'rfCarrier') || ~isempty(C.element)
+      if strcmp(C.type,'rfCarrier')
         reasons{end+1} = sprintf('indirect dimension over ''%s''',C.target);
-      elseif size(C.values,2)>1
-        reasons{end+1} = 'indirect dimensions over frequency bands of pulses';
       elseif isRF(C.index)
         reasons{end+1} = 'indirect dimensions over RF pulse parameters';
-      elseif ~any(strcmp(C.field,{'Flip','Phase','tp','Frequency','Amplitude'}))
-        reasons{end+1} = sprintf('indirect dimension over pulse field ''%s''',C.field);
       end
     end
   end
@@ -390,13 +389,14 @@ end
 % Length of the sequence (µs), from its start to the detection point: all
 % delays (also before the first pulse), pulse lengths and the detection
 % shift, at the first point, and its change at each point along each
-% dimension (delays and pulse lengths; moved pulses keep it)
+% dimension due to delays (moved pulses keep it). Pulse lengths only change
+% along kind-3 dimensions, for which the engine parses each point.
 sequence.tLength = sum(delayLengths) + sum([Pulses.tp]) + detShift;
 sequence.tLengthChange = cell(1,nDims);
 for d = 1:nDims
   change = zeros(1,nPoints(d));
   for C = Program.Dims(d).Changes
-    if strcmp(C.type,'delay') || strcmp(C.field,'tp')
+    if strcmp(C.type,'delay')
       change = change + C.values.';
     end
   end

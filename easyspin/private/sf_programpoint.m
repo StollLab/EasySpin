@@ -14,7 +14,8 @@
 %   Output:
 %     Program  pulse program at this point, without the dimensions dims. A
 %              pulse with one user-defined waveform per point has only the
-%              waveform of this point (cell arrays IQ and t).
+%              waveform of this point (cell arrays IQ and t) and its length
+%              tp.
 
 function Program = sf_programpoint(Program,dims,idx)
 
@@ -54,7 +55,9 @@ for p = find(any(waveformIndex,2)).'
   if ~isscalar(sub), sub = max(waveformIndex(p,:),1); end
   sub = num2cell(sub);
   Program.Pulses{p}.IQ = Program.Pulses{p}.IQ(sub{:});
-  Program.Pulses{p}.t = Program.Pulses{p}.t(sub{:});
+  t = Program.Pulses{p}.t(sub{:});
+  Program.Pulses{p}.t = t;
+  Program.Pulses{p}.tp = t{1}(end) - t{1}(1);
 end
 
 Program.Dims(dims) = [];
