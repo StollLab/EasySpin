@@ -548,7 +548,7 @@ Exp.Pathways = 'echo';
 info.Pathways                % '+0-', '-+-', '0+-', '++-'
 info.EchoTimes               % 0.1, 0.4, 0.5, 0.6 µs
 </pre>
-<code>info.Pathways</code> has the same form as <code>Exp.Pathways</code>, so it can be used as a starting point for an explicit selection, e.g. <code>Exp.Pathways = info.Pathways(1,:)</code> for the stimulated echo alone.
+<code>info.Pathways</code> has the same form as <code>Exp.Pathways</code>, so it can be used as a starting point for an explicit selection, e.g. <code>Exp.Pathways = info.Pathways(1,:)</code> for the stimulated echo alone. To get the transients of all pathways separately in one simulation, use <code>Opt.separate = 'pathways'</code>.
 <p>
 Predefined experiments set their pathways themselves, so <code>Pathways</code> cannot be used with them.
 </p>
@@ -895,10 +895,24 @@ In powder simulations, <code>Opt.Sites</code> is ignored.
 </div>
 
 <div class="optionfield"><code>separate</code>
-<code>''</code> (default), <code>'components'</code></div>
+<code>''</code> (default), <code>'components'</code>, <code>'pathways'</code></div>
 <div class="optiondescr">
 <p>
-Determines whether to return the total signal or the signals of the components. If set to <code>''</code>, the total signal is returned. If set to <code>'components'</code>, <code>y</code> is a matrix with the signals of all components (including isotopologues). Each row in <code>y</code> is one signal.
+Determines whether to return the total signal or the signals of the components or of the coherence pathways. If set to <code>''</code>, the total signal is returned. If set to <code>'components'</code>, <code>y</code> is a matrix with the signals of all components (including isotopologues). Each row in <code>y</code> is one signal.
+</p>
+<p>
+If set to <code>'pathways'</code>, <code>y</code> contains the signal of each coherence transfer pathway, summed over all components. The signals of all pathways add up to the total signal. Each row in <code>y</code> is the transient of the pathway in the same row of <code>info.Pathways</code>:
+</p>
+<pre class="matlab">
+Exp.Sequence = {p90 0.1 p90 0.5 p90};
+Exp.DetWindow = [0 2];       % µs
+Opt.separate = 'pathways';
+[t,y,info] = saffron(Sys,Exp,Opt);
+plot(t,real(y));
+legend(cellstr(info.Pathways));
+</pre>
+<p>
+With indirect dimensions, the pathways are the first dimension of <code>y</code>, followed by the indirect dimensions and the transient time. <code>'pathways'</code> is available for transients (<code>Exp.DetWindow = [start end]</code>) with the <em>subspace</em> method, without binning (see <code>Binning</code>). The simulation can take a few times longer than for the total signal. Use <code>Exp.Pathways</code> to limit the number of pathways.
 </p>
 </div>
 
@@ -1029,7 +1043,7 @@ The axes: for each indirect dimension, the values of the first parameter listed 
 
 <div class="optionfield"><code>y</code></div>
 <div class="optiondescr">
-The simulated signal, with the dimensions [indirect dimension 1, indirect dimension 2, ..., transient time, detection operator]; dimensions of length 1 are removed. For example, a transient with one detection operator is a row vector, and a transient with three detection operators is a matrix with three columns.
+The simulated signal, with the dimensions [indirect dimension 1, indirect dimension 2, ..., transient time, detection operator]; dimensions of length 1 are removed. For example, a transient with one detection operator is a row vector, and a transient with three detection operators is a matrix with three columns. With <code>Opt.separate = 'pathways'</code>, the pathways are an additional first dimension, which is always kept.
 </div>
 
 <div class="optionfield"><code>info</code></div>
@@ -1040,7 +1054,7 @@ A structure with additional information:
 <li><code>info.Method</code>, <code>info.MethodReason</code>: the simulation method used, and why the <em>full-space</em> method was needed.</li>
 <li><code>info.f</code>, <code>info.fd</code>: the frequency axis (in MHz) and the spectrum obtained by Fourier transform of the signal along delay increments (ESEEM); for 2D (HYSCORE), <code>info.f1</code>, <code>info.f2</code> and <code>info.fd</code>. For ENDOR, <code>info.f</code> is the RF axis and <code>info.fd</code> the spectrum.</li>
 <li><code>info.EventTimes</code>: start and end times of the elements of <code>Exp.Sequence</code> (<em>full-space</em> method, see <code>Exp.DetWindow</code>).</li>
-<li><code>info.Pathways</code>: the coherence transfer pathways that contribute to the signal, one row per pathway, in the form of <code>Exp.Pathways</code> (see there), sorted by echo time, with pathways without echo last. These are the selected pathways that the phase cycle and ideal pulses don't cancel, at the first point of the indirect dimensions. Empty if the spin system has several electron spins, or (<em>full-space</em> method) an electron spin with S &gt; 1/2.</li>
+<li><code>info.Pathways</code>: the coherence transfer pathways that contribute to the signal, one row per pathway, in the form of <code>Exp.Pathways</code> (see there), sorted by echo time, with pathways without echo last. These are the selected pathways that the phase cycle and ideal pulses don't cancel, at the first point of the indirect dimensions (with <code>Opt.separate = 'pathways'</code>, at any point). Empty if the spin system has several electron spins, or (<em>full-space</em> method) an electron spin with S &gt; 1/2.</li>
 <li><code>info.EchoTimes</code>: for each row of <code>info.Pathways</code>, the time (in µs) after the end of the sequence at which the pathway forms its echo, at the first point; negative values are before the end. <code>NaN</code> for pathways without echo (e.g. a free induction decay).</li>
 <li><code>info.nOffsets</code>: the number of resonance offsets in the average over the inhomogeneous line (<em>subspace</em> method, see <code>Opt.OffsetTolerance</code>); 1 if no offsets are needed (no inhomogeneous line, or the exact average with ideal pulses).</li>
 <li><code>info.binnedDims</code>: the dimensions computed by binning (<em>subspace</em> method, see <code>Opt.Binning</code>); the other dimensions are computed point by point.</li>

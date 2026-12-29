@@ -72,13 +72,18 @@
 %     rfEnhancement  true (default): RF pulses act on the nuclei with the
 %                    hyperfine enhancement; false: nuclear Zeeman only
 %     OriThreshold, Nuclei, Transitions, ProductRule, Expand (subspace)
-%     separate, Window, ZeroFillFactor, Verbosity
+%     separate       '' (default, total signal), 'components', or
+%                    'pathways': the signals of the coherence pathways, for
+%                    transients (subspace)
+%     Window, ZeroFillFactor, Verbosity
 %
 %  Outputs:
 %     x       axis of each indirect dimension (values of the first
 %             parameter listed in Exp.DimN), and the transient time axis
 %     S       simulated signal, dimensions [Dim1, Dim2, ..., transient
-%             time, detection operator], singletons removed
+%             time, detection operator], singletons removed; with
+%             Opt.separate = 'pathways', the pathways (rows of
+%             info.Pathways) are an additional first dimension
 %     info    structure with the expanded experiment (Exp), the engine
 %             (Method, MethodReason), the processed spectrum (f, fd, or
 %             f1, f2, fd), the start and end times of the elements of
@@ -141,12 +146,13 @@ logmsg(1,'-general-----------------------------------------------');
 
 % Process Opt.separate
 if ~isfield(Opt,'separate'), Opt.separate = ''; end
-[separateOutput,err] = parseoption(Opt,'separate',{'','components','transitions','orientations','sites'});
+[separateOutput,err] = parseoption(Opt,'separate',{'','components','pathways','transitions','orientations','sites'});
 error(err);
-if any(separateOutput==[3 4 5])
-  error('saffron supports only Opt.separate = ''components''.');
+if any(separateOutput==[4 5 6])
+  error('saffron supports only Opt.separate = ''components'' and ''pathways''.');
 end
 separateComponentSpectra = separateOutput==2;
+separatePathways = separateOutput==3;
 
 if ~isfield(Opt,'IsoCutoff'), Opt.IsoCutoff = 1e-4; end
 if ~isfield(Opt,'IdealPulses'), Opt.IdealPulses = false; end
@@ -419,6 +425,14 @@ else
 end
 subspaceEngine = strcmp(method,'subspace');
 
+if separatePathways
+  if ~subspaceEngine
+    error('Opt.separate = ''pathways'' needs the subspace engine, but this simulation uses the full-space engine: %s.',methodReason);
+  elseif isempty(seq.transientAxis)
+    error('Opt.separate = ''pathways'' needs transient detection, Exp.DetWindow = [start end].');
+  end
+end
+
 % Set up the data for the simulation engine
 %===============================================================================
 % Sim holds everything that is computed here, once for all components and
@@ -462,6 +476,18 @@ else
   [Sim.pathwayOrders,pathwaySeq] = sf_pathwayorders(Exp,Program,Opt.IdealPulses,spinHalf);
 end
 
+% Contributing coherence pathways and their echo times. If they are
+% simulated separately, the engine returns one signal for each of them.
+if isempty(pathwaySeq)
+  pathwayOrders = [];
+  echoTimes = [];
+elseif separatePathways
+  [pathwayOrders,echoTimes] = contributingPathways(pathwaySeq,Exp,Program,Opt.IdealPulses);
+  Sim.seq.outputPathways = pathwayOrders;
+else
+  [pathwayOrders,echoTimes] = contributingPathways(pathwaySeq);
+end
+
 %===============================================================================
 % Loop over components and isotopologues
 %===============================================================================
@@ -484,17 +510,11 @@ info.Exp = Exp;
 info.Method = method;
 info.MethodReason = methodReason;
 
-% Contributing coherence pathways (alpha and beta populations both have
-% order 0), in the order of their echo times (pathways without echo last)
 info.Pathways = [];
-info.EchoTimes = [];
+info.EchoTimes = echoTimes;
 if ~isempty(pathwaySeq)
-  contributing = pathwaySeq.pathwayprefactor~=0;
-  [co,iFirst] = unique(pathwaySeq.co(contributing,:),'rows','stable');
-  echoTimes = pathwaySeq.echoTimes(contributing);
-  [info.EchoTimes,idx] = sort(echoTimes(iFirst));
   symbols = '-0+';
-  info.Pathways = reshape(symbols(co(idx,:)+2),size(co));
+  info.Pathways = reshape(symbols(pathwayOrders+2),size(pathwayOrders));
 end
 info = rmfield(info,'transientAxis');
 if isfield(info,'decayRates')
@@ -509,7 +529,7 @@ info = processSignal(x,data,Program,Opt,decayAdded,info);
 
 switch nargout
   case 0
-    saffron_plot(x,data,info,Exp,Program);
+    saffron_plot(x,data,info,Exp,Program,separatePathways);
   case 1
     varargout = {data};
   case 2
@@ -550,7 +570,11 @@ end
 %                          no magnetic nucleus
 %       rwaThreshold       largest rotating-wave error of RF pulses
 %      subspace engine only:
-%       seq                parsed sequence, from sf_parsesequence
+%       seq                parsed sequence, from sf_parsesequence; with
+%                          Opt.separate = 'pathways', also with the field
+%                          outputPathways: electron coherence orders of the
+%                          pathways to return separately, one row per
+%                          pathway, from contributingPathways
 %      full-space engine only:
 %       pulsePhases, cycleRuns   phases of each pulse in the phase cycle and
 %                          propagation runs, from phaseCycleRuns
@@ -1177,23 +1201,84 @@ info.fd = fd;
 end
 
 %===============================================================================
+% contributingPathways  Coherence pathways that contribute to the signal
+%
+%   [orders,echoTimes] = contributingPathways(seq)
+%   [orders,echoTimes] = contributingPathways(seq,Exp,Program,idealPulses)
+%
+%   Lists the pathways with nonzero prefactor, i.e. those that the phase
+%   cycle and ideal pulses do not cancel. Pathways that differ only in the
+%   alpha and beta populations (both order 0) are listed once.
+%
+%   Dimensions computed point by point (e.g. over a flip angle) can cancel
+%   a pathway at some points only. With one input, the pathways of the
+%   sequence seq are listed. With four inputs, the pathways that contribute
+%   at any point are listed. This is for transients only (no RF pulses).
+%
+%   Input:
+%     seq          parsed sequence, from sf_parsesequence
+%     Exp          experiment, see sf_parsesequence
+%     Program      pulse program, from sf_pulseprogram
+%     idealPulses  true: treat finite pulses as ideal
+%
+%   Output:
+%     orders       electron coherence orders, one row per pathway and one
+%                  column per pulse, in the order of the echo times
+%                  (pathways without echo last)
+%     echoTimes    echo times (µs) after the end of the sequence at the
+%                  first point, NaN without echo, nPathways x 1
+function [orders,echoTimes] = contributingPathways(seq,Exp,Program,idealPulses)
+
+pointDims = find(seq.kind==3);
+if nargin==1 || isempty(pointDims)
+  contributing = seq.pathwayprefactor~=0;
+  orders = seq.co(contributing,:);
+  echoTimes = seq.echoTimes(contributing);
+else
+  % as in the engine, 'echo' selects the same pathways at all points
+  if ~isempty(seq.echoOrders), Exp.Pathways = seq.echoOrders; end
+  nPoints = seq.nPoints(pointDims);
+  orders = zeros(0,seq.N);
+  for iPt = 1:prod(nPoints)
+    idx = cell(1,numel(pointDims));
+    [idx{:}] = ind2sub([nPoints 1],iPt);
+    seqPt = sf_parsesequence(Exp,sf_programpoint(Program,pointDims,[idx{:}]),idealPulses);
+    if iPt==1, tFirst = seqPt.t; end
+    orders = unique([orders; seqPt.co(seqPt.pathwayprefactor~=0,:)],'rows','stable');
+  end
+  % The echo of a pathway forms when its net electron coherence time
+  % (evolution times, each multiplied by the coherence order) is zero. The
+  % evolution times in tFirst end at the start of the detection window.
+  echoTimes = orders*tFirst(:) + Exp.DetWindow(1);
+  echoTimes(~any(orders==+1,2)) = NaN;
+end
+
+[orders,iFirst] = unique(orders,'rows','stable');
+[echoTimes,idx] = sort(echoTimes(iFirst));
+orders = orders(idx,:);
+
+end
+
+%===============================================================================
 % saffron_plot  Plot the simulated signal and spectrum
 %
-%   saffron_plot(x,data,info,Exp,Program)
+%   saffron_plot(x,data,info,Exp,Program,separatePathways)
 %
 %   Input:
 %     x     axis, or cell array of axes: indirect dimensions, then the
 %           transient time axis (if any)
 %     data  simulated signal, as returned by saffron
 %     info  structure with the processed spectrum (f or f1, f2, and fd),
-%           see processSignal
+%           see processSignal, and the pathways (Pathways)
 %     Exp   experiment; uses predefinedExp, DetOperator, Field, rfFreq, mwFreq
 %     Program   pulse program, see sf_pulseprogram
+%     separatePathways  true if the first dimension of data are the pathways
 %
 %   Output:
 %     none; plots into the current figure. Single points are printed, and
-%     outputs with more than two axes are not plotted.
-function saffron_plot(x,data,info,Exp,Program)
+%     outputs with more than two axes, or with two axes and separate
+%     pathways, are not plotted.
+function saffron_plot(x,data,info,Exp,Program,separatePathways)
 
 logmsg(1,'Plotting...');
 if isfield(Exp,'predefinedExp'), name = Exp.predefinedExp; else, name = 'User-defined experiment'; end
@@ -1218,8 +1303,25 @@ if nAx==0
 elseif nAx>2
   fprintf('%s: no plot for outputs with more than two axes.\n',name);
   return
+elseif separatePathways && isempty(data)
+  fprintf('%s: no coherence pathway contributes to the signal.\n',name);
+  return
+elseif separatePathways && nAx==2
+  fprintf('%s: separate pathways are only plotted for transients without indirect dimensions.\n',name);
+  return
 end
 clf
+
+% Separate pathways: one line per pathway
+if separatePathways
+  plot(ax{1},real(data));
+  legend(cellstr(info.Pathways)); legend boxoff
+  axis tight
+  xlabel(xl{1});
+  ylabel([yLabel ' (real part)']);
+  title(name);
+  return
+end
 
 % Several detection operators: one subplot per operator
 if nDet>1

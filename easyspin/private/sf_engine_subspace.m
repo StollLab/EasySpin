@@ -23,7 +23,11 @@
 %       crystalSample, nOctants   sample type and grid octants
 %     Sim           data computed by saffron (see saffron_single); uses
 %       Program       pulse program, from sf_pulseprogram
-%       seq           parsed sequence, from sf_parsesequence
+%       seq           parsed sequence, from sf_parsesequence. To get the
+%                     signals of the pathways separately (transients that
+%                     are not binned), it has the additional field
+%                     outputPathways: their electron coherence orders, one
+%                     row per pathway
 %       shfNuclei     indices of the nuclei in the nuclear subspaces, from
 %                     subspaceNuclei (saffron_single)
 %       rfGammaRef    gyromagnetic ratio (MHz/mT) for nominal RF flip
@@ -34,7 +38,8 @@
 %   Output:
 %     y     signal, with one array dimension per indirect dimension
 %           (Exp.Dim1, Exp.Dim2, ...), then the transient time (if any),
-%           normalized and phased (Exp.DetPhase)
+%           normalized and phased (Exp.DetPhase). With seq.outputPathways,
+%           the pathways are an additional first dimension.
 %     info  structure with fields
 %       transientAxis         time axis of the transient (µs), empty for
 %                             single points
@@ -150,6 +155,7 @@ nOrientations = size(Orientations,1);
 info = struct;
 info.transientAxis = seq.transientAxis;
 transient = ~isempty(seq.transientAxis);
+separatePathways = isfield(seq,'outputPathways');
 
 % Relaxation times (0 or not given: no relaxation)
 T1 = 0; T2 = 0;
@@ -315,10 +321,12 @@ lwAnisoG = Sys.lwAnisoG(:).'.*[1 1 1];
 % equal weights, so with an initial state they are chosen once the weights
 % are known (below). The full-space engine treats the same cases (fieldReversal
 % in sf_engine_fullspace).
+% The shortcuts are checked on the total signal and might not hold for
+% individual pathways, so with separate pathways the partners are computed.
 partialSphereGrid = ~Opt.crystalSample && isfield(Opt,'nOctants') && Opt.nOctants~=8;
 hasStaticTerms = any(arrayfun(@(N)any(N.Hstatic(:)~=0),[factorHams{:}]));
 reversedWeights = partialSphereGrid && userInitState;
-shortcutAllowed = ~seq.finitePulses && ~isENDOR && ~any(seq.kind==3);
+shortcutAllowed = ~seq.finitePulses && ~isENDOR && ~any(seq.kind==3) && ~separatePathways;
 reversedField = "none";
 if partialSphereGrid && hasStaticTerms
   reversedField = "compute";
@@ -680,6 +688,9 @@ nStates = max([1 cellfun(@(Ea)size(Ea,1),E.Ea)]);
 binnedDims = chooseBinning(Opt.Binning,seq,nStates,E.nE,productRule);
 seq.binned = binnedDims(seq.kind1Dims);
 info.binnedDims = find(binnedDims);
+if separatePathways && any(binnedDims)
+  error('Opt.separate = ''pathways'' cannot be used with binning. Use Opt.Binning = ''auto'' or false.');
+end
 expandFactor = 6;  % 2^expandFactor buffer expansion for binning
 if sum(seq.binned)==2
   expandFactor = 2;
@@ -732,12 +743,18 @@ else
         error('The subspace engine cannot simulate point %d: %s.',iPt,strjoin(reasons,', '));
       end
       seqk.binned = binnedDims(keepDims(seqk.kind1Dims));
+      if separatePathways, seqk.outputPathways = seq.outputPathways; end
       [yk{iPt},rates,nOffk] = pathwaySignal(E,seqk,Rel,productRule,expandFactor);
       nOffsets = max(nOffsets,nOffk);
     end
-    % Assemble: kind-1 dims first, then kind-3 dims, then permute
+    % Assemble: kind-1 dims (and separate pathways) first, then kind-3 dims,
+    % then permute
     k1 = seq.kind1Dims;
     sz1 = seq.nPoints(k1);
+    if separatePathways
+      k1(end+1) = numel(seq.kind)+1;
+      sz1(end+1) = size(seq.outputPathways,1);
+    end
     Y = zeros(prod(sz1),prod(nPts));
     for iPt = 1:prod(nPts)
       Y(:,iPt) = yk{iPt}(:);
@@ -750,7 +767,7 @@ else
     end
   end
 end
-if isvector(y) && ~isscalar(y), y = y(:).'; end
+if isvector(y) && ~isscalar(y) && ~separatePathways, y = y(:).'; end
 info.decayRates = rates;
 info.nOffsets = nOffsets;
 if nOffsets>1
@@ -777,8 +794,17 @@ if isfield(Exp,'DetFreq') && ~isempty(Exp.DetFreq) && Exp.DetFreq~=Exp.mwFreq
   for d = 1:numel(seq.nPoints)
     t = t + reshape(seq.tLengthChange{d},[ones(1,d-1) seq.nPoints(d) 1]);
   end
-  y = y.*reshape(exp(-2i*pi*(Exp.DetFreq-Exp.mwFreq)*1e3*t),size(y));  % GHz*µs -> rad
+  detFramePhase = exp(-2i*pi*(Exp.DetFreq-Exp.mwFreq)*1e3*t);  % GHz*µs -> rad
+  if ~separatePathways, detFramePhase = reshape(detFramePhase,size(y)); end
+  y = y.*detFramePhase;
 end
+
+% Separate pathways: from the last to the first dimension
+if separatePathways
+  nDims = numel(seq.nPoints);
+  y = permute(y,[nDims+1 1:nDims]);
+end
+
 % Normalization: echo amplitude Tr(S+*rho)/Tr(S+'*S+) for the initial state
 % -Sz, as in the full-space engine. Each transition contributes with its
 % population difference times its transition moment (in E.w), and
@@ -928,7 +954,8 @@ end
 %
 %   Output:
 %     y      signal: scalar (no increments), row vector (1 dimension) or
-%            array with one array dimension per kind-1 dimension
+%            array with one array dimension per kind-1 dimension; with
+%            separate pathways, see transientSignal
 %     rates  distinct decay rates (1/µs) of the pathways, one row per group
 %            of pathways and one column per kind-1 dimension
 %     nOff   number of resonance offsets (largest over the points)
@@ -1337,7 +1364,10 @@ end
 %
 %   During detection, all pathways evolve in the same way, except for this
 %   decay with Tnet. So the rho of pathways with equal Tnet are added up
-%   before detection (all pathways, if there is no such decay).
+%   before detection (all pathways, if there is no such decay). To get the
+%   signals of the pathways separately (seq.outputPathways), only the rho of
+%   pathways with the same coherence orders are added up. These pathways
+%   differ in the alpha and beta populations.
 %
 %   Input:
 %     E, seq   see pathwaySignal; the transient is the last kind-1
@@ -1348,9 +1378,13 @@ end
 %
 %   Output:
 %     y     signal, with one array dimension per kind-1 dimension, row
-%           vector for a single dimension
+%           vector for a single dimension. With seq.outputPathways, these
+%           pathways are an additional last dimension.
 %     nOff  number of resonance offsets
 function [y,nOff] = transientSignal(E,seq,pref,pRates)
+
+separatePathways = isfield(seq,'outputPathways');
+if separatePathways, nOutputs = size(seq.outputPathways,1); else, nOutputs = 1; end
 
 nT = seq.nPointsInc(end);
 t = (0:nT-1)*seq.dt(end);  % detection times (µs), from the start of the window
@@ -1366,7 +1400,8 @@ lineDecay = ~seq.finitePulses && any(sigma>0);  % decay with Tnet
 
 % At each point of the other dimensions: sequence with fixed delays,
 % pathway amplitudes with relaxation until the start of the window, and
-% groups of pathways with equal net coherence time Tnet at this start
+% groups of pathways with equal net coherence time Tnet at this start, or
+% one group per output pathway
 stepDims = 1:numel(seq.nPointsInc)-1;
 nPointsStep = seq.nPointsInc(stepDims);
 nPts = prod(nPointsStep);
@@ -1376,7 +1411,10 @@ for iPt = 1:nPts
   k = stepsAtPoint(nPointsStep,iPt);
   s = fixDelays(seq,stepDims,k);
   s.amplitude = pref.*exp(-pRates(:,stepDims)*(k.*seq.dt(stepDims)).');
-  if lineDecay
+  if separatePathways
+    [~,s.group] = ismember(seq.co,seq.outputPathways,'rows');
+    s.Tnet = seq.outputPathways*s.t.';  % coherence orders times evolution times
+  elseif lineDecay
     [s.Tnet,~,s.group] = uniquetol(t0 + tStep(:,stepDims)*k.',1e-12);
   else
     s.Tnet = 0;  % not used
@@ -1385,7 +1423,7 @@ for iPt = 1:nPts
   points{iPt} = s;
 end
 
-y = zeros(nPts,nT);
+y = zeros(nPts,nT,nOutputs);
 n = size(E.Ea{1},1);
 chunks = entryChunks(E,max(1,floor(2e6/(n*max(n,nT)))));
 for iChunk = 1:numel(chunks)
@@ -1413,18 +1451,20 @@ for iChunk = 1:numel(chunks)
       rho = cell(1,numel(s.Tnet));  % one per group of pathways
       rho(:) = {0};
       memo = [];
-      for p = 1:seq.nPathways
+      contributing = find(s.amplitude~=0).';  % some vanish at some points
+      for p = contributing
         [rhop,~,~,~,memo] = evaluatePathways(Ed,s,p,PulseSub,memo);
         rho{s.group(p)} = rho{s.group(p)} + s.amplitude(p)*rhop;
       end
-      for g = 1:numel(rho)
+      for g = unique(s.group(contributing)).'
         V = sum(evolveB.*pagemtimes(rho{g}.*overlap,evolveA),1);  % 1 x nT x K
         V = w.*V.*offsetPhase;
         if lineDecay
           % the detected coherence has order -1, so Tnet decreases with t
           V = V.*exp(-(pi*sigma_.*(s.Tnet(g)-t)).^2);
         end
-        y(iPt,:) = y(iPt,:) + offsetWeights(iOff)*sum(V,3);
+        if separatePathways, iOut = g; else, iOut = 1; end
+        y(iPt,:,iOut) = y(iPt,:,iOut) + offsetWeights(iOff)*sum(V,3);
       end
     end
   end
@@ -1433,7 +1473,11 @@ end
 % Relaxation of the detected electron coherence, the same for all pathways
 y = y.*exp(-pRates(1,end)*t);
 
-if numel(stepDims)>1, y = reshape(y,seq.nPointsInc); end
+if separatePathways
+  y = reshape(y,[seq.nPointsInc nOutputs]);
+elseif numel(stepDims)>1
+  y = reshape(y,seq.nPointsInc);
+end
 
 end
 
