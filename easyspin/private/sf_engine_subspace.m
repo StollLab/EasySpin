@@ -183,7 +183,7 @@ if T2==0, T2 = Inf; end
 if ~any(Opt.Relaxation)
   T1 = Inf; T2 = Inf;
 end
-relaxation = ~isinf(T1) || ~isinf(T2);
+Rel.T1 = T1; Rel.T2 = T2; Rel.on = ~isinf(T1) || ~isinf(T2);
 
 isENDOR = any(seq.kind==2);
 rfEnhancement = Opt.rfEnhancement;
@@ -314,7 +314,7 @@ reversedField = "none";
 if partialSphereGrid && hasStaticTerms
   reversedField = "compute";
   if shortcutAllowed && ~userInitState
-    reversedField = fieldReversalShortcut(seq);
+    reversedField = fieldReversalShortcut(seq,Rel);
   end
 end
 
@@ -582,7 +582,7 @@ if reversedWeights && reversedField=="none"
   E.w = (E.w + wRev)/2;
   wRev = E.w;
 elseif reversedWeights && shortcutAllowed && all(abs(wRev-E.w)<=1e-12*wScale)
-  reversedField = fieldReversalShortcut(seq);
+  reversedField = fieldReversalShortcut(seq,Rel);
 end
 info.reversedField = reversedField;
 
@@ -656,8 +656,6 @@ E.offsetTolerance = Opt.OffsetTolerance;
 
 % Simulation
 %-------------------------------------------------------------------------------
-Rel.T1 = T1; Rel.T2 = T2; Rel.on = relaxation;
-
 % Linear delay increments (kind 1): binned in the frequency domain or
 % stepped point by point, per dimension (Opt.Binning)
 if ~isfield(Opt,'Binning') || isempty(Opt.Binning), Opt.Binning = 'auto'; end
@@ -968,12 +966,7 @@ nDims = numel(seq.kind1Dims);
 % incremented delays. The decay rate along a dimension is the sum of the
 % rates of the incremented intervals, each weighted with how fast it gets
 % longer.
-coh = seq.co~=0;
-rateInt = zeros(nP,N);
-if Rel.on
-  rateInt(coh) = 1/Rel.T2;
-  rateInt(~coh) = 1/Rel.T1;
-end
+rateInt = decayRates(seq,Rel);
 fixedDecay = exp(-rateInt*seq.tRelax.');
 pRates = rateInt*seq.incSchemeRelax;
 [rates,~,group] = unique(pRates,'rows');
@@ -1118,6 +1111,28 @@ for iG = 1:nGroups
   y = y + applyDecay(td_,rates(iG,:),seq);
 end
 
+end
+
+%-------------------------------------------------------------------------------
+% decayRates  Relaxation rates of the pathways in each interval
+%
+%   rates = decayRates(seq,Rel)
+%
+%   Input:
+%     seq    parsed sequence; uses co
+%     Rel    relaxation, see pathwaySignal
+%
+%   Output:
+%     rates  1/T2 (1/µs) for intervals with electron coherence and 1/T1 for
+%            intervals with electron populations, 0 without relaxation,
+%            nPathways x N
+function rates = decayRates(seq,Rel)
+rates = zeros(size(seq.co));
+if Rel.on
+  coh = seq.co~=0;
+  rates(coh) = 1/Rel.T2;
+  rates(~coh) = 1/Rel.T1;
+end
 end
 
 %-------------------------------------------------------------------------------
@@ -2225,7 +2240,7 @@ end
 %===============================================================================
 % fieldReversalShortcut  Shortcut for the field-reversed partners
 %
-%   shortcut = fieldReversalShortcut(seq)
+%   shortcut = fieldReversalShortcut(seq,Rel)
 %
 %   Determines how to obtain the field-reversed partners of a partial-sphere
 %   grid. Reversing the field keeps the energies and turns M into conj(M),
@@ -2235,15 +2250,18 @@ end
 %   to seq (e.g. 2p, 3p, 4p ESEEM with ideal pulses, square HYSCORE), the
 %   reversed signal follows from the signal itself. The check evaluates a
 %   random small system with M and conj(M) at a few points, without binning.
+%   It includes relaxation, which can break the symmetry if it is on only
+%   during some of the delays (Opt.Relaxation).
 %
 %   Input:
 %     seq       parsed sequence, from sf_parsesequence
+%     Rel       relaxation, see pathwaySignal
 %
 %   Output:
 %     shortcut  "conj": the reversed signal is the complex conjugate of the
 %               signal; "conjtranspose": it is the conjugate transpose;
 %               "compute": the partners have to be computed
-function shortcut = fieldReversalShortcut(seq)
+function shortcut = fieldReversalShortcut(seq,Rel)
 
 shortcut = "compute";
 rs = RandStream('mt19937ar','Seed',1);
@@ -2262,9 +2280,9 @@ for rev = 1:2
   Ed.Ea = Ea; Ed.Eb = Eb; Ed.Ea3 = Ea; Ed.Eb3 = Eb;
   Ed.M = Ma'*Mb; Ed.Mt = Ed.M'; Ed.Det = Ed.M; Ed.n = n; Ed.K = 1;
   for it = 1:nTest
-    S(it,rev) = pointSignal(Ed,seq,pts(it,:));
+    S(it,rev) = pointSignal(Ed,seq,Rel,pts(it,:));
     if nDims==2
-      Ssw(it,rev) = pointSignal(Ed,seq,pts(it,[2 1]));
+      Ssw(it,rev) = pointSignal(Ed,seq,Rel,pts(it,[2 1]));
     end
   end
 end
@@ -2282,23 +2300,25 @@ end
 
 % pointSignal  Signal at one point of the incremented dimensions
 %
-%   v = pointSignal(Ed,seq,k)
+%   v = pointSignal(Ed,seq,Rel,k)
 %
 %   Evaluates the signal without binning.
 %
 %   Input:
 %     Ed   entry data of a single entry
 %     seq  parsed sequence
+%     Rel  relaxation, see pathwaySignal
 %     k    number of increments along each incremented dimension, 0-based
 %
 %   Output:
 %     v    signal at this point
-function v = pointSignal(Ed,seq,k)
+function v = pointSignal(Ed,seq,Rel,k)
 s = fixDelays(seq,1:numel(seq.kind1Dims),k);
+amplitude = seq.pathwayprefactor(:).*exp(-decayRates(s,Rel)*s.tRelax.');
 v = 0;
 for p = 1:seq.nPathways
   [~,D] = evaluatePathways(Ed,s,p,[]);
-  v = v + seq.pathwayprefactor(p)*trace(D);
+  v = v + amplitude(p)*trace(D);
 end
 end
 
