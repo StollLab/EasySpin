@@ -2087,7 +2087,8 @@ end
 %     z = -2i*pi*(Eb(i)-Ea(j)+detOffset) - detDecayRate
 %
 %   with the detection frame and relaxation, so the integral multiplies
-%   M(j,i) by (exp(z*T)-1)/z. This is exact.
+%   M(j,i) by (exp(z*T)-1)/z (sf_expintegral). This is exact. The
+%   full-space engine does the same (detectionOperator in sf_propagate).
 %
 %   Input:
 %     Ed   entry data, with the energies including the resonance offsets
@@ -2099,10 +2100,7 @@ end
 function Det = detectionOperator(Ed,seq)
 T = seq.tIntegrate;
 z = -2i*pi*(permute(Ed.Eb3,[2 1 3]) - Ed.Ea3 + seq.detOffset) - seq.detDecayRate;
-integral = (exp(z*T)-1)./z;
-small = abs(z*T)<1e-5;  % series expansion, avoids 0/0
-integral(small) = T*(1 + z(small)*T/2);
-Det = Ed.M.*integral;
+Det = Ed.M.*sf_expintegral(z,T);
 end
 
 % memoGet  Look up a value in the cache of evaluatePathways

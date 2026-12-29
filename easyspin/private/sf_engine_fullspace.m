@@ -307,7 +307,8 @@ end
 
 integrateEchoes = isfield(Exp,'DetIntegrate') && Exp.DetIntegrate && nTime>1;
 if integrateEchoes
-  % integral over the detection window (trapezoidal rule)
+  % integral over the whole sequence, including the pulses (trapezoidal
+  % rule); sf_propagate has already integrated over a detection window
   Signal = trapz(tDetected,Signal,2);
   nTime = 1;
 end

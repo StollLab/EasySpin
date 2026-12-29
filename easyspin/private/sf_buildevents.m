@@ -51,6 +51,8 @@
 %       t                   pulses: time axis (µs); free evolution: length (µs)
 %       Relaxation          true if relaxation is on during this event
 %       Detection           true if the signal is detected during this event
+%       DetIntegrate        true if the signal is integrated over this event
+%                           (detection window with Exp.DetIntegrate)
 %       StateTrajectories   store the density matrices during the event
 %                           (always false here; set by callers of
 %                           sf_propagate, e.g. tests)
@@ -283,10 +285,15 @@ end
 % compute a new one
 logmsg(1,'  determining minimal required time step');
 
-% Default detection time step. An integrated transient (Exp.DetIntegrate) is
-% summed over the detected points, so its accuracy depends on the step: use
-% a finer one.
-if isfield(Exp,'DetIntegrate') && Exp.DetIntegrate
+% Integration of the signal (Exp.DetIntegrate): sf_propagate integrates over
+% a detection window analytically. The signal of the whole sequence is
+% integrated numerically (sf_engine_fullspace), since it includes pulses.
+integrateSignal = isfield(Exp,'DetIntegrate') && Exp.DetIntegrate;
+integrateWindow = integrateSignal && ~detectWholeSequence && ~Setup.SinglePointDetection;
+
+% Default detection time step. The accuracy of the numerical integral
+% depends on the step: use a finer one.
+if integrateSignal && detectWholeSequence
   RefDetTimeStep = 25*RefIntTimeStep;
 else
   RefDetTimeStep = sf_dettimestep(Program,Exp);
@@ -455,6 +462,7 @@ for iEvent = 1:nEvents
   
   % Detection during this event (set up from Exp.DetWindow above)
   Events{iEvent}.Detection = detectEvents(iEvent);
+  Events{iEvent}.DetIntegrate = detectEvents(iEvent) && integrateWindow;
 
   % Density matrices during the event are not stored
   Events{iEvent}.StateTrajectories = false;

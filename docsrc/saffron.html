@@ -690,7 +690,7 @@ Exp.DetPhase = [pi/2 0];   % phase for S+, none needed for Sz
 
 <div class="optionfield"><code>DetIntegrate</code></div>
 <div class="optiondescr">
-<code>false</code> (default) or <code>true</code>, for both methods. If <code>true</code>, <code>saffron</code> returns the integral of the signal over the detection window (in signal units times µs) instead of the transient, as in an integrated echo. It has no effect for single-point detection. The <em>subspace</em> method computes the integral exactly, without using <code>DetTimeStep</code>.
+<code>false</code> (default) or <code>true</code>, for both methods. If <code>true</code>, <code>saffron</code> returns the integral of the signal over the detection window (in signal units times µs) instead of the transient, as in an integrated echo. It has no effect for single-point detection. The integral over a detection window is exact and does not depend on <code>DetTimeStep</code>. With <code>DetWindow = 'sequence'</code>, the signal is integrated numerically, with the step <code>DetTimeStep</code>.
 </div>
 
 <div class="optionfield"><code>DetTimeStep</code></div>
@@ -700,7 +700,7 @@ The signal is computed directly at these time points, so a larger step makes the
 If the length of the detection window is not a multiple of <code>DetTimeStep</code>, the step is shortened slightly, so that the points are evenly spaced and the last point falls on the end of the window.
 <p>
 If <code>DetTimeStep</code> is not given, it is 0.001 (1 ns), which is short enough for signals with frequencies up to 500 MHz in the detection frame (<code>DetFreq</code>). If a pulse frequency differs by more than 250 MHz from <code>DetFreq</code>, a quarter of the period of the largest difference is used instead. Give a shorter step for wider spectra, e.g. with large g anisotropy at high fields and short or ideal pulses.
-In the <em>full-space</em> method, the default is shortened to a multiple of <code>Opt.IntTimeStep</code> if this is given, and is shorter with <code>DetIntegrate</code>, for an accurate integral. The <em>subspace</em> method has no integration time step and ignores <code>Opt.IntTimeStep</code>.
+In the <em>full-space</em> method, the default is shortened to a multiple of <code>Opt.IntTimeStep</code> if this is given, and is shorter if the signal of the whole sequence is integrated (<code>DetIntegrate</code> with <code>DetWindow = 'sequence'</code>), for an accurate integral. The <em>subspace</em> method has no integration time step and ignores <code>Opt.IntTimeStep</code>.
 In the <em>full-space</em> method, <code>DetTimeStep</code> must be a multiple of <code>Opt.IntTimeStep</code> if both are given.
 </p>
 </div>

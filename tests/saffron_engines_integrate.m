@@ -1,7 +1,7 @@
 function ok = test()  %#ok<FNDEF>
 
-% Echo integration (Exp.DetIntegrate) in the subspace engine: the integral of
-% the transient over the detection window, and the same as the full-space engine
+% Echo integration (Exp.DetIntegrate) in both engines: the integral of the
+% transient over the detection window, and the same in the two engines
 
 Sys.g = 2.005;
 Sys.Nucs = '1H';
@@ -27,8 +27,11 @@ tol = 1e-4;
 ok = false(1,0);
 
 % Ideal and rectangular pulses, relaxation during all or some delays. The
-% full-space engine integrates numerically, and it includes relaxation during
-% rectangular pulses, so these are compared without relaxation.
+% full-space engine includes relaxation during rectangular pulses, so these
+% are compared without relaxation. The engines differ by second-order
+% hyperfine shifts, so they are compared with weaker couplings.
+SysW = Sys;
+SysW.A = Sys.A/20;
 for pulses = {{p90 p180},{p90f p180f}}
   E = Exp;
   E.Sequence = {pulses{1}{1} 0.2 pulses{1}{2} 0.2};
@@ -38,14 +41,14 @@ for pulses = {{p90 p180},{p90f p180f}}
     y = integrated(Sys,E,sub);
     ok(end+1) = areequal(y,integralOfTransient(Sys,E,sub),tol,'rel'); %#ok<AGROW>
     if pulses{1}{1}.tp==0
-      ok(end+1) = areequal(y,integrated(Sys,setfield(E,'DetTimeStep',5e-4),full),1e-3,'rel'); %#ok<AGROW,SFLD>
+      ok(end+1) = areequal(integrated(SysW,E,sub),integrated(SysW,E,full),1e-5,'rel'); %#ok<AGROW>
     end
   end
 end
 sub = rmfield(sub,'Relaxation');
 full = rmfield(full,'Relaxation');
-SysN = rmfield(Sys,{'T1','T2'});
-ok(end+1) = areequal(integrated(SysN,E,sub),integrated(SysN,setfield(E,'DetTimeStep',5e-4),full),1e-3,'rel'); %#ok<SFLD>
+SysN = rmfield(SysW,{'T1','T2'});
+ok(end+1) = areequal(integrated(SysN,E,sub),integrated(SysN,E,full),1e-3,'rel');  % limited by the pulse propagators
 
 % Chosen by default, and without a transient axis; the result does not
 % depend on the detection time step

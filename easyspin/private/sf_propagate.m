@@ -18,6 +18,9 @@
 %     Det         detection structure, from sf_propagationsetup
 %     Events      cell array of events, from sf_buildevents and
 %                 sf_propagationsetup, with the optional fields
+%       DetIntegrate  detected free evolution: true to give the integral of
+%                   the signal over the event, as a single time point at its
+%                   start, instead of the transient
 %       vertRes     vertical resolution of the pulse lookup table, default 1024
 %       rfFrame     RF pulses in a shifted simulation frame: eigenbasis and
 %                   labels of the nuclear RF frame, from sf_rfaverage
@@ -35,6 +38,9 @@
 %       Gamma             relaxation superoperator (1/µs), from
 %                         sf_relaxationsuperoperator
 %       equilibriumState  equilibrium density matrix
+%       V, GammaEigen     eigenbasis of Ham0 and the relaxation superoperator
+%                         in it, from sf_relaxationsuperoperator (used for
+%                         events with DetIntegrate)
 %     Vary        indirect dimensions, from sf_buildevents, [] if there are none
 %     Runs        propagation runs, structure array with fields (cell arrays
 %                 with one element per pulse, in the order of the pulses in
@@ -346,7 +352,30 @@ for iPoints = 1 : nPoints
       % as the first expectation value and the stores the state at the
       % beginning of this event in form of a density matrix if requested
       %------------------------------------------------------------------
-      if currentEvent.Detection
+      integrateSignal = currentEvent.Detection && ...
+        isfield(currentEvent,'DetIntegrate') && currentEvent.DetIntegrate;
+      sampleSignal = currentEvent.Detection && ~integrateSignal;
+      if integrateSignal
+        %----------------------------------------------------------------
+        % Integral of the signal over the event, from the state at its
+        % start. The state is propagated over the event in one step.
+        %----------------------------------------------------------------
+        tvector = [0 currentEvent.t];
+        currentEvent.TimeStep = currentEvent.t;
+        if ~isfield(currentEvent.Propagation,'IntArray')
+          Relaxation_ = [];
+          if currentEvent.Relaxation, Relaxation_ = Relaxation; end
+          [IntArray,IntOffset] = detectionOperator(DetArray,repmat(detOrders,1,nDet),...
+            Det.FrameOffset*1e3,Ham0/(2*pi),currentEvent.t,Relaxation_);
+          Events{iEvent}.Propagation.IntArray = IntArray;
+          Events{iEvent}.Propagation.IntOffset = IntOffset;
+        else
+          IntArray = currentEvent.Propagation.IntArray;
+          IntOffset = currentEvent.Propagation.IntOffset;
+        end
+        currentSignal = IntArray*Sigma(:) + recoveryWeight(iEvent)*IntOffset;
+
+      elseif sampleSignal
         switch currentEvent.type
           case 'pulse'
             tvector = currentEvent.t;
@@ -372,7 +401,7 @@ for iPoints = 1 : nPoints
       end
     
       if currentEvent.StateTrajectories
-        if currentEvent.Detection
+        if sampleSignal
           DensityMatrices  =cell(1,length(currentEvent.t));
         else
           DensityMatrices = cell(1,2);
@@ -502,7 +531,7 @@ for iPoints = 1 : nPoints
           %--------------------------------------------------------------
         
         case 'free evolution'
-          if currentEvent.Detection && ~currentEvent.Relaxation && ~currentEvent.StateTrajectories
+          if sampleSignal && ~currentEvent.Relaxation && ~currentEvent.StateTrajectories
             %--------------------------------------------------------------
             % Evolution in the eigenbasis of Ham0, for all detected time
             % points at once: element (k,l) of the state in the eigenbasis
@@ -571,7 +600,7 @@ for iPoints = 1 : nPoints
               %------------------------------------------------------------
               % Stores expectation values and denisty matrices if requested
               %------------------------------------------------------------
-              if currentEvent.Detection
+              if sampleSignal
                 currentSignal(:,itvector) = DetArray*Sigma(:);
               end
 
@@ -588,7 +617,9 @@ for iPoints = 1 : nPoints
       % and prepares the output
       %------------------------------------------------------------------
       if ~isempty(currentSignal)
-        currentSignal = detectionWeight(iEvent)*detectionFrameSignal(currentSignal,tvector+tStart(iEvent),Det,detOrders);
+        tSignal = tvector;
+        if integrateSignal, tSignal = 0; end  % single point
+        currentSignal = detectionWeight(iEvent)*detectionFrameSignal(currentSignal,tSignal+tStart(iEvent),Det,detOrders);
         if firstDetection
           Signal = [];
           t = [];
@@ -600,7 +631,7 @@ for iPoints = 1 : nPoints
           nSignal = size(currentSignal,2);
           endTrace = startTrace+nSignal-2;
           Signal(:,startTrace:endTrace) = currentSignal(:,2:end);
-          t(1,startTrace:endTrace) = tvector(2:end)+tStart(iEvent);
+          t(1,startTrace:endTrace) = tSignal(2:end)+tStart(iEvent);
           startTrace = endTrace+1;
           firstDetection = false;
         
@@ -612,7 +643,7 @@ for iPoints = 1 : nPoints
           nSignal = size(currentSignal,2);
           endTrace = startTrace+nSignal-2;
           Signal(:,startTrace:endTrace) = currentSignal(:,2:end);
-          t(1,startTrace:endTrace) = tvector(2:end)+tStart(iEvent);
+          t(1,startTrace:endTrace) = tSignal(2:end)+tStart(iEvent);
           startTrace = endTrace+1;
         end
       end
@@ -814,6 +845,101 @@ end
 %     Sigma  density matrix in the detection frame
 function Sigma = detectionFrameState(Sigma,t,Det)
 Sigma = Sigma.*exp(2i*pi*Det.FrameOffset*1e3*t*Det.M);
+end
+
+
+% detectionOperator  Detection operators for echo integration
+%
+%   [IntArray,IntOffset] = detectionOperator(DetArray,detOrders,detOffset,Ham,T,Relaxation)
+%
+%   Gives the operators that yield, from the state at the start of the
+%   detection window, the integral of the signal over the window (length T).
+%   In the eigenbasis of the Hamiltonian, with the energies E, the element
+%   (k,l) of the density matrix evolves with exp(z*t), where
+%
+%     z = -2i*pi*(E(k)-E(l)+m*detOffset) - decayRate(k,l)
+%
+%   for the part of a detection operator with electron coherence order m,
+%   with the detection frame and relaxation, so the integral multiplies the
+%   element of the operator by (exp(z*T)-1)/z (sf_expintegral). This is exact.
+%   The subspace engine does the same (detectionOperator in
+%   sf_engine_subspace), only for S+.
+%
+%   Relaxation adds two things that the subspace engine does not have:
+%   - The populations p of the eigenstates relax together, with the rate
+%     matrix K: dp/dt = K*(p-pEq). The integral of expm((K-2i*pi*m*detOffset)*t)
+%     takes the place of the integral of exp(z*t).
+%   - The state recovers toward the equilibrium state. It is the sum of a
+%     stationary state sigmaS and of the deviation from it, which evolves as
+%     given above. sigmaS is the equilibrium state for populations. For a
+%     coherence, it is reduced by its precession, to
+%     decayRate/(decayRate+2i*pi*(E(k)-E(l))) times the equilibrium value.
+%
+%   Input:
+%     DetArray    detection operators in the simulation frame, one per row:
+%                 the signal is DetArray*Sigma(:)
+%     detOrders   electron coherence order m of each row
+%     detOffset   frequency of the detection frame in the simulation frame (MHz)
+%     Ham         Hamiltonian in the simulation frame (MHz)
+%     T           length of the detection window (µs)
+%     Relaxation  relaxation structure, see sf_propagate; [] without
+%                 relaxation
+%
+%   Output:
+%     IntArray    integrated detection operators (µs), same layout as DetArray
+%     IntOffset   integrated signal from the recovery toward equilibrium,
+%                 column with one element per row of DetArray (0 without
+%                 relaxation). The integral of the signal is
+%                 IntArray*Sigma(:) + IntOffset.
+function [IntArray,IntOffset] = detectionOperator(DetArray,detOrders,detOffset,Ham,T,Relaxation)
+
+n = size(Ham,1);
+relaxation = ~isempty(Relaxation);
+if relaxation
+  V = Relaxation.V;
+  E = real(diag(V'*Ham*V));
+  idxPop = 1:n+1:n^2;  % populations
+  K = -Relaxation.GammaEigen(idxPop,idxPop);
+  decayRate = reshape(diag(Relaxation.GammaEigen),n,n);  % coherences
+
+  % stationary state (without decay, there is no recovery)
+  sigmaS = V'*Relaxation.equilibriumState*V;
+  recovery = decayRate./(decayRate + 2i*pi*(E-E.'));
+  recovery(decayRate==0) = 0;
+  recovery(idxPop) = 1;
+  sigmaS = recovery.*sigmaS;
+else
+  [V,E] = eig(full(Ham+Ham')/2,'vector');
+  decayRate = 0;
+end
+
+IntArray = zeros(size(DetArray));
+IntOffset = zeros(size(DetArray,1),1);
+for iRow = 1:size(DetArray,1)
+  if ~any(DetArray(iRow,:)), continue; end
+  m = detOrders(iRow);
+
+  % detection operator in the eigenbasis, using
+  % sum(R.*Sigma) = sum((V.'*R*conj(V)).*SigmaEig)
+  D = V.'*reshape(DetArray(iRow,:),n,n)*conj(V);
+
+  z = -2i*pi*(E - E.' + m*detOffset) - decayRate;
+  Dint = D.*sf_expintegral(z,T);
+
+  if relaxation
+    % populations: the upper right block of the exponential of the augmented
+    % matrix is the integral of expm(Km*t) from 0 to T, also for singular Km
+    Km = K - 2i*pi*m*detOffset*eye(n);
+    expA = expm([Km eye(n); zeros(n,2*n)]*T);
+    Dint(idxPop) = D(idxPop)*expA(1:n,n+1:end);
+
+    % signal of the stationary state minus the part of it in Dint
+    IntOffset(iRow) = sum(D.*sigmaS,'all')*sf_expintegral(-2i*pi*m*detOffset,T) ...
+      - sum(Dint.*sigmaS,'all');
+  end
+
+  IntArray(iRow,:) = reshape(conj(V)*Dint*V.',1,n^2);  % back from the eigenbasis
+end
 end
 
 
