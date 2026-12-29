@@ -365,11 +365,12 @@ end
 % Settings for the wave forms of the pulses (see pulseWaveforms)
 Settings.IntTimeStep = Opt.IntTimeStep;
 Settings.DetTimeStep = Exp.DetTimeStep;
+Settings.mwFreq = mwFreq;
 Settings.freqShift = freqShift;
 Settings.frameShift = frameShift;
 Settings.Resonator = {};
 if includeResonator
-  Settings.Resonator = {Exp.mwFreq,Resonator.Arg1,Resonator.Arg2,Resonator.Arg3};
+  Settings.Resonator = {Resonator.Arg1,Resonator.Arg2,Resonator.Arg3};
 end
 Settings.Mixer = Opt;
 Settings.rfGammaRef = Sim.rfGammaRef;
@@ -663,11 +664,13 @@ end
 %     Settings   structure with fields
 %       IntTimeStep        integration time step (µs)
 %       DetTimeStep        detection time step (µs)
+%       mwFreq             microwave carrier frequency (GHz), 0 without a
+%                          carrier
 %       freqShift          frequency (GHz) of the microwave carrier in the
 %                          simulation frame
 %       frameShift         simulation frame frequency (GHz)
-%       Resonator          arguments of resonator() after the waveform, cell
-%                          array; empty without resonator
+%       Resonator          arguments of resonator() after mwFreq, cell array;
+%                          empty without resonator
 %       Mixer              options for rfmixer(), except the time step dt
 %       rfGammaRef         gyromagnetic ratio (MHz/mT) for RF pulses without
 %                          B2, can be empty
@@ -733,10 +736,9 @@ end
 %     with exp(-2i*pi*f0*t). Without B2, the amplitude is nominal: the flip
 %     angle of a bare nucleus with the gyromagnetic ratio Settings.rfGammaRef
 %     (MHz/mT).
-%   - Finite microwave pulses: from sf_mwwaveform, shifted from the frame of
-%     the carrier to the simulation frame.
-%   - User-defined waveforms: from sf_mwwaveform, shifted from the lab frame
-%     to the simulation frame and resampled with the integration time step.
+%   - Finite microwave pulses, also user-defined waveforms: from
+%     sf_mwwaveform, shifted from the frame of the carrier to the simulation
+%     frame and resampled with the integration time step.
 %
 %   Input:
 %     Pulse             pulse parameters (see pulse()), or IQ and t, and
@@ -782,15 +784,11 @@ if Pulse.isRF
   end
   return
 end
-[t,IQ,ringing] = sf_mwwaveform(Par,Settings.Resonator);
-userDefined = isfield(Pulse,'IQ');
-if userDefined
-  freqShift = -Settings.frameShift;  % from the lab frame
-else
-  freqShift = Settings.freqShift;  % from the frame of the carrier
-end
-if freqShift~=0 || userDefined
-  [t,IQ] = rfmixer(t,IQ,freqShift,'IQshift',Settings.Mixer);
+[t,IQ,ringing] = sf_mwwaveform(Par,Settings.mwFreq,Settings.Resonator);
+% User-defined waveforms and those from resonator() have their own time
+% steps, so they are resampled also without a frequency shift
+if Settings.freqShift~=0 || isfield(Pulse,'IQ') || ~isempty(Settings.Resonator)
+  [t,IQ] = rfmixer(t,IQ,Settings.freqShift,'IQshift',Settings.Mixer);
 end
 end
 
