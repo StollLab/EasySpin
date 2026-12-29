@@ -69,6 +69,9 @@
 %       isRF, nRF        true for RF pulses (1xN), number of RF pulses
 %       rfAxis           absolute RF frequencies (MHz) of an RF sweep (kind 2)
 %       ExciteWidth      excitation window (MHz) for idealPulses, or []
+%       ExciteWidths     all excitation windows (MHz) that occur over the points
+%                        of the experiment, since dimensions of kind 3 can
+%                        change pulse lengths
 %       finitePulses     true if there are finite microwave pulses
 %       DetPhase         detection phase (radians)
 %       tLength          length of the sequence (µs) up to the detection
@@ -417,6 +420,29 @@ for d = 1:nDims
     end
   end
   sequence.tLengthChange{d} = change;
+end
+
+% Excitation windows (idealPulses) over all points: tp has the lengths of the
+% microwave pulses along dimension 1 and the indirect dimensions along the
+% others
+sequence.ExciteWidths = [];
+if idealPulses
+  tp = [Pulses.tp].';
+  for d = 1:nDims
+    change = zeros(nPulses,nPoints(d));
+    for C = Program.Dims(d).Changes
+      if strcmp(C.type,'pulse') && strcmp(C.field,'tp')
+        change(C.index,:) = change(C.index,:) + C.values.';
+      end
+    end
+    if any(change(:))
+      tp = tp + reshape(change,[nPulses ones(1,d-1) nPoints(d)]);
+    end
+  end
+  tp = tp(~isRF,:);  % one column per point
+  tp(tp<=0) = Inf;  % ideal pulses, no window
+  windows = unique(1./min(tp,[],1));
+  sequence.ExciteWidths = windows(windows>0);
 end
 
 sequence.nPoints = nPoints;

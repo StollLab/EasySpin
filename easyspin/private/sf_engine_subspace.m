@@ -16,7 +16,7 @@
 %       and the fields used by sf_parsesequence, for point-by-point dimensions
 %     Opt           options, parsed by saffron; uses
 %       Transitions, OriThreshold, OffsetTolerance, Expand, Binning,
-%       IdealPulses, Relaxation, rfEnhancement
+%       IdealPulses, Relaxation, rfEnhancement, Nuclei
 %                     see the saffron documentation
 %       crystalSample, nOctants   sample type and grid octants
 %     Sim           data computed by saffron (see saffron_single); uses
@@ -26,8 +26,6 @@
 %                     are not binned), it has the additional field
 %                     outputPathways: their electron coherence orders, one
 %                     row per pathway
-%       shfNuclei     indices of the nuclei in the nuclear subspaces, from
-%                     subspaceNuclei (saffron_single)
 %       rfGammaRef    gyromagnetic ratio (MHz/mT) for nominal RF flip
 %                     angles, empty if there is no magnetic nucleus
 %       rwaThreshold  largest rotating-wave error of RF pulses
@@ -47,6 +45,9 @@
 %                             "compute", "conj" or "conjtranspose"
 %       nSkippedOrientations  number of orientations without excitation
 %       nEntries              number of entries (see below)
+%                             If the excitation window of Opt.IdealPulses
+%                             changes between points, these two are the
+%                             largest numbers over the points.
 %       binnedDims            dimensions binned in the frequency domain
 %                             (the other delay dimensions are stepped)
 %       nOffsets              largest number of resonance offsets in the
@@ -112,7 +113,8 @@
 %
 %   Data structures of the local functions:
 %     E  entries, one per excited EPR transition and orientation (and
-%        reversed field), with n nuclear states and nE entries
+%        reversed field), with n nuclear states and nE entries, from
+%        excitedEntries
 %       nE                number of entries
 %       w                 weight of each entry (orientation weight, selection
 %                         weight, population difference of the initial
@@ -154,7 +156,6 @@
 function [y,info] = sf_engine_subspace(Sys,Exp,Opt,Sim,Orientations)
 
 seq = Sim.seq;
-nOrientations = size(Orientations,1);
 info = struct;
 info.transientAxis = seq.transientAxis;
 transient = ~isempty(seq.transientAxis);
@@ -186,12 +187,201 @@ end
 Rel.T1 = T1; Rel.T2 = T2; Rel.on = ~isinf(T1) || ~isinf(T2);
 
 isENDOR = any(seq.kind==2);
+
+% Point-by-point dimensions (kind 3): parsed sequence at each point, with the
+% other dimensions
+kind3 = find(seq.kind==3);
+nPts = seq.nPoints(kind3);
+seqPoints = {seq};
+if ~isempty(kind3)
+  Expk = Exp;
+  if ~isempty(seq.echoOrders), Expk.Pathways = seq.echoOrders; end
+  if transient, Expk.DetTimeStep = seq.dt(end); end  % the same at all points
+  seqPoints = cell(1,prod(nPts));
+  for iPt = 1:prod(nPts)
+    sub = cell(1,numel(kind3));
+    [sub{:}] = ind2sub([nPts 1],iPt);
+    Programk = sf_programpoint(Sim.Program,kind3,[sub{:}]);
+    [seqPoints{iPt},reasons] = sf_parsesequence(Expk,Programk,Opt.IdealPulses,Opt.Relaxation);
+    if ~isempty(reasons)
+      error('The subspace engine cannot simulate point %d: %s.',iPt,strjoin(reasons,', '));
+    end
+  end
+end
+
+% Entries: excited EPR transitions, with their nuclear eigenstates. They
+% depend on the sequence only through the excitation window
+% (Opt.IdealPulses), which can change along point-by-point dimensions that
+% change pulse lengths. These are the entries for the first point.
+% The shortcuts for field-reversed orientations (see excitedEntries) are
+% checked on the parsed sequence, which is not possible with point-by-point
+% dimensions: their changes can break the symmetry (e.g. a changed delay).
+% The shortcuts are checked on the total signal and might not hold for
+% individual pathways, and they do not hold in general away from the echo
+% maximum (integrated signals).
+shortcutAllowed = ~seq.finitePulses && ~isENDOR && isempty(kind3) && ...
+  ~separatePathways && ~integrateSignal;
+[E,info.nSkippedOrientations,reversedField] = excitedEntries(Sys,Exp,Opt,Orientations,seqPoints{1},Rel,shortcutAllowed);
+info.reversedField = reversedField;
+info.nEntries = E.nE;
+
+% Simulation
+%-------------------------------------------------------------------------------
+% Linear delay increments (kind 1): binned in the frequency domain or
+% stepped point by point, per dimension (Opt.Binning)
+if ~isfield(Opt,'Binning') || isempty(Opt.Binning), Opt.Binning = 'auto'; end
+binnedDims = chooseBinning(Opt.Binning,seq,size(E.Ea,1),E.nE);
+seq.binned = binnedDims(seq.kind1Dims);
+info.binnedDims = find(binnedDims);
+if separatePathways && any(binnedDims)
+  error('Opt.separate = ''pathways'' cannot be used with binning. Use Opt.Binning = ''auto'' or false.');
+end
+expandFactor = 6;  % 2^expandFactor buffer expansion for binning
+if sum(seq.binned)==2
+  expandFactor = 2;
+  if transient && seq.binned(end)
+    % Transients oscillate at the resonance offsets, much faster than the
+    % nuclear modulation, and need finer bins: 4, or less to keep the
+    % buffer below 2^25 elements (0.5 GB)
+    nPointsBinned = prod(seq.nPointsInc(seq.binned));
+    expandFactor = max(2,min(4,floor(log2(2^25/nPointsBinned)/2)));
+  end
+end
+if isfield(Opt,'Expand') && ~isempty(Opt.Expand), expandFactor = Opt.Expand; end
+
+if isempty(kind3), seq = pulseSteps(seq,E,Exp); end
+
+if isENDOR
+  % RF field amplitude B2 (mT): given, or nominal from the flip angle for
+  % the reference nucleus (Sim.rfGammaRef)
+  rfPulse = seq.Pulse(seq.isRF);
+  if ~isempty(rfPulse.B2)
+    rf.B2 = rfPulse.B2;
+  elseif ~isempty(Sim.rfGammaRef)
+    rf.B2 = rfPulse.Flip/(2*pi*rfPulse.tp*Sim.rfGammaRef);
+  else
+    error('RF pulses need B2 (in mT), or a nucleus to define a nominal flip angle.');
+  end
+  rf.tp = rfPulse.tp;
+  rf.averageDirections = ~Opt.crystalSample;
+  rf.rwaThreshold = Sim.rwaThreshold;
+  [y,nOffsets,info.nRFDirections,info.rfRWAError] = endorSweep(E,seq,rf);
+  rates = [];
+else
+  if isempty(kind3)
+    [y,rates,nOffsets] = pathwaySignal(E,seq,Rel,expandFactor);
+  else
+    % Point-by-point dimensions
+    keepDims = setdiff(1:numel(seq.kind),kind3);
+    yk = cell([nPts 1]);
+    nOffsets = 1;
+    % Points with the same excitation window share the entries E, so they are
+    % computed one after another, starting with the window of the first point
+    windows = cellfun(@(s)max([s.ExciteWidth 0]),seqPoints);  % 0: no window
+    [~,~,windowGroup] = unique(windows,'stable');
+    [~,pointOrder] = sort(windowGroup);
+    ExciteWidth = seqPoints{1}.ExciteWidth;  % excitation window of the entries E
+    for iPt = pointOrder(:).'
+      seqk = seqPoints{iPt};
+      if ~isequal(seqk.ExciteWidth,ExciteWidth)
+        [E,nSkipped,reversedk] = excitedEntries(Sys,Exp,Opt,Orientations,seqk,Rel,shortcutAllowed);
+        ExciteWidth = seqk.ExciteWidth;
+        info.nSkippedOrientations = max(info.nSkippedOrientations,nSkipped);
+        info.nEntries = max(info.nEntries,E.nE);
+        if reversedk=="compute", info.reversedField = reversedk; end
+      end
+      seqk.binned = binnedDims(keepDims(seqk.kind1Dims));
+      seqk = pulseSteps(seqk,E,Exp);
+      if separatePathways, seqk.outputPathways = seq.outputPathways; end
+      [yk{iPt},ratesk,nOffk] = pathwaySignal(E,seqk,Rel,expandFactor);
+      if iPt==prod(nPts), rates = ratesk; end
+      yk{iPt} = toDetectionFrame(yk{iPt},seqk);
+      nOffsets = max(nOffsets,nOffk);
+    end
+    % Assemble: kind-1 dims (and separate pathways) first, then kind-3 dims,
+    % then permute
+    k1 = seq.kind1Dims;
+    sz1 = seq.nPoints(k1);
+    if separatePathways
+      k1(end+1) = numel(seq.kind)+1;
+      sz1(end+1) = size(seq.outputPathways,1);
+    end
+    Y = zeros(prod(sz1),prod(nPts));
+    for iPt = 1:prod(nPts)
+      Y(:,iPt) = yk{iPt}(:);
+    end
+    y = reshape(Y,[sz1 nPts 1 1]);
+    perm = [k1 kind3];
+    [~,inv] = sort(perm);
+    if numel(perm)>1
+      y = permute(y,[inv numel(perm)+1:max(3,numel(perm)+1)]);
+    end
+  end
+end
+if isvector(y) && ~isscalar(y) && ~separatePathways, y = y(:).'; end
+info.decayRates = rates;
+info.nOffsets = nOffsets;
+if nOffsets>1
+  logmsg(1,'  average over the inhomogeneous line: %d resonance offsets (Opt.OffsetTolerance = %g)',...
+    nOffsets,E.offsetTolerance);
+end
+
+% Detection phase, field-reversed partners, normalization
+y = y*exp(-1i*seq.DetPhase);
+switch reversedField
+  case "conj"
+    y = real(y);
+  case "conjtranspose"
+    y = (y + y')/2;
+end
+
+% With kind-3 dimensions, this is done above for each point
+if isempty(kind3), y = toDetectionFrame(y,seq); end
+
+% Separate pathways: from the last to the first dimension
+if separatePathways
+  nDims = numel(seq.nPoints);
+  y = permute(y,[nDims+1 1:nDims]);
+end
+
+% Normalization: echo amplitude Tr(S+*rho)/Tr(S+'*S+) for the initial state
+% -Sz, as in the full-space engine. Each transition contributes with its
+% population difference times its transition moment (in E.w), and
+% Tr(S+'*S+) = prod(2I+1)*(2/3)*S*(S+1)*(2S+1), which is prod(2I+1) for S = 1/2.
+S = Sys.S;
+y = y/(prod(2*Sys.I+1)*(4*S*(S+1)*(2*S+1))/6);
+
+end
+
+
+%===============================================================================
+% excitedEntries  Excited EPR transitions and their nuclear eigenstates
+%
+%   [E,nSkipped,reversedField] = excitedEntries(Sys,Exp,Opt,Orientations,...
+%                                               seq,Rel,shortcutAllowed)
+%
+%   Input:
+%     Sys, Exp, Opt, Orientations   see sf_engine_subspace
+%     seq              parsed sequence, from sf_parsesequence
+%     Rel              relaxation, see pathwaySignal
+%     shortcutAllowed  true if the signals of field-reversed orientations may
+%                      be obtained by a shortcut (fieldReversalShortcut)
+%
+%   Output:
+%     E                entries, see the header of sf_engine_subspace
+%     nSkipped         number of orientations without excitation
+%     reversedField    handling of field-reversed partners: "none",
+%                      "compute", "conj" or "conjtranspose"
+function [E,nSkipped,reversedField] = excitedEntries(Sys,Exp,Opt,Orientations,seq,Rel,shortcutAllowed)
+
+nOrientations = size(Orientations,1);
+isENDOR = any(seq.kind==2);
 rfEnhancement = Opt.rfEnhancement;
 
 % Nuclei included in the nuclear subspaces
 %-------------------------------------------------------------------------------
-% (selected by saffron, see subspaceNuclei; the others are in the core system)
-shfNuclei = Sim.shfNuclei;
+% (the others are in the core system)
+shfNuclei = sf_subspacenuclei(Sys,Opt,seq.ExciteWidth);
 
 % Nuclear-nuclear couplings (Sys.nn): coupled pairs and their tensors in
 % the molecular frame. Coupled nuclei are in the nuclear subspace, since
@@ -290,26 +480,16 @@ lwAnisoG = Sys.lwAnisoG(:).'.*[1 1 1];
 % matrices, M -> conj(M). Without static nuclear terms (Q, nn), M can be
 % made real for each nucleus, and the reversed orientations give the same
 % signal. With them, the reversed partners are needed (see
-% fieldReversalShortcut below). The shortcut is checked on the parsed
-% sequence, i.e. with the pulses and delays of Exp.Sequence as given,
-% without the changes of the point-by-point (kind 3) dimensions. These can
-% break the symmetry (e.g. a changed delay), so with them the partners are
-% computed.
+% fieldReversalShortcut below).
 % An initial state can also differ between n and -n (time-odd states, e.g.
 % an electron polarization along a molecular axis): the weights of the
 % reversed orientations are computed (reversedWeights). The shortcuts need
 % equal weights, so with an initial state they are chosen once the weights
 % are known (below). The full-space engine treats the same cases (fieldReversal
 % in sf_engine_fullspace).
-% The shortcuts are checked on the total signal and might not hold for
-% individual pathways, so with separate pathways the partners are computed.
-% They do not hold in general away from the echo maximum, so the partners
-% are also computed for integrated signals.
 partialSphereGrid = ~Opt.crystalSample && isfield(Opt,'nOctants') && Opt.nOctants~=8;
 hasStaticTerms = any(arrayfun(@(N)any(N.Hstatic(:)~=0),NucHams));
 reversedWeights = partialSphereGrid && userInitState;
-shortcutAllowed = ~seq.finitePulses && ~isENDOR && ~any(seq.kind==3) && ...
-  ~separatePathways && ~integrateSignal;
 reversedField = "none";
 if partialSphereGrid && hasStaticTerms
   reversedField = "compute";
@@ -346,7 +526,7 @@ if twoElectronManifolds
     oriSel = ones(1,nOrientations);
   end
   keepOri = oriSel>=Opt.OriThreshold;
-  info.nSkippedOrientations = sum(~keepOri);
+  nSkipped = sum(~keepOri);
   oriList = find(keepOri);
   nE = numel(oriList);
   E.w = Exp.OriWeights(oriList).*oriSel(oriList);
@@ -436,7 +616,7 @@ else
       if reversedWeights, rhoCoreRev = conj(Uy'*rhoCore*Uy); end
     end
   end
-  rows = {};
+  rows = cell(0,12);  % one row per excited transition
   wRev = zeros(1,0);  % weights at -n (reversedWeights)
   for iOri = 1:nOrientations
     [xLab_M,yLab_M,zLab_M] = erot(Orientations(iOri,:),'rows');
@@ -514,7 +694,7 @@ else
     end
   end
   nE = size(rows,1);
-  info.nSkippedOrientations = nOrientations - numel(unique([rows{:,1}]));
+  nSkipped = nOrientations - numel(unique([rows{:,1}]));
   E.w = [rows{:,2}];
   E.moment = [rows{:,8}];  % transition moments |<a|S+|b>|
   if isfield(Exp,'mwFreq')
@@ -584,7 +764,6 @@ if reversedWeights && reversedField=="none"
 elseif reversedWeights && shortcutAllowed && all(abs(wRev-E.w)<=1e-12*wScale)
   reversedField = fieldReversalShortcut(seq,Rel);
 end
-info.reversedField = reversedField;
 
 % Entries without weight do not contribute: transitions between levels with
 % equal populations of the initial state, and orientations whose weights at
@@ -633,7 +812,6 @@ if reversedField=="compute"
   nE = 2*nE;
 end
 E.nE = nE;
-info.nEntries = nE;
 
 % Resonance offsets of the excited spin packets of each entry: a Gaussian
 % distribution with FWHM from Sys.lwAnisoG, around the resonance offset
@@ -653,130 +831,6 @@ end
 % The average over the distribution is computed for each parsed sequence,
 % with the number of offsets that its timing needs (offsetQuadrature)
 E.offsetTolerance = Opt.OffsetTolerance;
-
-% Simulation
-%-------------------------------------------------------------------------------
-% Linear delay increments (kind 1): binned in the frequency domain or
-% stepped point by point, per dimension (Opt.Binning)
-if ~isfield(Opt,'Binning') || isempty(Opt.Binning), Opt.Binning = 'auto'; end
-binnedDims = chooseBinning(Opt.Binning,seq,size(E.Ea,1),E.nE);
-seq.binned = binnedDims(seq.kind1Dims);
-info.binnedDims = find(binnedDims);
-if separatePathways && any(binnedDims)
-  error('Opt.separate = ''pathways'' cannot be used with binning. Use Opt.Binning = ''auto'' or false.');
-end
-expandFactor = 6;  % 2^expandFactor buffer expansion for binning
-if sum(seq.binned)==2
-  expandFactor = 2;
-  if transient && seq.binned(end)
-    % Transients oscillate at the resonance offsets, much faster than the
-    % nuclear modulation, and need finer bins: 4, or less to keep the
-    % buffer below 2^25 elements (0.5 GB)
-    nPointsBinned = prod(seq.nPointsInc(seq.binned));
-    expandFactor = max(2,min(4,floor(log2(2^25/nPointsBinned)/2)));
-  end
-end
-if isfield(Opt,'Expand') && ~isempty(Opt.Expand), expandFactor = Opt.Expand; end
-
-kind3 = find(seq.kind==3);
-if isempty(kind3), seq = pulseSteps(seq,E,Exp); end
-
-if isENDOR
-  % RF field amplitude B2 (mT): given, or nominal from the flip angle for
-  % the reference nucleus (Sim.rfGammaRef)
-  rfPulse = seq.Pulse(seq.isRF);
-  if ~isempty(rfPulse.B2)
-    rf.B2 = rfPulse.B2;
-  elseif ~isempty(Sim.rfGammaRef)
-    rf.B2 = rfPulse.Flip/(2*pi*rfPulse.tp*Sim.rfGammaRef);
-  else
-    error('RF pulses need B2 (in mT), or a nucleus to define a nominal flip angle.');
-  end
-  rf.tp = rfPulse.tp;
-  rf.averageDirections = ~Opt.crystalSample;
-  rf.rwaThreshold = Sim.rwaThreshold;
-  [y,nOffsets,info.nRFDirections,info.rfRWAError] = endorSweep(E,seq,rf);
-  rates = [];
-else
-  if isempty(kind3)
-    [y,rates,nOffsets] = pathwaySignal(E,seq,Rel,expandFactor);
-  else
-    % Point-by-point dimensions: pulse program at each point, with the
-    % other dimensions
-    keepDims = setdiff(1:numel(seq.kind),kind3);
-    Expk = Exp;
-    if ~isempty(seq.echoOrders), Expk.Pathways = seq.echoOrders; end
-    if transient, Expk.DetTimeStep = seq.dt(end); end  % the same at all points
-    nPts = seq.nPoints(kind3);
-    yk = cell([nPts 1]);
-    nOffsets = 1;
-    for iPt = 1:prod(nPts)
-      sub = cell(1,numel(kind3));
-      [sub{:}] = ind2sub([nPts 1],iPt);
-      Programk = sf_programpoint(Sim.Program,kind3,[sub{:}]);
-      [seqk,reasons] = sf_parsesequence(Expk,Programk,Opt.IdealPulses,Opt.Relaxation);
-      if ~isempty(reasons)
-        error('The subspace engine cannot simulate point %d: %s.',iPt,strjoin(reasons,', '));
-      end
-      seqk.binned = binnedDims(keepDims(seqk.kind1Dims));
-      seqk = pulseSteps(seqk,E,Exp);
-      if separatePathways, seqk.outputPathways = seq.outputPathways; end
-      [yk{iPt},rates,nOffk] = pathwaySignal(E,seqk,Rel,expandFactor);
-      yk{iPt} = toDetectionFrame(yk{iPt},seqk);
-      nOffsets = max(nOffsets,nOffk);
-    end
-    % Assemble: kind-1 dims (and separate pathways) first, then kind-3 dims,
-    % then permute
-    k1 = seq.kind1Dims;
-    sz1 = seq.nPoints(k1);
-    if separatePathways
-      k1(end+1) = numel(seq.kind)+1;
-      sz1(end+1) = size(seq.outputPathways,1);
-    end
-    Y = zeros(prod(sz1),prod(nPts));
-    for iPt = 1:prod(nPts)
-      Y(:,iPt) = yk{iPt}(:);
-    end
-    y = reshape(Y,[sz1 nPts 1 1]);
-    perm = [k1 kind3];
-    [~,inv] = sort(perm);
-    if numel(perm)>1
-      y = permute(y,[inv numel(perm)+1:max(3,numel(perm)+1)]);
-    end
-  end
-end
-if isvector(y) && ~isscalar(y) && ~separatePathways, y = y(:).'; end
-info.decayRates = rates;
-info.nOffsets = nOffsets;
-if nOffsets>1
-  logmsg(1,'  average over the inhomogeneous line: %d resonance offsets (Opt.OffsetTolerance = %g)',...
-    nOffsets,E.offsetTolerance);
-end
-
-% Detection phase, field-reversed partners, normalization
-y = y*exp(-1i*seq.DetPhase);
-switch reversedField
-  case "conj"
-    y = real(y);
-  case "conjtranspose"
-    y = (y + y')/2;
-end
-
-% With kind-3 dimensions, this is done above for each point
-if isempty(kind3), y = toDetectionFrame(y,seq); end
-
-% Separate pathways: from the last to the first dimension
-if separatePathways
-  nDims = numel(seq.nPoints);
-  y = permute(y,[nDims+1 1:nDims]);
-end
-
-% Normalization: echo amplitude Tr(S+*rho)/Tr(S+'*S+) for the initial state
-% -Sz, as in the full-space engine. Each transition contributes with its
-% population difference times its transition moment (in E.w), and
-% Tr(S+'*S+) = prod(2I+1)*(2/3)*S*(S+1)*(2S+1), which is prod(2I+1) for S = 1/2.
-S = Sys.S;
-y = y/(prod(2*Sys.I+1)*(4*S*(S+1)*(2*S+1))/6);
 
 end
 
@@ -2448,7 +2502,7 @@ nOff = numel(offsets);
 % entries. The matrices of a block (G and D for each pathway and offset, U
 % for each RF frequency) have at most about 1e6 elements (16 MB). Smaller
 % blocks are slower, since the MATLAB functions are called more often.
-y = 0;
+y = zeros(1,numel(rfFreqs));
 yBaseline = 0;
 nDirections = 1;
 converged = true;
