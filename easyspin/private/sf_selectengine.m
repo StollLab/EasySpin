@@ -19,8 +19,8 @@
 %   selection, phase cycles, scalar T1/T2 (also only during some delays,
 %   Opt.Relaxation), electron-only initial states (Sys.initState) on powders
 %   without relaxation, and S+ detection of single points and, without RF
-%   pulses, of transients after the last pulse (Exp.DetWindow). Everything
-%   else needs the full-space engine (see sf_parsesequence for the sequence
+%   pulses, of transients after the last pulse (Exp.DetWindow), also
+%   integrated (Exp.DetIntegrate). Everything else needs the full-space engine (see sf_parsesequence for the sequence
 %   features). Conversely, inhomogeneous broadening (Sys.lwAnisoG) and ideal
 %   pulses with an excitation window (Opt.IdealPulses) are only supported by
 %   the subspace engine.

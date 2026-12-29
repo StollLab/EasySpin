@@ -429,7 +429,7 @@ if separatePathways
   if ~subspaceEngine
     error('Opt.separate = ''pathways'' needs the subspace engine, but this simulation uses the full-space engine: %s.',methodReason);
   elseif isempty(seq.transientAxis)
-    error('Opt.separate = ''pathways'' needs transient detection, Exp.DetWindow = [start end].');
+    error('Opt.separate = ''pathways'' needs transient detection, Exp.DetWindow = [start end], without Exp.DetIntegrate.');
   end
 end
 

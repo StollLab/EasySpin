@@ -22,7 +22,8 @@
 %   Transient detection adds a dimension of kind 1 after the indirect
 %   dimensions: the spins evolve freely during detection, so the signal at
 %   detection time t is that of a sequence whose last interval is longer
-%   by t.
+%   by t. If the transient is integrated (Exp.DetIntegrate), there is no such
+%   dimension; the subspace engine integrates the signal analytically.
 %
 %   Coherence transfer pathways are coded per interval as 1 = alpha
 %   population, 2 = beta population, 3 = +1 coherence, 4 = -1 coherence.
@@ -37,11 +38,12 @@
 %       DetWindow        detection window: its start shifts the end of the
 %                        last interval; also used for Exp.Pathways = 'echo'
 %       DetTimeStep      time step (µs) of transients, optional, default
-%                        from sf_dettimestep
-%       DetOperator, DetIntegrate, DetFreq, ResonatorFrequency,
-%       ResonatorQL, FrequencyResponse, rfPhaseLocked
-%                        only checked for unsupported features (DetFreq
-%                        is applied by sf_engine_subspace)
+%                        from sf_dettimestep; not used with DetIntegrate
+%       DetIntegrate     true to integrate the signal over the detection
+%                        window, optional; no effect for a single point
+%       DetFreq          detection frame frequency (GHz), optional
+%       DetOperator, ResonatorFrequency, ResonatorQL, FrequencyResponse,
+%       rfPhaseLocked    only checked for unsupported features
 %     Program            pulse program: pulses, delays and indirect
 %                        dimensions, from sf_pulseprogram
 %     idealPulses        true: treat finite pulses as ideal
@@ -78,6 +80,12 @@
 %                        dimension, including that of the transient
 %       transientAxis    detection times (µs) of a transient, relative to
 %                        the end of the sequence; empty for a single point
+%                        and for an integrated signal
+%       tIntegrate       length of the detection window (µs) over which the
+%                        signal is integrated, 0 without integration
+%       detOffset        frequency of the detection frame relative to
+%                        Exp.mwFreq (MHz)
+%       detRelaxed       true if relaxation is on during detection
 %       prePulseDims     dimensions that only change delays before the first
 %                        pulse (no effect on the initial state -Sz; the
 %                        subspace engine rejects them)
@@ -258,15 +266,21 @@ end
 % detShift, so the delays after the last pulse get longer (or shorter, for a
 % negative shift; saffron checks that the window starts after the last
 % pulse). A window with different start and end gives a transient, a single
-% number (or two equal ones) a single point.
+% number (or two equal ones) a single point. With Exp.DetIntegrate, the
+% signal is integrated over the window.
 sequence.transientAxis = [];
+sequence.tIntegrate = 0;
 if isempty(detWindow)
   reasons{end+1} = 'detection during the whole sequence (Exp.DetWindow = ''sequence'')';
   detShift = 0;
 else
   detShift = detWindow(1);
   if detWindow(2)>detWindow(1)
-    sequence.transientAxis = transientAxis(detWindow,Exp,Program);
+    if isfield(Exp,'DetIntegrate') && Exp.DetIntegrate
+      sequence.tIntegrate = diff(detWindow);
+    else
+      sequence.transientAxis = transientAxis(detWindow,Exp,Program);
+    end
     if any(isRF)
       reasons{end+1} = 'transient detection with RF pulses (Exp.DetWindow)';
     end
@@ -275,11 +289,13 @@ end
 if isfield(Exp,'DetOperator') && ~isempty(Exp.DetOperator)
   reasons{end+1} = 'detection operators (Exp.DetOperator)';
 end
-if isfield(Exp,'DetIntegrate') && Exp.DetIntegrate
-  reasons{end+1} = 'echo integration (Exp.DetIntegrate)';
-end
-if isfield(Exp,'DetFreq') && ~isempty(Exp.DetFreq) && ~isfield(Exp,'mwFreq')
-  reasons{end+1} = 'Exp.DetFreq without Exp.mwFreq';
+sequence.detOffset = 0;
+if isfield(Exp,'DetFreq') && ~isempty(Exp.DetFreq)
+  if isfield(Exp,'mwFreq')
+    sequence.detOffset = (Exp.DetFreq-Exp.mwFreq)*1e3;  % GHz -> MHz
+  else
+    reasons{end+1} = 'Exp.DetFreq without Exp.mwFreq';
+  end
 end
 if any(isfield(Exp,{'ResonatorFrequency','ResonatorQL','FrequencyResponse'}))
   reasons{end+1} = 'resonator';
@@ -437,6 +453,7 @@ else
 end
 sequence.t(nPulses) = sequence.t(nPulses) + detShift;
 sequence.tRelax(nPulses) = sequence.tRelax(nPulses) + detRelaxed*detShift;
+sequence.detRelaxed = detRelaxed;
 
 % Transient: the last interval gets longer by one time step per point
 if ~isempty(sequence.transientAxis)

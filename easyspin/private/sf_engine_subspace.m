@@ -12,8 +12,6 @@
 %     Exp           experiment, parsed by saffron; uses
 %       Field         magnetic field (mT)
 %       mwFreq        microwave carrier frequency (GHz), optional
-%       DetFreq       detection frame frequency (GHz), optional, default
-%                     mwFreq (needs mwFreq)
 %       OriWeights    weights of the orientations, sum 1
 %       and the fields used by sf_parsesequence, for point-by-point dimensions
 %     Opt           options, parsed by saffron; uses
@@ -42,7 +40,7 @@
 %           the pathways are an additional first dimension.
 %     info  structure with fields
 %       transientAxis         time axis of the transient (µs), empty for
-%                             single points
+%                             single points and integrated signals
 %       decayRates            decay rates (1/µs) of the pathway groups, for
 %                             processing; empty for ENDOR
 %       ProductRule           true if the product rule was used
@@ -86,13 +84,16 @@
 %     dimension of seq. If no dimension is binned, the transient is
 %     computed directly from the electron coherence at the start of the
 %     detection window (transientSignal).
+%   - Echo integration (Exp.DetIntegrate): the integral over the detection
+%     window is computed analytically, as part of the detection operator at
+%     the start of the window (detectionOperator).
 %   - Inhomogeneous line (Sys.lwAnisoG): a Gaussian distribution of
 %     resonance offsets per entry, with 1/e half width sigma. With ideal
 %     pulses, the offset enters a pathway only as a phase over its net
 %     electron coherence time Tnet, and the average over the line is
-%     exp(-(pi*sigma*Tnet)^2). This is used wherever the signal is not
-%     binned (single points, product rule, ENDOR). Otherwise, the average
-%     uses the trapezoid rule (offsetQuadrature).
+%     exp(-(pi*sigma*Tnet)^2). This is used wherever the signal is neither
+%     binned nor integrated (single points, product rule, ENDOR).
+%     Otherwise, the average uses the trapezoid rule (offsetQuadrature).
 %   - RF pulses (ENDOR, one rectangular pulse in an electron population
 %     interval): the RF pulse propagates the nuclear state within the
 %     manifold, averaged over the RF phase. The RF operator is the nuclear
@@ -145,6 +146,8 @@
 %       Ea3, Eb3          same, n x 1 x K
 %       M, Mt             overlap matrices and their conjugate transposes,
 %                         n x n x K
+%       Det               detection operator, n x n x K: M, or its integral
+%                         over the detection window (detectionOperator)
 %       w, dE0, offCenter, offWidth, moment   as in E, 1 x K
 %       n, K              number of nuclear states and of entries
 %       original          position of the original entry of a field-reversed
@@ -157,6 +160,7 @@ nOrientations = size(Orientations,1);
 info = struct;
 info.transientAxis = seq.transientAxis;
 transient = ~isempty(seq.transientAxis);
+integrateSignal = seq.tIntegrate>0;
 separatePathways = isfield(seq,'outputPathways');
 
 % Relaxation times (0 or not given: no relaxation)
@@ -225,6 +229,10 @@ else
   end
   if productRule && transient
     error('Opt.ProductRule cannot be used with transient detection (Exp.DetWindow).');
+  end
+  if productRule && integrateSignal
+    % the integral of a product is not the product of the integrals
+    error('Opt.ProductRule cannot be used with echo integration (Exp.DetIntegrate).');
   end
   if productRule && ~isempty(nnPairs)
     error('Opt.ProductRule requires independent nuclei and cannot be used with nuclear-nuclear couplings (Sys.nn).');
@@ -325,10 +333,13 @@ lwAnisoG = Sys.lwAnisoG(:).'.*[1 1 1];
 % in sf_engine_fullspace).
 % The shortcuts are checked on the total signal and might not hold for
 % individual pathways, so with separate pathways the partners are computed.
+% They do not hold in general away from the echo maximum, so the partners
+% are also computed for integrated signals.
 partialSphereGrid = ~Opt.crystalSample && isfield(Opt,'nOctants') && Opt.nOctants~=8;
 hasStaticTerms = any(arrayfun(@(N)any(N.Hstatic(:)~=0),[factorHams{:}]));
 reversedWeights = partialSphereGrid && userInitState;
-shortcutAllowed = ~seq.finitePulses && ~isENDOR && ~any(seq.kind==3) && ~separatePathways;
+shortcutAllowed = ~seq.finitePulses && ~isENDOR && ~any(seq.kind==3) && ...
+  ~separatePathways && ~integrateSignal;
 reversedField = "none";
 if partialSphereGrid && hasStaticTerms
   reversedField = "compute";
@@ -750,7 +761,7 @@ else
       seqk = pulseSteps(seqk,E,Exp);
       if separatePathways, seqk.outputPathways = seq.outputPathways; end
       [yk{iPt},rates,nOffk] = pathwaySignal(E,seqk,Rel,productRule,expandFactor);
-      yk{iPt} = toDetectionFrame(yk{iPt},seqk,Exp);
+      yk{iPt} = toDetectionFrame(yk{iPt},seqk);
       nOffsets = max(nOffsets,nOffk);
     end
     % Assemble: kind-1 dims (and separate pathways) first, then kind-3 dims,
@@ -791,7 +802,7 @@ switch reversedField
 end
 
 % With kind-3 dimensions, this is done above for each point
-if isempty(kind3), y = toDetectionFrame(y,seq,Exp); end
+if isempty(kind3), y = toDetectionFrame(y,seq); end
 
 % Separate pathways: from the last to the first dimension
 if separatePathways
@@ -812,7 +823,7 @@ end
 %===============================================================================
 % toDetectionFrame  Transform the signal to the detection frame (Exp.DetFreq)
 %
-%   y = toDetectionFrame(y,seq,Exp)
+%   y = toDetectionFrame(y,seq)
 %
 %   The signal is computed in the frame rotating at Exp.mwFreq. In a frame
 %   rotating at DetFreq, the detected -1 coherence has the phase factor
@@ -822,19 +833,18 @@ end
 %
 %   Input:
 %     y    signal over the dimensions of seq, see pathwaySignal
-%     seq  parsed sequence without kind-3 dimensions; uses tLength,
-%          tLengthChange, nPoints, outputPathways
-%     Exp  experiment; uses mwFreq and DetFreq (GHz)
+%     seq  parsed sequence without kind-3 dimensions; uses detOffset,
+%          tLength, tLengthChange, nPoints, outputPathways
 %
 %   Output:
 %     y    signal in the detection frame
-function y = toDetectionFrame(y,seq,Exp)
-if ~isfield(Exp,'DetFreq') || isempty(Exp.DetFreq) || Exp.DetFreq==Exp.mwFreq, return; end
+function y = toDetectionFrame(y,seq)
+if seq.detOffset==0, return; end
 t = seq.tLength;
 for d = 1:numel(seq.nPoints)
   t = t + reshape(seq.tLengthChange{d},[ones(1,d-1) seq.nPoints(d) 1]);
 end
-phaseFactor = exp(-2i*pi*(Exp.DetFreq-Exp.mwFreq)*1e3*t);  % GHz*µs -> rad
+phaseFactor = exp(-2i*pi*seq.detOffset*t);
 if ~isfield(seq,'outputPathways'), phaseFactor = reshape(phaseFactor,size(y)); end
 y = y.*phaseFactor;
 end
@@ -964,8 +974,8 @@ end
 %   point, the incremented delays have fixed lengths (steppedSignal). A
 %   transient without binned dimensions is computed by transientSignal. With
 %   ideal pulses, the average over the inhomogeneous line is exact where
-%   the signal is not binned (stepped points, product rule), see the header
-%   of sf_engine_subspace.
+%   the signal is neither binned nor integrated (stepped points, product
+%   rule), see the header of sf_engine_subspace.
 %
 %   Input:
 %     E             entries, see the header of sf_engine_subspace
@@ -1008,6 +1018,11 @@ pRates = rateInt*seq.incSchemeRelax;
 [rates,~,group] = unique(pRates,'rows');
 nGroups = size(rates,1);
 pref = seq.pathwayprefactor(:).*fixedDecay;
+
+% Decay rate (1/µs) of the detected electron coherence, for the integral over
+% the detection window (detectionOperator)
+seq.detDecayRate = 0;
+if Rel.on && seq.detRelaxed, seq.detDecayRate = 1/Rel.T2; end
 
 % Transient without binned dimensions
 if ~isempty(seq.transientAxis) && ~any(seq.binned)
@@ -1114,10 +1129,11 @@ end
 n = size(E.Ea{1},1);
 chunk = max(1,floor(4e6/n^2));
 % Average over the inhomogeneous line: exact for ideal pulses at a single
-% point (exp(-(pi*sigma*Tnet)^2) per pathway and entry); otherwise over
-% the offsets from offsetQuadrature. With ideal pulses, refocused pathways
+% point (exp(-(pi*sigma*Tnet)^2) per pathway and entry), unless the signal
+% is integrated, since Tnet changes during detection; otherwise over the
+% offsets from offsetQuadrature. With ideal pulses, refocused pathways
 % do not depend on the offset: they are evaluated once, with weight 1.
-exactLineAverage = ~seq.finitePulses && nDims==0;
+exactLineAverage = ~seq.finitePulses && nDims==0 && seq.tIntegrate==0;
 if exactLineAverage
   offsets = 0; offsetWeights = 1;
 else
@@ -1131,6 +1147,7 @@ for iChunk = 1:numel(chunks)
   Ed0 = entrySlice(E,1,ec);
   for iOff = 1:nOff
     Ed = addOffsets(Ed0,Ed0.offCenter + offsets(iOff)*sigma(ec));
+    if seq.tIntegrate>0, Ed.Det = detectionOperator(Ed,seq); end
     if seq.finitePulses
       PulseSub = finitePulsePropagators(Ed,seq);
     else
@@ -1402,6 +1419,10 @@ end
 %   time Tnet at t. With finite pulses, rho depends on the resonance offset,
 %   and the sum is over the offsets from offsetQuadrature.
 %
+%   Echo integration (seq.tIntegrate) with finite pulses uses a transient
+%   with a single point (see pathwaySignal), with the operator from
+%   detectionOperator instead of M.
+%
 %   During detection, all pathways evolve in the same way, except for this
 %   decay with Tnet. So the rho of pathways with equal Tnet are added up
 %   before detection (all pathways, if there is no such decay). To get the
@@ -1473,9 +1494,8 @@ for iChunk = 1:numel(chunks)
   w = reshape(Ed0.w,1,1,[]);
   sigma_ = reshape(sigma(ec),1,1,[]);
 
-  % detection operator, and free evolution of the two manifolds during
-  % detection (n x nT x K), at the center of the line
-  overlap = permute(Ed0.M,[2 1 3]);  % M(j,i)
+  % free evolution of the two manifolds during detection (n x nT x K), at
+  % the center of the line
   evolveA = exp(+2i*pi*Ed0.Ea3.*t);
   evolveB = exp(-2i*pi*Ed0.Eb3.*t);
 
@@ -1485,6 +1505,8 @@ for iChunk = 1:numel(chunks)
     PulseSub = [];
     if seq.finitePulses, PulseSub = finitePulsePropagators(Ed,seq); end
     offsetPhase = exp(2i*pi*offset.*t);  % the offset shifts all Eb-Ea by -offset
+    if seq.tIntegrate>0, Ed.Det = detectionOperator(Ed,seq); end
+    overlap = permute(Ed.Det,[2 1 3]);  % M(j,i), or its integral
 
     for iPt = 1:nPts
       s = points{iPt};
@@ -1614,6 +1636,7 @@ Ed.Ea3 = reshape(Ed.Ea,n,1,K);
 Ed.Eb3 = reshape(Ed.Eb,n,1,K);
 Ed.M = E.M{s}(:,:,ec);
 Ed.Mt = pagectranspose(Ed.M);
+Ed.Det = Ed.M;
 Ed.w = E.w(ec);
 Ed.dE0 = E.dE0(ec);
 Ed.offCenter = E.offCenter(ec);
@@ -1701,17 +1724,18 @@ end
 %   incremented delays, if it has zero net electron coherence time over the
 %   free evolution (also during RF pulses) and in each incremented
 %   dimension. With ideal pulses, its signal does not depend on the
-%   resonance offset.
+%   resonance offset. If the signal is integrated over a detection window,
+%   no pathway is refocused during the whole window.
 %
 %   Input:
-%     seq        parsed sequence; uses t and the fields used by
+%     seq        parsed sequence; uses t, tIntegrate and the fields used by
 %                netCoherenceTimes
 %
 %   Output:
 %     refocused  true for each refocused pathway, nPathways x 1
 function refocused = refocusedPathways(seq)
 [t0,tStep] = netCoherenceTimes(seq);
-refocused = abs(t0)<=1e-12*max([1 seq.t]) & all(tStep==0,2);
+refocused = abs(t0)<=1e-12*max([1 seq.t]) & all(tStep==0,2) & seq.tIntegrate==0;
 end
 
 %-------------------------------------------------------------------------------
@@ -1768,8 +1792,8 @@ end
 %     largest sigma.
 %
 %   Input:
-%     seq       parsed sequence; uses finitePulses, isRF, Pulse, nPointsInc
-%               and the fields used by netCoherenceTimes
+%     seq       parsed sequence; uses finitePulses, isRF, Pulse, nPointsInc,
+%               tIntegrate and the fields used by netCoherenceTimes
 %     offWidth  FWHM (MHz) of the offset distribution of each entry, 1 x nE
 %     tol       error target (Opt.OffsetTolerance)
 %
@@ -1790,7 +1814,7 @@ end
 [t0,tStep] = netCoherenceTimes(seq);
 t0 = t0(offsetDependent);
 dT = tStep(offsetDependent,:).*(seq.nPointsInc(:).'-1);
-tMin = t0 + sum(min(dT,0),2);
+tMin = t0 + sum(min(dT,0),2) - seq.tIntegrate;  % decreases during detection (order -1)
 tMax = t0 + sum(max(dT,0),2);
 tp = [seq.Pulse.tp];
 Teff = max(abs([tMin; tMax])) + sum(tp(~seq.isRF & ~[seq.Pulse.ideal]));
@@ -2023,7 +2047,8 @@ end
 %   Output:
 %     G         state before the first incremented delay, n x n x K; empty
 %               without incremented delays
-%     D         detection operator S+, propagated back from the end,
+%     D         detection operator S+ (integrated over the detection
+%               window with seq.tIntegrate), propagated back from the end,
 %               n x n x K (without incremented delays, trace(D) is the
 %               signal)
 %     BL, BR    left and right transfer blocks between consecutive
@@ -2061,18 +2086,51 @@ for iSeg = 1:nSeg
     end
   end
   if nSeg==1
-    % no increments: D = R*M*L
-    D = mulFull(mulFull(R,Ed.M,Ed.n),L,Ed.n);
+    % no increments: D = R*Det*L
+    D = mulFull(mulFull(R,Ed.Det,Ed.n),L,Ed.n);
     G = [];
   elseif iSeg==1
     G = mulFull(L,R,Ed.n);
   elseif iSeg==nSeg
-    D = mulFull(mulFull(R,Ed.M,Ed.n),L,Ed.n);
+    D = mulFull(mulFull(R,Ed.Det,Ed.n),L,Ed.n);
   else
     BL{iSeg-1} = toFull(L,Ed.n);
     BR{iSeg-1} = toFull(R,Ed.n);
   end
 end
+end
+
+%-------------------------------------------------------------------------------
+% detectionOperator  Detection operator for echo integration
+%
+%   Det = detectionOperator(Ed,seq)
+%
+%   Gives the operator that yields, from the state at the start of the
+%   detection window, the integral of the signal over the window (length T).
+%   Without integration, it is the overlap matrix M, the block of S+ between
+%   the manifolds a and b. During detection, the element (i,j) of the
+%   density matrix block between b and a (coherence order -1) evolves with
+%   exp(z*t), where
+%
+%     z = -2i*pi*(Eb(i)-Ea(j)+detOffset) - detDecayRate
+%
+%   with the detection frame and relaxation, so the integral multiplies
+%   M(j,i) by (exp(z*T)-1)/z. This is exact.
+%
+%   Input:
+%     Ed   entry data, with the energies including the resonance offsets
+%     seq  parsed sequence; uses tIntegrate, detOffset and detDecayRate (set
+%          by pathwaySignal)
+%
+%   Output:
+%     Det  integrated detection operator (µs), n x n x K
+function Det = detectionOperator(Ed,seq)
+T = seq.tIntegrate;
+z = -2i*pi*(permute(Ed.Eb3,[2 1 3]) - Ed.Ea3 + seq.detOffset) - seq.detDecayRate;
+integral = (exp(z*T)-1)./z;
+small = abs(z*T)<1e-5;  % series expansion, avoids 0/0
+integral(small) = T*(1 + z(small)*T/2);
+Det = Ed.M.*integral;
 end
 
 % memoGet  Look up a value in the cache of evaluatePathways
@@ -2299,7 +2357,7 @@ S = zeros(nTest,2); Ssw = zeros(nTest,2);
 for rev = 1:2
   if rev==1, Ma = Va; Mb = Vb; else, Ma = conj(Va); Mb = conj(Vb); end
   Ed.Ea = Ea; Ed.Eb = Eb; Ed.Ea3 = Ea; Ed.Eb3 = Eb;
-  Ed.M = Ma'*Mb; Ed.Mt = Ed.M'; Ed.n = n; Ed.K = 1;
+  Ed.M = Ma'*Mb; Ed.Mt = Ed.M'; Ed.Det = Ed.M; Ed.n = n; Ed.K = 1;
   for it = 1:nTest
     S(it,rev) = pointSignal(Ed,seq,pts(it,:));
     if nDims==2

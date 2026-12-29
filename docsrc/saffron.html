@@ -690,7 +690,7 @@ Exp.DetPhase = [pi/2 0];   % phase for S+, none needed for Sz
 
 <div class="optionfield"><code>DetIntegrate</code></div>
 <div class="optiondescr">
-<code>false</code> (default) or <code>true</code> (<em>full-space</em> method). If <code>true</code>, <code>saffron</code> returns the integral of the signal over the detection window (in signal units times µs) instead of the transient, as in an integrated echo.
+<code>false</code> (default) or <code>true</code>, for both methods. If <code>true</code>, <code>saffron</code> returns the integral of the signal over the detection window (in signal units times µs) instead of the transient, as in an integrated echo. It has no effect for single-point detection. The <em>subspace</em> method computes the integral exactly, without using <code>DetTimeStep</code>.
 </div>
 
 <div class="optionfield"><code>DetTimeStep</code></div>
@@ -912,7 +912,7 @@ plot(t,real(y));
 legend(cellstr(info.Pathways));
 </pre>
 <p>
-With indirect dimensions, the pathways are the first dimension of <code>y</code>, followed by the indirect dimensions and the transient time. <code>'pathways'</code> is available for transients (<code>Exp.DetWindow = [start end]</code>) with the <em>subspace</em> method, without binning (see <code>Binning</code>). The simulation can take a few times longer than for the total signal. Use <code>Exp.Pathways</code> to limit the number of pathways.
+With indirect dimensions, the pathways are the first dimension of <code>y</code>, followed by the indirect dimensions and the transient time. <code>'pathways'</code> is available for transients (<code>Exp.DetWindow = [start end]</code>, without <code>Exp.DetIntegrate</code>) with the <em>subspace</em> method, without binning (see <code>Binning</code>). The simulation can take a few times longer than for the total signal. Use <code>Exp.Pathways</code> to limit the number of pathways.
 </p>
 </div>
 
@@ -937,7 +937,7 @@ The following options are only used by the <em>subspace</em> method:
 
 <div class="optionfield"><code>OffsetTolerance</code></div>
 <div class="optiondescr">
-Accuracy of the average over the inhomogeneous line (<code>Sys.lwAnisoG</code>), default <code>1e-6</code>. It applies to finite pulses. With ideal pulses, the average is exact, except for binned signals (see <code>Binning</code>) that include coherence pathways that do not refocus at the detection point. <code>saffron</code> chooses the number of resonance offsets automatically, from the line width, the pulse lengths and the longest time a pathway spends with electron coherence that is not refocused, so that the error of the average is of the order of <code>OffsetTolerance</code> times the signal amplitude. A smaller value needs more offsets, but only a few more: going from <code>1e-3</code> to <code>1e-9</code> roughly doubles their number. <code>info.nOffsets</code> gives the number used. To check that a simulation has converged, run it again with a smaller value and compare.
+Accuracy of the average over the inhomogeneous line (<code>Sys.lwAnisoG</code>), default <code>1e-6</code>. It applies to finite pulses. With ideal pulses, the average is exact, except for integrated echoes (<code>Exp.DetIntegrate</code>) and for binned signals (see <code>Binning</code>) that include coherence pathways that do not refocus at the detection point. <code>saffron</code> chooses the number of resonance offsets automatically, from the line width, the pulse lengths and the longest time a pathway spends with electron coherence that is not refocused, so that the error of the average is of the order of <code>OffsetTolerance</code> times the signal amplitude. A smaller value needs more offsets, but only a few more: going from <code>1e-3</code> to <code>1e-9</code> roughly doubles their number. <code>info.nOffsets</code> gives the number used. To check that a simulation has converged, run it again with a smaller value and compare.
 </div>
 
 <div class="optionfield"><code>OriThreshold</code></div>
@@ -1077,7 +1077,7 @@ A structure with additional information:
 <tr><td>RF pulses</td><td>one rectangular RF pulse, with a sweep of <code>Exp.rfFreq</code> or of the frequency of the RF pulse; no electron coherence during the RF pulse (select the pathways with <code>Exp.Pathways</code>); random RF phase; the RF pulse changes nuclear populations and the nuclear coherences created by the microwave pulses; rotating-wave approximation for the RF field, with an error where it is not accurate enough; hyperfine enhancement (<code>Opt.rfEnhancement</code>)</td><td>yes; rotating-wave approximation for the RF field where it is accurate, otherwise time steps (see <code>Opt.SimFreq</code>); random or fixed RF phase (<code>Exp.rfPhaseLocked</code>); hyperfine enhancement (<code>Opt.rfEnhancement</code>)</td></tr>
 <tr><td>Indirect dimensions</td><td>delays, moving pulses (<code>Position</code>), any field of microwave pulses, also frequency bands and user-defined waveforms, RF frequency; pulses must not cross</td><td>any field, also frequency bands and user-defined waveforms; pulses may cross</td></tr>
 <tr><td>Pathways, phase cycles</td><td>yes</td><td>yes</td></tr>
-<tr><td>Detection</td><td>single points and, without RF pulses, transients (<code>DetWindow</code>), <i>&Scirc;</i><sub>+</sub>, any detection frame (<code>DetFreq</code>)</td><td>also transients with RF pulses, <code>'sequence'</code>, other detection operators, echo integration</td></tr>
+<tr><td>Detection</td><td>single points and, without RF pulses, transients (<code>DetWindow</code>) and integrated echoes (<code>DetIntegrate</code>), <i>&Scirc;</i><sub>+</sub>, any detection frame (<code>DetFreq</code>)</td><td>also transients and integrated echoes with RF pulses, <code>'sequence'</code>, other detection operators</td></tr>
 <tr><td>Relaxation</td><td>scalar <code>T1</code>, <code>T2</code>, as decays during the delays, per element of the sequence</td><td>scalar or matrix <code>T1</code>, <code>T2</code>, <code>eqState</code>, per element of the sequence</td></tr>
 <tr><td>Initial state (<code>initState</code>)</td><td>electron spin only, powders</td><td>yes</td></tr>
 <tr><td>Resonator</td><td>no</td><td>yes</td></tr>
