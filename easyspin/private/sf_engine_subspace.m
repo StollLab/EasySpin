@@ -121,10 +121,9 @@
 %                         state)
 %       dE0               EPR resonance offset from Exp.mwFreq (MHz)
 %       lw                inhomogeneous FWHM (MHz)
-%       ori               orientation index
 %       rev               true for field-reversed partners (the second half
 %                         of the entries, if present)
-%       moment            transition moments |<a|S+|b>|, empty: all 1
+%       moment            transition moments |<a|S+|b>|
 %       Ea, Eb            nuclear energies (MHz) of manifolds a and b, n x nE
 %       M                 overlap matrices Va'*Vb, n x n x nE
 %       rf                factors of the nuclear space for the RF pulse
@@ -372,446 +371,110 @@ end
 %     nSkipped         number of orientations without excitation
 %     reversedField    handling of field-reversed partners: "none",
 %                      "compute", "conj" or "conjtranspose"
+%
+%   Data structures of this function and the ones it calls:
+%     Ori  orientations, one column per orientation
+%       xL, yL, zL     lab axes in the molecular frame, 3 x nOrientations
+%       w              weight
+%       lw             inhomogeneous FWHM (MHz)
+%     T    excited EPR transitions b -> a (level a above b), one column per
+%          transition and orientation
+%       ori            orientation index
+%       w              weight: orientation weight, selection weight and
+%                      population difference of the initial state
+%       wReversed      same, for the reversed field direction -zL
+%       nu             transition frequency (MHz)
+%       lw             inhomogeneous FWHM (MHz)
+%       moment         transition moment |<a|S+|b>|
+%       SA, SB         electron spin expectation values <S> of the levels a
+%                      and b, in the molecular frame, 3 x nTransitions
+%       dSA, dSB       tilt of SA and SB by an RF field (per mT) along xL
+%                      (rows 1-3) and yL (rows 4-6), for the hyperfine
+%                      enhancement (see rfOperator), 6 x nTransitions; zero
+%                      without enhancement
 function [E,nSkipped,reversedField] = excitedEntries(Sys,Exp,Opt,Orientations,seq,Rel,shortcutAllowed)
 
-nOrientations = size(Orientations,1);
 isENDOR = any(seq.kind==2);
-rfEnhancement = Opt.rfEnhancement;
-
-% Nuclei included in the nuclear subspaces
-%-------------------------------------------------------------------------------
-% (the others are in the core system)
-shfNuclei = sf_subspacenuclei(Sys,Opt,seq.ExciteWidth);
-
-% Nuclear-nuclear couplings (Sys.nn): coupled pairs and their tensors in
-% the molecular frame. Coupled nuclei are in the nuclear subspace, since
-% the core system cannot hold these couplings.
-nnPairs = zeros(0,2);
-nnTensors = {};
-if Sys.nNuclei>=2 && any(Sys.nn(:))
-  allPairs = nchoosek(1:Sys.nNuclei,2);
-  for iPair = 1:size(allPairs,1)
-    if Sys.fullnn
-      J = Sys.nn(3*(iPair-1)+(1:3),:);
-    else
-      J = diag(Sys.nn(iPair,:));
-    end
-    if ~any(J(:)), continue; end
-    R_nn2M = erot(Sys.nnFrame(iPair,:)).';  % nn frame -> molecular frame
-    nnPairs(end+1,:) = allPairs(iPair,:); %#ok<AGROW>
-    nnTensors{end+1} = R_nn2M*J*R_nn2M.'; %#ok<AGROW>
-  end
-end
-twoElectronManifolds = Sys.nElectrons==1 && Sys.S==1/2 && numel(shfNuclei)==Sys.nNuclei;
-
-% Nuclear sub-Hamiltonians, as factors of the nuclear space
-%-------------------------------------------------------------------------------
-% Without nuclear-nuclear couplings, the nuclear Hamiltonian of each
-% manifold is a sum over the nuclei, so its eigenstates are products of
-% those of the nuclei, and so is the RF propagator: the nuclear space has
-% one factor per nucleus. With couplings, it is a single factor.
-NucHams = nuclearHamiltonians(Sys,shfNuclei,isempty(nnPairs),nnPairs,nnTensors);
-
-% Electronic core system (not needed for S = 1/2 with all nuclei)
-if ~twoElectronManifolds
-  % all nn-coupled nuclei are in the nuclear subspace, so the core system
-  % has no nuclear-nuclear couplings
-  coreSys = rmfield(Sys,intersect(fieldnames(Sys),{'nn','nnFrame'}));
-  coreSys = nucspinrmv(coreSys,shfNuclei);
-  coreSys.processed = false;
-  coreSys.lw = 0;
-  [H0,mux,muy,muz] = ham(coreSys);
-  Sx = sop(coreSys,[1,1]);
-  Sy = sop(coreSys,[1,2]);
-  Sz = sop(coreSys,[1,3]);
-else
-  g = Sys.g;
-  if ~Sys.fullg
-    Rg = erot(Sys.gFrame).';
-    g = Rg*diag(g)*Rg.';
-  end
-end
-
-% Initial state (Sys.initState): an electron-only state, expanded with equal
-% populations of the nuclear sublevels (sf_selectengine rejects states with
-% a nuclear part). Only the populations of the two levels of each EPR
-% transition enter, as the weight rho_bb - rho_aa of the transition; for
-% -Sz, this is <a|Sz|a> - <b|Sz|b>. These populations of the eigenstates
-% do not change when the molecule is rotated about the field (third Euler
-% angle chi), while the coherences rho_ab between the two levels average
-% out over chi in powders (sf_selectengine rejects crystals). The
-% full-space engine instead removes all coherences between different
-% electron mS from the state, which is the same with its secular
-% Hamiltonian, whose eigenstates have pure mS along the field. The two
-% differ by the deviation of the eigenstates from pure mS: to first order
-% in D/nu_e for S > 1/2, and for S = 1/2 with anisotropic g by the factor
-% q.zL, the cosine of the angle between the quantization axis q and the
-% field. Eigenstates ('eigen' basis) are those of the electron
-% Hamiltonian without hyperfine couplings, to first order as in the
-% nuclear sub-Hamiltonians. The states are in the molecular frame, with
-% the trace of the electron state divided by the number of nuclear
-% states, as in the full-space engine.
-userInitState = ~isempty(Sys.initState);
-if userInitState
-  SysE = rmfield(Sys,intersect(fieldnames(Sys),{'nn','nnFrame'}));
-  SysE = nucspinrmv(SysE,1:Sys.nNuclei);
-  SysE.processed = false;
-  [SysE,err] = validatespinsys(SysE);
-  error(err);
-  nNucStates = prod(2*Sys.I+1);
-  % 'eigen': the state depends on the field direction, through the
-  % eigenstates of the electron Hamiltonian H0e - B*mu.zL; otherwise it is
-  % the same state rhoE at all orientations
-  eigenBasis = strcmp(Sys.initState{2},'eigen');
-  if eigenBasis
-    [H0e,muxE,muyE,muzE] = ham(SysE);
-  else
-    rhoE = initstate(SysE)/nNucStates;
-  end
-end
-
-OrientationSelection = isfield(Exp,'mwFreq') && ~isempty(seq.ExciteWidth);
 if ~isfield(Opt,'OriThreshold'), Opt.OriThreshold = 0.005; end
 if ~isfield(Sys,'lwAnisoG'), Sys.lwAnisoG = [0 0 0]; end
-lwAnisoG = Sys.lwAnisoG(:).'.*[1 1 1];
+
+% Nuclei in the nuclear subspaces (the others are in the core system)
+shfNuclei = sf_subspacenuclei(Sys,Opt,seq.ExciteWidth);
+NucHams = nuclearHamiltonians(Sys,shfNuclei);
+
+% FWHM (MHz) of the excitation window (Opt.IdealPulses), empty: no window
+exciteWidth = [];
+if isfield(Exp,'mwFreq'), exciteWidth = seq.ExciteWidth; end
+
+% Orientations
+nOrientations = size(Orientations,1);
+Ori.xL = zeros(3,nOrientations); Ori.yL = Ori.xL; Ori.zL = Ori.xL;
+for iOri = 1:nOrientations
+  [Ori.xL(:,iOri),Ori.yL(:,iOri),Ori.zL(:,iOri)] = erot(Orientations(iOri,:),'rows');
+end
+Ori.w = Exp.OriWeights(:).';
+Ori.lw = sqrt(sum((Sys.lwAnisoG(:).*Ori.zL).^2,1));
+
+% Excited EPR transitions
+userInitState = ~isempty(Sys.initState);
+initialState = [];
+if userInitState, initialState = electronInitialState(Sys); end
+rfTilt = isENDOR && Opt.rfEnhancement;
+if Sys.nElectrons==1 && Sys.S==1/2 && numel(shfNuclei)==Sys.nNuclei
+  T = spinHalfTransitions(Sys,Exp,Opt,Ori,exciteWidth,initialState,rfTilt);
+else
+  T = coreTransitions(Sys,Exp,Opt,Ori,exciteWidth,initialState,rfTilt,shfNuclei);
+end
+nSkipped = nOrientations - numel(unique(T.ori));
 
 % Field-reversed orientations, for partial-sphere powder grids. Reversing
 % the field direction keeps the nuclear energies and conjugates the overlap
 % matrices, M -> conj(M). Without static nuclear terms (Q, nn), M can be
 % made real for each nucleus, and the reversed orientations give the same
-% signal. With them, the reversed partners are needed (see
-% fieldReversalShortcut below).
-% An initial state can also differ between n and -n (time-odd states, e.g.
-% an electron polarization along a molecular axis): the weights of the
-% reversed orientations are computed (reversedWeights). The shortcuts need
-% equal weights, so with an initial state they are chosen once the weights
-% are known (below). The full-space engine treats the same cases (fieldReversal
+% signal per unit weight, so the weights are averaged. With them, the
+% reversed partners are needed, or a shortcut (fieldReversalShortcut).
+% The weights at n and -n can differ with an initial state (time-odd states,
+% e.g. an electron polarization along a molecular axis). The shortcuts need
+% equal weights. The full-space engine treats the same cases (fieldReversal
 % in sf_engine_fullspace).
 partialSphereGrid = ~Opt.crystalSample && isfield(Opt,'nOctants') && Opt.nOctants~=8;
 hasStaticTerms = any(arrayfun(@(N)any(N.Hstatic(:)~=0),NucHams));
-reversedWeights = partialSphereGrid && userInitState;
+if ~partialSphereGrid, T.wReversed = T.w; end  % the grid has all orientations
+wScale = max([abs(T.w) abs(T.wReversed) 0]);
 reversedField = "none";
 if partialSphereGrid && hasStaticTerms
   reversedField = "compute";
-  if shortcutAllowed && ~userInitState
+  if shortcutAllowed && all(abs(T.wReversed-T.w)<=1e-12*wScale)
     reversedField = fieldReversalShortcut(seq,Rel);
   end
-end
-
-% Entries: one per excited EPR transition and orientation (and reversed
-% field), with nuclear energies and overlap matrices
-%-------------------------------------------------------------------------------
-E = struct;
-E.w = zeros(1,0);            % weight (orientation, selection, population difference)
-E.dE0 = zeros(1,0);          % EPR resonance offset from mwFreq (MHz)
-E.lw = zeros(1,0);           % inhomogeneous FWHM (MHz)
-E.ori = zeros(1,0);
-E.rev = false(1,0);
-E.moment = [];               % transition moments |<a|S+|b>|, empty: all 1 (S = 1/2)
-if twoElectronManifolds
-  zL = zeros(3,nOrientations); xL = zL; yL = zL;
-  for iOri = 1:nOrientations
-    [xL(:,iOri),yL(:,iOri),zL(:,iOri)] = erot(Orientations(iOri,:),'rows');
-  end
-  % Zeeman term bmagn*B*zL.'*g*S: the electron spin is quantized along
-  % g.'*zL (also for a non-symmetric g)
-  geff = g.'*zL;
-  geffNorm = sqrt(sum(geff.^2,1));
-  nuEPR = geffNorm*bmagn*Exp.Field/1e3/planck/1e6;  % MHz
-  lwInh = sqrt(sum((lwAnisoG(:).*zL).^2,1));
-  if OrientationSelection
-    lw2 = lwInh.^2 + seq.ExciteWidth^2;
-    oriSel = exp(-4*log(2)*(nuEPR-1000*Exp.mwFreq).^2./lw2)./sqrt(1+lwInh.^2/seq.ExciteWidth^2);
-  else
-    oriSel = ones(1,nOrientations);
-  end
-  keepOri = oriSel>=Opt.OriThreshold;
-  nSkipped = sum(~keepOri);
-  oriList = find(keepOri);
-  nE = numel(oriList);
-  E.w = Exp.OriWeights(oriList).*oriSel(oriList);
-  if userInitState
-    % levels a and b: electron spin along +q and -q (q = geff/|geff|), so
-    % that rho_bb - rho_aa = -2*Re(trace(rho*(q.S))); the reversed
-    % orientation -n has -q. The eigenstates of the 'eigen' basis are the
-    % two levels themselves, so their weight is the same at all
-    % orientations, and at -n.
-    Sops = {full(sop(1/2,'x')),full(sop(1/2,'y')),full(sop(1/2,'z'))};
-    wRev = E.w;
-    for k = 1:nE
-      iOri = oriList(k);
-      q = geff(:,iOri)/geffNorm(iOri);
-      qS = q(1)*Sops{1} + q(2)*Sops{2} + q(3)*Sops{3};
-      if eigenBasis
-        if k==1
-          zL1 = zL(:,iOri);
-          rho = initstate(SysE,H0e-Exp.Field*(zL1(1)*muxE+zL1(2)*muyE+zL1(3)*muzE))/nNucStates;
-          dPop = -2*real(trace(rho*qS));
-        end
-        E.w(k) = E.w(k)*dPop;
-        wRev(k) = wRev(k)*dPop;
-      else
-        E.w(k) = E.w(k)*(-2)*real(trace(rhoE*qS));
-        wRev(k) = wRev(k)*2*real(trace(rhoE*qS));
-      end
-    end
-  end
-  if isfield(Exp,'mwFreq')
-    E.dE0 = nuEPR(oriList) - 1000*Exp.mwFreq;
-  else
-    E.dE0 = zeros(1,nE);
-  end
-  E.lw = lwInh(oriList);
-  E.ori = oriList;
-  E.rev = false(1,nE);
-  % field direction, and <S> in manifolds a (+q/2) and b (-q/2)
-  zE = zL(:,oriList);
-  SA = geff(:,oriList)./geffNorm(oriList)/2;
-  SB = -SA;
-  if isENDOR
-    xE = xL(:,oriList); yE = yL(:,oriList);
-    % Tilt of <S> (+q/2 in manifold a, -q/2 in b) by an RF field (per mT)
-    % along xL (rows 1-3) and yL (rows 4-6), for the hyperfine enhancement
-    % (see rfOperator): the quantization axis q = geff/|geff| turns toward
-    % g.'*n (n: RF field direction), first order in 1/nu_e (see sf_spintilt)
-    dSa = zeros(6,nE);
-    if rfEnhancement
-      q = geff(:,oriList)./geffNorm(oriList);
-      gx = g.'*xE; gy = g.'*yE;
-      dqx = (gx - q.*sum(q.*gx,1))./(geffNorm(oriList)*Exp.Field);
-      dqy = (gy - q.*sum(q.*gy,1))./(geffNorm(oriList)*Exp.Field);
-      dSa = [dqx; dqy]/2;
-    end
-    dSb = -dSa;
-  end
 else
-  % General electron system: transitions from the core Hamiltonian. Each
-  % transition b -> a (a above b) is a two-level system. Its microwave
-  % coupling is the co-rotating field component, as in the full-space
-  % engine (rotating-wave approximation): the nutation frequency is
-  % nu1*|<a|S+|b>|, with S+ in the lab frame. The initial state -Sz gives
-  % the population difference <a|Sz|a> - <b|Sz|b>. Ideal pulses (only
-  % S = 1/2 here, with nuclei in the core system) use the nominal flip
-  % angle, since |<a|S+|b>| = 1 for the allowed transitions up to the
-  % hyperfine mixing in the core system.
-  % With an initial state, the core system holds the state of the electron
-  % and the core nuclei. The eigenstates at the reversed orientation -n are
-  % the time-reversed ones, Theta*|a>, with Theta = Uy*K (K: complex
-  % conjugation, Uy = exp(-1i*pi*Sy) of all spins), since the zero-field
-  % Hamiltonian is time-even and the Zeeman terms are time-odd. Their
-  % populations of the state rho at -n are those of conj(Uy'*rho*Uy) in
-  % the eigenstates at n.
-  if userInitState
-    nCoreNuc = size(H0,1)/prod(2*Sys.S+1);
-    if reversedWeights
-      SyTotal = 0;
-      for iSpin = 1:1+Sys.nNuclei-numel(shfNuclei)
-        SyTotal = SyTotal + sop(coreSys,[iSpin,2]);
-      end
-      Uy = expm(-1i*pi*full(SyTotal));
-    end
-    if ~eigenBasis
-      % the same state at all orientations
-      rhoCore = kron(rhoE,eye(nCoreNuc));
-      if reversedWeights, rhoCoreRev = conj(Uy'*rhoCore*Uy); end
-    end
-  end
-  rows = cell(0,12);  % one row per excited transition
-  wRev = zeros(1,0);  % weights at -n (reversedWeights)
-  for iOri = 1:nOrientations
-    [xLab_M,yLab_M,zLab_M] = erot(Orientations(iOri,:),'rows');
-    muzL = zLab_M(1)*mux + zLab_M(2)*muy + zLab_M(3)*muz;
-    H = H0 - Exp.Field*muzL;
-    [eV,eE] = eig(H);
-    eE = real(diag(eE));
-    SpLab = (xLab_M(1)+1i*yLab_M(1))*Sx + (xLab_M(2)+1i*yLab_M(2))*Sy + (xLab_M(3)+1i*yLab_M(3))*Sz;
-    transMoment = abs(eV'*SpLab*eV);  % |<a|S+|b>|
-    selWeight = transMoment;
-    maxMoment = max(transMoment(:));
-    lwInh2 = sum((lwAnisoG(:).*zLab_M(:)).^2);
-    if OrientationSelection
-      lw2 = lwInh2 + seq.ExciteWidth^2;
-      dE = eE - eE.' - Exp.mwFreq*1e3;
-      selWeight = selWeight.*exp(-4*log(2)*dE.^2/lw2)/sqrt(1+lwInh2/seq.ExciteWidth^2);
-    end
-    selWeight(selWeight<Opt.OriThreshold*maxMoment) = 0;
-    if isfield(Opt,'Transitions') && ~isempty(Opt.Transitions)
-      nStates = size(H,1);
-      if any(Opt.Transitions(:)>nStates)
-        error('Opt.Transitions out of range - only values between 1 and %d are valid.',nStates);
-      end
-      rmvTransition = true(size(H));
-      for tr_ = 1:size(Opt.Transitions,1)
-        tr = Opt.Transitions(tr_,:);
-        rmvTransition(tr(1),tr(2)) = false;
-        rmvTransition(tr(2),tr(1)) = false;
-      end
-      selWeight(rmvTransition) = 0;
-    end
-    [v,u,wSel] = find(tril(selWeight,-1));
-    % Tilt of the electron spin by an RF field (per mT) along xL and yL, for
-    % the hyperfine enhancement of RF pulses (see rfOperator)
-    if isENDOR && rfEnhancement && ~isempty(u)
-      Szf = zLab_M(1)*Sx + zLab_M(2)*Sy + zLab_M(3)*Sz;
-      dSx = sf_spintilt(H,-(xLab_M(1)*mux + xLab_M(2)*muy + xLab_M(3)*muz),{Sx,Sy,Sz},Szf);
-      dSy = sf_spintilt(H,-(yLab_M(1)*mux + yLab_M(2)*muy + yLab_M(3)*muz),{Sx,Sy,Sz},Szf);
-      dSops = [dSx dSy];
-    end
-    if userInitState && eigenBasis && ~isempty(u)
-      % initial state in the core system, from the eigenstates of the
-      % electron Hamiltonian at this orientation and, time-reversed, at the
-      % reversed one (field -zL)
-      muzE_L = zLab_M(1)*muxE + zLab_M(2)*muyE + zLab_M(3)*muzE;
-      rhoCore = kron(initstate(SysE,H0e-Exp.Field*muzE_L)/nNucStates,eye(nCoreNuc));
-      if reversedWeights
-        rhoCoreRev = kron(initstate(SysE,H0e+Exp.Field*muzE_L)/nNucStates,eye(nCoreNuc));
-        rhoCoreRev = conj(Uy'*rhoCoreRev*Uy);
-      end
-    end
-    for iT = 1:numel(u)
-      b = u(iT); a = v(iT);
-      vecA = eV(:,a); vecB = eV(:,b);
-      SA = real([vecA'*Sx*vecA; vecA'*Sy*vecA; vecA'*Sz*vecA]);
-      SB = real([vecB'*Sx*vecB; vecB'*Sy*vecB; vecB'*Sz*vecB]);
-      if userInitState
-        dPop = real(vecB'*rhoCore*vecB - vecA'*rhoCore*vecA);
-        if reversedWeights
-          dPopRev = real(vecB'*rhoCoreRev*vecB - vecA'*rhoCoreRev*vecA);
-          wRev(end+1) = Exp.OriWeights(iOri)*wSel(iT)*dPopRev; %#ok<AGROW>
-        end
-      else
-        dPop = zLab_M(:).'*(SA-SB);  % population difference from -Sz
-      end
-      dSA = zeros(6,1); dSB = zeros(6,1);
-      if isENDOR && rfEnhancement
-        for c = 1:6
-          dSA(c) = real(vecA'*dSops{c}*vecA);
-          dSB(c) = real(vecB'*dSops{c}*vecB);
-        end
-      end
-      rows(end+1,:) = {iOri, Exp.OriWeights(iOri)*wSel(iT)*dPop, eE(a)-eE(b), ...
-        sqrt(lwInh2), SA, SB, zLab_M, transMoment(a,b), dSA, dSB, xLab_M, yLab_M}; %#ok<AGROW>
-    end
-  end
-  nE = size(rows,1);
-  nSkipped = nOrientations - numel(unique([rows{:,1}]));
-  E.w = [rows{:,2}];
-  E.moment = [rows{:,8}];  % transition moments |<a|S+|b>|
-  if isfield(Exp,'mwFreq')
-    E.dE0 = [rows{:,3}] - 1000*Exp.mwFreq;
-  else
-    E.dE0 = zeros(1,nE);
-  end
-  E.lw = [rows{:,4}];
-  E.ori = [rows{:,1}];
-  E.rev = false(1,nE);
-  % field direction, and <S> in the two levels of each transition
-  zE = reshape([rows{:,7}],3,nE);
-  SA = reshape([rows{:,5}],3,nE);
-  SB = reshape([rows{:,6}],3,nE);
-  if isENDOR
-    xE = reshape([rows{:,11}],3,nE); yE = reshape([rows{:,12}],3,nE);
-    dSa = reshape([rows{:,9}],6,nE); dSb = reshape([rows{:,10}],6,nE);
-  end
+  T.w = (T.w + T.wReversed)/2;
+  T.wReversed = T.w;
 end
 
-% Nuclear eigenstates of the entries in manifolds a and b, with the
-% electron spin expectation values SA and SB, per factor of the nuclear
-% space. The eigenstates of the nuclear space are the products of those of
-% its factors: their energies add, and their overlap matrices M = Va'*Vb
-% multiply (kron). For ENDOR, the factors keep their energies and the RF
-% operators in their eigenbases (E.rf).
-B = Exp.Field*zE;
-E.rf = struct('E',{},'Ox',{},'Oy',{});
-n = 1;
-Ea = zeros(1,nE); Eb = Ea; M = ones(1,1,nE);
-for k = 1:numel(NucHams)
-  N = NucHams(k);
-  nk = size(N.Hnzz,1);
-  Eak = zeros(nk,nE); Ebk = Eak; Vak = zeros(nk,nk,nE); Vbk = Vak;
-  for e = 1:nE
-    Hnuc = B(1,e)*N.Hnzx + B(2,e)*N.Hnzy + B(3,e)*N.Hnzz + N.Hstatic;
-    Ha = Hnuc + SA(1,e)*N.Hhfx + SA(2,e)*N.Hhfy + SA(3,e)*N.Hhfz;
-    Hb = Hnuc + SB(1,e)*N.Hhfx + SB(2,e)*N.Hhfy + SB(3,e)*N.Hhfz;
-    [Vak(:,:,e),ea] = eig((Ha+Ha')/2,'vector');
-    [Vbk(:,:,e),eb] = eig((Hb+Hb')/2,'vector');
-    Eak(:,e) = real(ea); Ebk(:,e) = real(eb);
-  end
-  Ea = reshape(reshape(Eak,nk,1,nE) + reshape(Ea,1,n,nE),n*nk,nE);
-  Eb = reshape(reshape(Ebk,nk,1,nE) + reshape(Eb,1,n,nE),n*nk,nE);
-  M = kronPages(M,pagemtimes(Vak,'ctranspose',Vbk,'none'));
-  n = n*nk;
-  if isENDOR
-    E.rf(k).E = cat(3,Eak,Ebk);
-    % RF field along xL and along yL, in manifolds a and b
-    E.rf(k).Ox = cat(4,rfOperator(N,xE,dSa(1:3,:),Vak),rfOperator(N,xE,dSb(1:3,:),Vbk));
-    E.rf(k).Oy = cat(4,rfOperator(N,yE,dSa(4:6,:),Vak),rfOperator(N,yE,dSb(4:6,:),Vbk));
-  end
-end
-E.Ea = Ea; E.Eb = Eb; E.M = M;
-
-% Field-reversed partners, computed explicitly (M -> conj(M)). With
-% an initial state, the reversed orientations have their own weights
-% wRev. Without partners (no static nuclear terms), both orientations give
-% the same signal per unit weight, so the weights are averaged. With equal
-% weights (time-even states, e.g. populations of eigenstates), the
-% shortcuts apply as without initial state.
-if ~reversedWeights, wRev = E.w; end
-wScale = max([abs(E.w) abs(wRev) 0]);
-if reversedWeights && reversedField=="none"
-  E.w = (E.w + wRev)/2;
-  wRev = E.w;
-elseif reversedWeights && shortcutAllowed && all(abs(wRev-E.w)<=1e-12*wScale)
-  reversedField = fieldReversalShortcut(seq,Rel);
-end
-
-% Entries without weight do not contribute: transitions between levels with
+% Transitions without weight do not contribute: those between levels with
 % equal populations of the initial state, and orientations whose weights at
-% n and -n cancel (time-odd states, without partners). At least one entry
-% is kept.
-if userInitState && nE>0
-  keep = abs(E.w)>1e-12*wScale | abs(wRev)>1e-12*wScale;
+% n and -n cancel (time-odd states, without partners). At least one
+% transition is kept.
+if userInitState && ~isempty(T.w)
+  keep = max(abs(T.w),abs(T.wReversed))>1e-12*wScale;
   if ~any(keep), keep(1) = true; end
-  if ~all(keep)
-    rowFields = intersect(fieldnames(E),{'w','dE0','lw','ori','rev','moment'});
-    for iField = 1:numel(rowFields)
-      fld = rowFields{iField};
-      if ~isempty(E.(fld)), E.(fld) = E.(fld)(:,keep); end
-    end
-    wRev = wRev(keep);
-    E.Ea = E.Ea(:,keep);
-    E.Eb = E.Eb(:,keep);
-    E.M = E.M(:,:,keep);
-    for k = 1:numel(E.rf)
-      E.rf(k).E = E.rf(k).E(:,keep,:);
-      E.rf(k).Ox = E.rf(k).Ox(:,:,keep,:);
-      E.rf(k).Oy = E.rf(k).Oy(:,:,keep,:);
-    end
-    nE = nnz(keep);
+  for field = fieldnames(T).'
+    T.(field{1}) = T.(field{1})(:,keep);
   end
 end
 
-if reversedField=="compute"
-  E.w = [E.w wRev]/2;
-  E.dE0 = [E.dE0 E.dE0];
-  E.lw = [E.lw E.lw];
-  E.ori = [E.ori E.ori];
-  E.rev = [false(1,nE) true(1,nE)];
-  if ~isempty(E.moment), E.moment = [E.moment E.moment]; end
-  E.Ea = [E.Ea E.Ea];
-  E.Eb = [E.Eb E.Eb];
-  E.M = cat(3,E.M,conj(E.M));
-  % The nuclear eigenstates of a partner are the time-reversed ones, and the
-  % RF operator is odd under time reversal (linear in the nuclear spins), so
-  % its matrix elements change to -conj
-  for k = 1:numel(E.rf)
-    E.rf(k).E = [E.rf(k).E E.rf(k).E];
-    E.rf(k).Ox = cat(3,E.rf(k).Ox,-conj(E.rf(k).Ox));
-    E.rf(k).Oy = cat(3,E.rf(k).Oy,-conj(E.rf(k).Oy));
-  end
-  nE = 2*nE;
-end
-E.nE = nE;
+% Entries: transitions with their nuclear eigenstates, and field-reversed
+% partners
+E = nuclearEigenstates(T,Ori,Exp.Field,NucHams,isENDOR);
+E.nE = numel(T.w);
+E.w = T.w;
+E.dE0 = zeros(1,E.nE);
+if isfield(Exp,'mwFreq'), E.dE0 = T.nu - 1000*Exp.mwFreq; end
+E.lw = T.lw;
+E.moment = T.moment;
+E.rev = false(1,E.nE);
+if reversedField=="compute", E = addReversedPartners(E,T.wReversed); end
 
 % Resonance offsets of the excited spin packets of each entry: a Gaussian
 % distribution with FWHM from Sys.lwAnisoG, around the resonance offset
@@ -820,10 +483,10 @@ E.nE = nE;
 % window, with center dE0*W^2/(lw^2+W^2) and FWHM lw*W/sqrt(lw^2+W^2) (the
 % window weight is in E.w). With finite pulses, the pulses select the
 % packets from the whole line.
-if ~seq.finitePulses && OrientationSelection
-  W2 = seq.ExciteWidth^2;
+if ~seq.finitePulses && ~isempty(exciteWidth)
+  W2 = exciteWidth^2;
   E.offCenter = E.dE0.*W2./(E.lw.^2+W2);
-  E.offWidth = E.lw*seq.ExciteWidth./sqrt(E.lw.^2+W2);
+  E.offWidth = E.lw*exciteWidth./sqrt(E.lw.^2+W2);
 else
   E.offCenter = E.dE0;
   E.offWidth = E.lw;
@@ -832,6 +495,364 @@ end
 % with the number of offsets that its timing needs (offsetQuadrature)
 E.offsetTolerance = Opt.OffsetTolerance;
 
+end
+
+%-------------------------------------------------------------------------------
+% electronInitialState  Initial state of the electron spin
+%
+%   initialState = electronInitialState(Sys)
+%
+%   Sys.initState is an electron-only state, expanded with equal populations
+%   of the nuclear sublevels (sf_selectengine rejects states with a nuclear
+%   part). Only the populations of the two levels of each EPR transition
+%   enter, as the weight rho_bb - rho_aa of the transition; for -Sz, this is
+%   <a|Sz|a> - <b|Sz|b>. These populations of the eigenstates do not change
+%   when the molecule is rotated about the field (third Euler angle chi),
+%   while the coherences rho_ab between the two levels average out over chi
+%   in powders (sf_selectengine rejects crystals). The full-space engine
+%   instead removes all coherences between different electron mS from the
+%   state, which is the same with its secular Hamiltonian, whose eigenstates
+%   have pure mS along the field. The two differ by the deviation of the
+%   eigenstates from pure mS: to first order in D/nu_e for S > 1/2, and for
+%   S = 1/2 with anisotropic g by the factor q.zL, the cosine of the angle
+%   between the quantization axis q and the field. Eigenstates ('eigen'
+%   basis) are those of the electron Hamiltonian without hyperfine couplings,
+%   to first order as in the nuclear sub-Hamiltonians.
+%
+%   Input:
+%     Sys           validated spin system
+%
+%   Output:
+%     initialState  function handle: initialState(B) gives the density matrix
+%                   of the electron spin for the field vector B (mT), both in
+%                   the molecular frame. Its trace is divided by the number
+%                   of nuclear states, as in the full-space engine.
+function initialState = electronInitialState(Sys)
+SysE = rmfield(Sys,intersect(fieldnames(Sys),{'nn','nnFrame'}));
+SysE = nucspinrmv(SysE,1:Sys.nNuclei);
+SysE.processed = false;
+[SysE,err] = validatespinsys(SysE);
+error(err);
+nNucStates = prod(2*Sys.I+1);
+if strcmp(Sys.initState{2},'eigen')
+  % the state depends on the field, through the eigenstates of the electron
+  % Hamiltonian
+  [H0,mux,muy,muz] = ham(SysE);
+  initialState = @(B)initstate(SysE,H0-B(1)*mux-B(2)*muy-B(3)*muz)/nNucStates;
+else
+  rho = initstate(SysE)/nNucStates;
+  initialState = @(B)rho;
+end
+end
+
+%-------------------------------------------------------------------------------
+% excitationWeight  Weight of transitions in the excitation window
+%
+%   weight = excitationWeight(dnu,lw,exciteWidth)
+%
+%   Overlap of the Gaussian inhomogeneous line with the Gaussian excitation
+%   window of ideal pulses (Opt.IdealPulses).
+%
+%   Input:
+%     dnu          offset of the transitions from the microwave frequency (MHz)
+%     lw           inhomogeneous FWHM (MHz)
+%     exciteWidth  FWHM of the excitation window (MHz)
+%
+%   Output:
+%     weight       1 for a narrow line at the center of the window, size of dnu
+function weight = excitationWeight(dnu,lw,exciteWidth)
+weight = exp(-4*log(2)*dnu.^2./(lw.^2+exciteWidth^2))./sqrt(1+lw.^2/exciteWidth^2);
+end
+
+%-------------------------------------------------------------------------------
+% spinHalfTransitions  EPR transitions of S = 1/2 with all nuclei in the
+%                      nuclear subspaces
+%
+%   T = spinHalfTransitions(Sys,Exp,Opt,Ori,exciteWidth,initialState,rfTilt)
+%
+%   The Zeeman term is bmagn*B*zL.'*g*S, so the electron spin is quantized
+%   along g.'*zL (also for a non-symmetric g), with the unit vector q. The
+%   levels a and b have the spin along +q and -q.
+%
+%   Input:
+%     Sys, Exp, Opt   see sf_engine_subspace
+%     Ori             orientations, see excitedEntries
+%     exciteWidth     FWHM of the excitation window (MHz), empty: no window
+%     initialState    from electronInitialState, empty: -Sz
+%     rfTilt          true to compute the tilt of the electron spin by an RF
+%                     field
+%
+%   Output:
+%     T               excited transitions, see excitedEntries
+function T = spinHalfTransitions(Sys,Exp,Opt,Ori,exciteWidth,initialState,rfTilt)
+
+g = Sys.g;
+if ~Sys.fullg
+  Rg = erot(Sys.gFrame).';
+  g = Rg*diag(g)*Rg.';
+end
+geff = g.'*Ori.zL;
+geffNorm = sqrt(sum(geff.^2,1));
+nu = geffNorm*bmagn*Exp.Field/1e3/planck/1e6;  % MHz
+
+selWeight = ones(size(nu));
+if ~isempty(exciteWidth)
+  selWeight = excitationWeight(nu-1000*Exp.mwFreq,Ori.lw,exciteWidth);
+end
+ori = find(selWeight>=Opt.OriThreshold);
+nT = numel(ori);
+geffNorm = geffNorm(ori);
+q = geff(:,ori)./geffNorm;
+
+T.ori = ori;
+T.w = Ori.w(ori).*selWeight(ori);  % the population difference of -Sz is 1
+T.wReversed = T.w;
+T.nu = nu(ori);
+T.lw = Ori.lw(ori);
+T.moment = ones(1,nT);
+T.SA = q/2;
+T.SB = -q/2;
+
+if ~isempty(initialState)
+  % rho_bb - rho_aa = -2*Re(trace(rho*(q.S))); at the reversed orientation,
+  % the levels have the opposite spin
+  Sx = full(sop(1/2,'x')); Sy = full(sop(1/2,'y')); Sz = full(sop(1/2,'z'));
+  for k = 1:nT
+    qS = q(1,k)*Sx + q(2,k)*Sy + q(3,k)*Sz;
+    B = Exp.Field*Ori.zL(:,ori(k));
+    T.w(k) = T.w(k)*(-2)*real(trace(initialState(B)*qS));
+    T.wReversed(k) = T.wReversed(k)*2*real(trace(initialState(-B)*qS));
+  end
+end
+
+% The RF field along n turns the quantization axis q toward g.'*n, first
+% order in 1/nu_e (see sf_spintilt)
+T.dSA = zeros(6,nT);
+if rfTilt
+  gx = g.'*Ori.xL(:,ori); gy = g.'*Ori.yL(:,ori);
+  dqx = (gx - q.*sum(q.*gx,1))./(geffNorm*Exp.Field);
+  dqy = (gy - q.*sum(q.*gy,1))./(geffNorm*Exp.Field);
+  T.dSA = [dqx; dqy]/2;
+end
+T.dSB = -T.dSA;
+
+end
+
+%-------------------------------------------------------------------------------
+% coreTransitions  EPR transitions of a general electron system
+%
+%   T = coreTransitions(Sys,Exp,Opt,Ori,exciteWidth,initialState,rfTilt,shfNuclei)
+%
+%   The transitions are those of the core system: the electron spin and the
+%   nuclei that are not in the nuclear subspaces. Each transition b -> a (a
+%   above b) is a two-level system. Its microwave coupling is the co-rotating
+%   field component, as in the full-space engine (rotating-wave
+%   approximation): the nutation frequency is nu1*|<a|S+|b>|, with S+ in the
+%   lab frame. The initial state -Sz gives the population difference
+%   <a|Sz|a> - <b|Sz|b>. Ideal pulses (only S = 1/2 here, with nuclei in the
+%   core system) use the nominal flip angle, since |<a|S+|b>| = 1 for the
+%   allowed transitions up to the hyperfine mixing in the core system.
+%
+%   With an initial state, the core system holds the state of the electron
+%   and the core nuclei. The eigenstates at the reversed orientation -n are
+%   the time-reversed ones, Theta*|a>, with Theta = Uy*K (K: complex
+%   conjugation, Uy = exp(-1i*pi*Sy) of all spins), since the zero-field
+%   Hamiltonian is time-even and the Zeeman terms are time-odd. Their
+%   populations of the state rho at -n are those of conj(Uy'*rho*Uy) in
+%   the eigenstates at n.
+%
+%   Input:
+%     Sys, Exp, Opt, Ori, exciteWidth, initialState, rfTilt
+%                     see spinHalfTransitions
+%     shfNuclei       indices of the nuclei in the nuclear subspaces
+%
+%   Output:
+%     T               excited transitions, see excitedEntries
+function T = coreTransitions(Sys,Exp,Opt,Ori,exciteWidth,initialState,rfTilt,shfNuclei)
+
+% All nn-coupled nuclei are in the nuclear subspaces, so the core system
+% has no nuclear-nuclear couplings
+coreSys = rmfield(Sys,intersect(fieldnames(Sys),{'nn','nnFrame'}));
+coreSys = nucspinrmv(coreSys,shfNuclei);
+coreSys.processed = false;
+coreSys.lw = 0;
+[H0,mux,muy,muz] = ham(coreSys);
+Sx = sop(coreSys,[1,1]);
+Sy = sop(coreSys,[1,2]);
+Sz = sop(coreSys,[1,3]);
+along = @(n,X,Y,Z)n(1)*X + n(2)*Y + n(3)*Z;  % component of a vector operator
+expval = @(Op,V)real(sum(conj(V).*(Op*V),1));  % <v|Op|v> for each column v of V
+nStates = size(H0,1);
+
+if ~isempty(initialState)
+  Icore = eye(nStates/(2*Sys.S+1));
+  SyTotal = 0;
+  for iSpin = 1:1+Sys.nNuclei-numel(shfNuclei)
+    SyTotal = SyTotal + sop(coreSys,[iSpin,2]);
+  end
+  Uy = expm(-1i*pi*full(SyTotal));
+end
+
+% Transitions selected by the user (Opt.Transitions, pairs of levels)
+allowed = true(nStates);
+if isfield(Opt,'Transitions') && ~isempty(Opt.Transitions)
+  if any(Opt.Transitions(:)>nStates)
+    error('Opt.Transitions out of range - only values between 1 and %d are valid.',nStates);
+  end
+  allowed = false(nStates);
+  allowed(sub2ind([nStates nStates],Opt.Transitions(:,1),Opt.Transitions(:,2))) = true;
+  allowed = allowed | allowed.';
+end
+
+% Transitions of each orientation, starting from none
+none = zeros(1,0);
+Tnone = struct('ori',none,'w',none,'wReversed',none,'nu',none,'lw',none,'moment',none,...
+  'SA',zeros(3,0),'SB',zeros(3,0),'dSA',zeros(6,0),'dSB',zeros(6,0));
+nOrientations = numel(Ori.w);
+Tori = repmat(Tnone,1,nOrientations);
+for iOri = 1:nOrientations
+  xL = Ori.xL(:,iOri); yL = Ori.yL(:,iOri); zL = Ori.zL(:,iOri);
+  H = H0 - Exp.Field*along(zL,mux,muy,muz);
+  [V,levels] = eig(H);
+  levels = real(diag(levels));
+  nu = levels - levels.';  % MHz
+  moment = abs(V'*(along(xL,Sx,Sy,Sz) + 1i*along(yL,Sx,Sy,Sz))*V);  % |<a|S+|b>|
+
+  selWeight = moment;
+  if ~isempty(exciteWidth)
+    selWeight = selWeight.*excitationWeight(nu-1000*Exp.mwFreq,Ori.lw(iOri),exciteWidth);
+  end
+  selWeight(selWeight<Opt.OriThreshold*max(moment(:)) | ~allowed) = 0;
+  [a,b,selWeight] = find(tril(selWeight,-1));
+  if isempty(a), continue; end
+  ab = sub2ind([nStates nStates],a,b);
+  Va = V(:,a); Vb = V(:,b);
+
+  t = Tnone;
+  t.ori = repmat(iOri,1,numel(a));
+  t.nu = nu(ab).';
+  t.lw = repmat(Ori.lw(iOri),1,numel(a));
+  t.moment = moment(ab).';
+  t.SA = [expval(Sx,Va); expval(Sy,Va); expval(Sz,Va)];
+  t.SB = [expval(Sx,Vb); expval(Sy,Vb); expval(Sz,Vb)];
+
+  % Population differences
+  if isempty(initialState)
+    dPop = zL.'*(t.SA-t.SB);
+    dPopReversed = dPop;
+  else
+    B = Exp.Field*zL;
+    rho = kron(initialState(B),Icore);
+    rhoReversed = conj(Uy'*kron(initialState(-B),Icore)*Uy);
+    dPop = expval(rho,Vb) - expval(rho,Va);
+    dPopReversed = expval(rhoReversed,Vb) - expval(rhoReversed,Va);
+  end
+  t.w = Ori.w(iOri)*selWeight.'.*dPop;
+  t.wReversed = Ori.w(iOri)*selWeight.'.*dPopReversed;
+
+  % Tilt of the electron spin by an RF field
+  t.dSA = zeros(6,numel(a)); t.dSB = t.dSA;
+  if rfTilt
+    Szf = along(zL,Sx,Sy,Sz);
+    dS = [sf_spintilt(H,-along(xL,mux,muy,muz),{Sx,Sy,Sz},Szf) ...
+          sf_spintilt(H,-along(yL,mux,muy,muz),{Sx,Sy,Sz},Szf)];
+    for c = 1:6
+      t.dSA(c,:) = expval(dS{c},Va);
+      t.dSB(c,:) = expval(dS{c},Vb);
+    end
+  end
+  Tori(iOri) = t;
+end
+
+% Transitions of all orientations
+T = Tnone;
+for field = fieldnames(T).'
+  T.(field{1}) = [Tnone.(field{1}) Tori.(field{1})];
+end
+
+end
+
+%-------------------------------------------------------------------------------
+% nuclearEigenstates  Nuclear eigenstates in the two levels of EPR transitions
+%
+%   E = nuclearEigenstates(T,Ori,Field,NucHams,isENDOR)
+%
+%   The nuclear sub-Hamiltonians of the manifolds a and b use the electron
+%   spin expectation values T.SA and T.SB. The eigenstates of the nuclear
+%   space are the products of those of its factors: their energies add, and
+%   their overlap matrices M = Va'*Vb multiply (kron). For ENDOR, the factors
+%   keep their energies and the RF operators in their eigenbases.
+%
+%   Input:
+%     T, Ori    transitions and orientations, see excitedEntries
+%     Field     magnetic field (mT)
+%     NucHams   sub-Hamiltonians of the factors, from nuclearHamiltonians
+%     isENDOR   true to compute the data for the RF pulse
+%
+%   Output:
+%     E         structure with the fields Ea, Eb, M and rf of the entries,
+%               see the header of sf_engine_subspace
+function E = nuclearEigenstates(T,Ori,Field,NucHams,isENDOR)
+nE = numel(T.ori);
+B = Field*Ori.zL(:,T.ori);
+xL = Ori.xL(:,T.ori); yL = Ori.yL(:,T.ori);
+E.Ea = zeros(1,nE); E.Eb = zeros(1,nE); E.M = ones(1,1,nE);
+E.rf = struct('E',{},'Ox',{},'Oy',{});
+n = 1;
+for k = 1:numel(NucHams)
+  N = NucHams(k);
+  nk = size(N.Hnzz,1);
+  Eak = zeros(nk,nE); Ebk = Eak; Vak = zeros(nk,nk,nE); Vbk = Vak;
+  for e = 1:nE
+    Hnuc = B(1,e)*N.Hnzx + B(2,e)*N.Hnzy + B(3,e)*N.Hnzz + N.Hstatic;
+    Ha = Hnuc + T.SA(1,e)*N.Hhfx + T.SA(2,e)*N.Hhfy + T.SA(3,e)*N.Hhfz;
+    Hb = Hnuc + T.SB(1,e)*N.Hhfx + T.SB(2,e)*N.Hhfy + T.SB(3,e)*N.Hhfz;
+    [Vak(:,:,e),ea] = eig((Ha+Ha')/2,'vector');
+    [Vbk(:,:,e),eb] = eig((Hb+Hb')/2,'vector');
+    Eak(:,e) = real(ea); Ebk(:,e) = real(eb);
+  end
+  E.Ea = reshape(reshape(Eak,nk,1,nE) + reshape(E.Ea,1,n,nE),n*nk,nE);
+  E.Eb = reshape(reshape(Ebk,nk,1,nE) + reshape(E.Eb,1,n,nE),n*nk,nE);
+  E.M = kronPages(E.M,pagemtimes(Vak,'ctranspose',Vbk,'none'));
+  n = n*nk;
+  if isENDOR
+    E.rf(k).E = cat(3,Eak,Ebk);
+    % RF field along xL and along yL, in manifolds a and b
+    E.rf(k).Ox = cat(4,rfOperator(N,xL,T.dSA(1:3,:),Vak),rfOperator(N,xL,T.dSB(1:3,:),Vbk));
+    E.rf(k).Oy = cat(4,rfOperator(N,yL,T.dSA(4:6,:),Vak),rfOperator(N,yL,T.dSB(4:6,:),Vbk));
+  end
+end
+end
+
+%-------------------------------------------------------------------------------
+% addReversedPartners  Add the field-reversed partners of all entries
+%
+%   E = addReversedPartners(E,wReversed)
+%
+%   The partners have the same energies as the original entries, and the
+%   conjugate overlap matrices, M -> conj(M). Their nuclear eigenstates are
+%   the time-reversed ones, and the RF operator is odd under time reversal
+%   (linear in the nuclear spins), so its matrix elements change to -conj.
+%
+%   Input:
+%     E          entries, see the header of sf_engine_subspace
+%     wReversed  weights at the reversed orientations, 1 x nE
+%
+%   Output:
+%     E          entries, followed by their partners
+function E = addReversedPartners(E,wReversed)
+E.w = [E.w wReversed]/2;
+E.rev = [E.rev ~E.rev];
+for field = {'dE0','lw','moment','Ea','Eb'}
+  E.(field{1}) = [E.(field{1}) E.(field{1})];
+end
+E.M = cat(3,E.M,conj(E.M));
+for k = 1:numel(E.rf)
+  E.rf(k).E = [E.rf(k).E E.rf(k).E];
+  E.rf(k).Ox = cat(3,E.rf(k).Ox,-conj(E.rf(k).Ox));
+  E.rf(k).Oy = cat(3,E.rf(k).Oy,-conj(E.rf(k).Oy));
+end
+E.nE = 2*E.nE;
 end
 
 
@@ -868,7 +889,12 @@ end
 %===============================================================================
 % nuclearHamiltonians  Build the nuclear sub-Hamiltonians
 %
-%   NucHams = nuclearHamiltonians(Sys,shfNuclei,perNucleus,nnPairs,nnTensors)
+%   NucHams = nuclearHamiltonians(Sys,shfNuclei)
+%
+%   Without nuclear-nuclear couplings, the nuclear Hamiltonian of each
+%   manifold is a sum over the nuclei, so its eigenstates are products of
+%   those of the nuclei, and so is the RF propagator: the nuclear space has
+%   one factor per nucleus. With couplings, it is a single factor.
 %
 %   Without nuclei in the subspace (no nuclei in the spin system, or all of
 %   them in the core system), there are no nuclear sub-Hamiltonians, and the
@@ -878,14 +904,9 @@ end
 %   Input:
 %     Sys          validated spin system
 %     shfNuclei    indices of the nuclei in the nuclear subspaces
-%     perNucleus   true: one element per nucleus; false: one element for
-%                  the space of all nuclei
-%     nnPairs      nucleus indices of the coupled pairs, nPairs x 2
-%     nnTensors    molecular-frame nn tensor (3x3, MHz) of each pair, cell
-%                  array
 %
 %   Output:
-%     NucHams  structure array (see perNucleus), with fields
+%     NucHams  structure array, one element per factor, with fields
 %       Hnzx, Hnzy, Hnzz  nuclear Zeeman terms (MHz/mT) along the molecular
 %                         axes, with chemical shielding (sigma) and gnscale,
 %                         as in ham_nz
@@ -894,7 +915,27 @@ end
 %       Hstatic           terms (MHz) that depend neither on the field nor
 %                         on the electron state: nuclear quadrupole (Q) and
 %                         nuclear-nuclear couplings (nn)
-function NucHams = nuclearHamiltonians(Sys,shfNuclei,perNucleus,nnPairs,nnTensors)
+function NucHams = nuclearHamiltonians(Sys,shfNuclei)
+
+% Nuclear-nuclear couplings (Sys.nn): coupled pairs and their tensors (MHz) in
+% the molecular frame
+nnPairs = zeros(0,2);
+nnTensors = {};
+if Sys.nNuclei>=2 && any(Sys.nn(:))
+  allPairs = nchoosek(1:Sys.nNuclei,2);
+  for iPair = 1:size(allPairs,1)
+    if Sys.fullnn
+      J = Sys.nn(3*(iPair-1)+(1:3),:);
+    else
+      J = diag(Sys.nn(iPair,:));
+    end
+    if ~any(J(:)), continue; end
+    R_nn2M = erot(Sys.nnFrame(iPair,:)).';  % nn frame -> molecular frame
+    nnPairs(end+1,:) = allPairs(iPair,:); %#ok<AGROW>
+    nnTensors{end+1} = R_nn2M*J*R_nn2M.'; %#ok<AGROW>
+  end
+end
+perNucleus = isempty(nnPairs);
 
 NucHams = struct('Hnzx',{},'Hnzy',{},'Hnzz',{},'Hhfx',{},'Hhfy',{},'Hhfz',{},'Hstatic',{});
 I = Sys.I(shfNuclei);
@@ -961,8 +1002,7 @@ for ii = 1:numel(shfNuclei)
 end
 
 % Nuclear-nuclear couplings I1*nn*I2, the same in both electron manifolds.
-% The caller ensures that all coupled nuclei are in shfNuclei and that
-% perNucleus is false.
+% All coupled nuclei are in shfNuclei (sf_subspacenuclei).
 for iPair = 1:size(nnPairs,1)
   J = nnTensors{iPair};
   i1 = find(shfNuclei==nnPairs(iPair,1));
@@ -1519,11 +1559,7 @@ Ed.w = E.w(ec);
 Ed.dE0 = E.dE0(ec);
 Ed.offCenter = E.offCenter(ec);
 Ed.offWidth = E.offWidth(ec);
-if isempty(E.moment)
-  Ed.moment = [];
-else
-  Ed.moment = E.moment(ec);
-end
+Ed.moment = E.moment(ec);
 Ed.n = n;
 Ed.K = K;
 % For field-reversed partners (E.rev, appended after the original entries):
@@ -1746,8 +1782,7 @@ for i = 1:N
   tp = seq.Pulse(i).tp;
   % nutation frequency of each transition (MHz): pulse amplitude times the
   % transition moment |<a|S+|b>| (1 for S = 1/2 with all nuclei)
-  nu1 = seq.Pulse(i).Flip/(2*pi*tp)*ones(1,K);
-  if ~isempty(Ed.moment), nu1 = nu1.*Ed.moment; end
+  nu1 = seq.Pulse(i).Flip/(2*pi*tp)*Ed.moment;
   phaseFactor = exp(-1i*seq.Pulse(i).Phase);
   f = seq.Pulse(i).Frequency;  % MHz, offset from Exp.mwFreq
   % propagators in the frame of the pulse
@@ -1811,8 +1846,7 @@ end
 function Blocks = shapedPulsePropagator(Ed,nu1,dt)
 
 n = Ed.n;
-moment = 1;  % transition moments |<a|S+|b>|
-if ~isempty(Ed.moment), moment = reshape(Ed.moment,1,1,[]); end
+moment = reshape(Ed.moment,1,1,[]);  % transition moments |<a|S+|b>|
 
 % Free evolution over half a step, in the two manifolds
 freeA = exp(-1i*pi*Ed.Ea3*dt);
