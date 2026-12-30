@@ -83,7 +83,7 @@
 %     is a linearly incremented delay after the last pulse, the last
 %     dimension of seq. If no dimension is binned, the transient is
 %     computed directly from the electron coherence at the start of the
-%     detection window (transientSignal).
+%     detection window (directSignal).
 %   - Echo integration (Exp.DetIntegrate): the integral over the detection
 %     window is computed analytically, as part of the detection operator at
 %     the start of the window (detectionOperator).
@@ -982,15 +982,11 @@ end
 %
 %   [y,rates,nOff] = pathwaySignal(E,seq,Rel,expandFactor)
 %
-%   Sums the signal over all entries, resonance offsets and pathways. Along
-%   the binned dimensions (seq.binned), the peaks of each pathway are binned
-%   in the frequency domain (sf_peaks) and Fourier transformed. Along the
-%   stepped dimensions, the signal is computed point by point: at each
-%   point, the incremented delays have fixed lengths (steppedSignal). A
-%   transient without binned dimensions is computed by transientSignal. With
-%   ideal pulses, the average over the inhomogeneous line is exact where
-%   the signal is neither binned nor integrated (stepped points), see the
-%   header of sf_engine_subspace.
+%   Sums the signal over all entries, resonance offsets and pathways. Without
+%   binned dimensions (seq.binned), directSignal computes it at each point.
+%   Otherwise, binnedSignal computes it over the binned dimensions, once for
+%   each point of the other ones, where the incremented delays have fixed
+%   lengths.
 %
 %   Input:
 %     E             entries, see the header of sf_engine_subspace
@@ -1004,113 +1000,103 @@ end
 %   Output:
 %     y      signal: scalar (no increments), row vector (1 dimension) or
 %            array with one array dimension per kind-1 dimension; with
-%            separate pathways, see transientSignal
+%            separate pathways, see directSignal
 %     rates  distinct decay rates (1/µs) of the pathways, one row per group
 %            of pathways and one column per kind-1 dimension
 %     nOff   number of resonance offsets (largest over the points)
 function [y,rates,nOff] = pathwaySignal(E,seq,Rel,expandFactor)
 
-N = seq.N;
-nP = seq.nPathways;
-nDims = numel(seq.kind1Dims);
-
-% Relaxation: fixed decay factor per pathway and decay rates per dimension;
-% pathways with the same rates share a buffer. Only delays with relaxation
-% on (Opt.Relaxation) contribute: tRelax, and incSchemeRelax for the
-% incremented delays. The decay rate along a dimension is the sum of the
-% rates of the incremented intervals, each weighted with how fast it gets
-% longer.
+% Relaxation: amplitude of each pathway at the first point, and its decay
+% rate along each dimension. Only delays with relaxation on (Opt.Relaxation)
+% contribute: tRelax, and incSchemeRelax for the incremented delays. The
+% decay rate along a dimension is the sum of the rates of the incremented
+% intervals, each weighted with how fast it gets longer.
 rateInt = decayRates(seq,Rel);
-fixedDecay = exp(-rateInt*seq.tRelax.');
+pref = seq.pathwayprefactor(:).*exp(-rateInt*seq.tRelax.');
 pRates = rateInt*seq.incSchemeRelax;
-[rates,~,group] = unique(pRates,'rows');
-nGroups = size(rates,1);
-pref = seq.pathwayprefactor(:).*fixedDecay;
+rates = unique(pRates,'rows');
 
 % Decay rate (1/µs) of the detected electron coherence, for the integral over
 % the detection window (detectionOperator)
 seq.detDecayRate = 0;
 if Rel.on && seq.detRelaxed, seq.detDecayRate = 1/Rel.T2; end
 
-% Transient without binned dimensions
-if ~isempty(seq.transientAxis) && ~any(seq.binned)
-  [y,nOff] = transientSignal(E,seq,pref,pRates);
-  return
+if ~any(seq.binned)
+  [y,nOff] = directSignal(E,seq,pref,pRates);
+else
+  stepDims = reshape(find(~seq.binned),1,[]);  % 1 x 0 if all are binned
+  nPointsStep = seq.nPointsInc(stepDims);
+  y = zeros([seq.nPointsInc 1 1]);
+  at = repmat({':'},1,numel(seq.nPointsInc));  % position in y: all binned points
+  nOff = 1;
+  for iPt = 1:prod(nPointsStep)
+    k = stepsAtPoint(nPointsStep,iPt);
+    s = fixDelays(seq,stepDims,k);
+    amplitude = pref.*exp(-pRates(:,stepDims)*(k.*seq.dt(stepDims)).');
+    [yPt,nOffPt] = binnedSignal(E,s,amplitude,pRates(:,seq.binned),expandFactor);
+    at(stepDims) = num2cell(k+1);
+    y(at{:}) = yPt;
+    nOff = max(nOff,nOffPt);
+  end
+end
+if isscalar(seq.nPointsInc) && ~isfield(seq,'outputPathways'), y = y(:).'; end
+
 end
 
-% Finite pulses, only stepped dimensions: a transient with a single point.
-% This computes the pulse propagators once for all points.
-if seq.finitePulses && nDims>0 && ~any(seq.binned)
-  s = seq;
-  s.kind1Dims(end+1) = numel(seq.kind)+1;
-  s.incScheme(:,end+1) = (1:N).'==N;
-  s.incSchemeRelax(:,end+1) = 0;
-  s.dt(end+1) = 0;
-  s.nPointsInc(end+1) = 1;
-  s.binned(end+1) = false;
-  [y,nOff] = transientSignal(E,s,pref,[pRates zeros(nP,1)]);
-  if nDims==1, y = y(:).'; end
-  return
-end
+%-------------------------------------------------------------------------------
+% binnedSignal  Signal over binned dimensions
+%
+%   [y,nOff] = binnedSignal(E,seq,amplitude,pRates,expandFactor)
+%
+%   The peaks of each pathway are binned in the frequency domain (sf_peaks)
+%   and Fourier transformed. The average over the inhomogeneous line is over
+%   the offsets from offsetQuadrature.
+%
+%   Input:
+%     E, expandFactor   see pathwaySignal
+%     seq        parsed sequence, all kind-1 dimensions (1 or 2) are binned
+%     amplitude  amplitude of each pathway at the first point, nPathways x 1
+%     pRates     decay rates (1/µs) of each pathway, nPathways x nDims
+%
+%   Output:
+%     y          signal, row vector (1 dimension) or matrix (2 dimensions)
+%     nOff       number of resonance offsets
+function [y,nOff] = binnedSignal(E,seq,amplitude,pRates,expandFactor)
 
-% Stepped dimensions: point by point, with fixed delays at each point
-if any(~seq.binned)
-  [y,nOff] = steppedSignal(E,seq,Rel,expandFactor);
-  return
-end
-
-% Binned dimensions: incremented intervals and their incrementation scheme
+% Incremented intervals and their incrementation scheme
 incIntervals = find(any(seq.incScheme~=0,2)).';
 incScheme = seq.incScheme(incIntervals,:);
 
-% Buffers
-if nDims>0
-  nPointsF = 2^expandFactor*seq.nPointsInc;
-  if nDims==1, siz = [1 nPointsF]; else, siz = nPointsF; end
+% One complex buffer per group of pathways with the same decay rates;
+% sf_peaks adds to them in place
+nDims = numel(seq.kind1Dims);
+siz = 2^expandFactor*seq.nPointsInc;
+if nDims==1, siz = [1 siz]; end
+[rates,~,group] = unique(pRates,'rows');
+buffers = cell(1,size(rates,1));
+for iG = 1:numel(buffers)
+  buffers{iG} = complex(zeros(siz));
 end
 
-t0 = netCoherenceTimes(seq);
+% With ideal pulses, refocused pathways do not depend on the offset: they
+% are evaluated once, with weight 1.
 sigma = E.offWidth/(2*sqrt(log(2)));  % 1/e half width of the line (MHz)
-
-if nDims>0
-  % complex buffers, one per group; sf_peaks adds to them in place
-  buffers = cell(1,nGroups);
-  for iG = 1:nGroups
-    buffers{iG} = complex(zeros(siz));
-  end
-else
-  yScalar = zeros(1,nGroups);
-end
-
-n = size(E.Ea,1);
-chunk = max(1,floor(4e6/n^2));
-% Average over the inhomogeneous line: exact for ideal pulses at a single
-% point (exp(-(pi*sigma*Tnet)^2) per pathway and entry), unless the signal
-% is integrated, since Tnet changes during detection; otherwise over the
-% offsets from offsetQuadrature. With ideal pulses, refocused pathways
-% do not depend on the offset: they are evaluated once, with weight 1.
-exactLineAverage = ~seq.finitePulses && nDims==0 && seq.tIntegrate==0;
-if exactLineAverage
-  offsets = 0; offsetWeights = 1;
-else
-  [offsets,offsetWeights] = offsetQuadrature(seq,E.offWidth,E.offsetTolerance);
-end
+[offsets,offsetWeights] = offsetQuadrature(seq,E.offWidth,E.offsetTolerance);
 nOff = numel(offsets);
 offsetFree = ~seq.finitePulses & refocusedPathways(seq);
-chunks = entryChunks(E,chunk);
+
+n = size(E.Ea,1);
+chunks = entryChunks(E,max(1,floor(4e6/n^2)));
 for iChunk = 1:numel(chunks)
   ec = chunks{iChunk};
   Ed0 = entrySlice(E,ec);
   for iOff = 1:nOff
     Ed = addOffsets(Ed0,Ed0.offCenter + offsets(iOff)*sigma(ec));
     if seq.tIntegrate>0, Ed.Det = detectionOperator(Ed,seq); end
-    if seq.finitePulses
-      PulseSub = finitePulsePropagators(Ed,seq);
-    else
-      PulseSub = [];
-    end
-    memo = struct('keys',{{}},'vals',{{}});
-    for p = 1:nP
+    PulseSub = [];
+    if seq.finitePulses, PulseSub = finitePulsePropagators(Ed,seq); end
+    memo = [];
+    for p = 1:seq.nPathways
       if offsetFree(p)
         if iOff>1, continue; end
         wOff = 1;
@@ -1118,41 +1104,26 @@ for iChunk = 1:numel(chunks)
         wOff = offsetWeights(iOff);
       end
       [G,D,BL,BR,memo] = evaluatePathways(Ed,seq,p,PulseSub,memo);
-      wp = pref(p)*wOff*reshape(Ed.w,1,1,[]);
-      if exactLineAverage
-        wp = wp.*reshape(exp(-(pi*sigma(ec)*t0(p)).^2),1,1,[]);
-      end
-      if nDims==0
-        % no increments: G is the identity, signal = trace(D)
-        v = sum(diag3(D).*reshape(wp,1,[]),'all');
-        yScalar(group(p)) = yScalar(group(p)) + v;
-      else
-        G = G.*wp;
-        iG = group(p);
-        buff = buffers{iG};  % shares its data with buffers{iG}
-        % manifolds of the incremented free evolutions of this pathway, and
-        % the transfer matrices between them, for one entry at a time
-        iL = seq.idxFreeL(p,incIntervals); iR = seq.idxFreeR(p,incIntervals);
-        ML = cell(1,numel(BL)); MR = cell(1,numel(BR));
-        for k = 1:numel(ec)
-          for m = 1:numel(BL)
-            ML{m} = BL{m}(:,:,k);
-            MR{m} = BR{m}(:,:,k);
-          end
-          sf_peaks(buff,seq.dt,incScheme,iL,iR,Ed.Ea(:,k),Ed.Eb(:,k),G(:,:,k),D(:,:,k),ML{:},MR{:});
+      G = G.*(amplitude(p)*wOff*reshape(Ed.w,1,1,[]));
+      buff = buffers{group(p)};  % shares its data with buffers{group(p)}
+      % manifolds of the incremented free evolutions of this pathway, and
+      % the transfer matrices between them, for one entry at a time
+      iL = seq.idxFreeL(p,incIntervals); iR = seq.idxFreeR(p,incIntervals);
+      ML = cell(1,numel(BL)); MR = cell(1,numel(BR));
+      for k = 1:numel(ec)
+        for m = 1:numel(BL)
+          ML{m} = BL{m}(:,:,k);
+          MR{m} = BR{m}(:,:,k);
         end
+        sf_peaks(buff,seq.dt,incScheme,iL,iR,Ed.Ea(:,k),Ed.Eb(:,k),G(:,:,k),D(:,:,k),ML{:},MR{:});
       end
     end
   end
 end
 
 % Inverse Fourier transform, decays
-if nDims==0
-  y = sum(yScalar);
-  return
-end
 y = 0;
-for iG = 1:nGroups
+for iG = 1:numel(buffers)
   buff = buffers{iG};
   if nDims==1
     td_ = ifft(buff)*numel(buff);
@@ -1198,13 +1169,13 @@ end
 %   frequency domain (sf_peaks). With K incremented intervals, a pathway
 %   has nStates^(2K) peaks per entry, independent of the number of points.
 %   Along a stepped dimension, the signal is computed point by point, with
-%   fixed delays at each point (steppedSignal); this is exact and costs a
-%   pathway evaluation per point.
+%   fixed delays at each point; this is exact and costs a pathway
+%   evaluation per point.
 %
 %   With 'auto', no dimension is binned if all kind-1 dimensions together
 %   have at most 64 points (exact, cheap), or if there is a transient: it
 %   oscillates at the resonance offsets, for which binning is inaccurate
-%   (errors up to 10%), and transientSignal is exact and fast. Otherwise,
+%   (errors up to 10%), and directSignal is exact and fast. Otherwise,
 %   of the possible choices (binningProblem), the one with the smallest
 %   estimated run time is used (binningCost).
 %
@@ -1333,45 +1304,9 @@ cost = prod(seq.nPointsInc(~binned))*perPoint;
 end
 
 %-------------------------------------------------------------------------------
-% steppedSignal  Signal along the stepped kind-1 dimensions, point by point
+% directSignal  Signal computed directly at each point, without binning
 %
-%   [y,nOff] = steppedSignal(E,seq,Rel,expandFactor)
-%
-%   At each point along the stepped dimensions, the incremented delays have
-%   fixed lengths, so the sequence is an ordinary one with only the binned
-%   dimensions left. Its signal over the binned dimensions is computed by
-%   pathwaySignal. Exact along the stepped dimensions.
-%
-%   Input:
-%     E, seq, Rel, expandFactor   see pathwaySignal
-%
-%   Output:
-%     y     signal, with one array dimension per kind-1 dimension, row
-%           vector for a single dimension
-%     nOff  number of resonance offsets (largest over the points)
-function [y,nOff] = steppedSignal(E,seq,Rel,expandFactor)
-
-stepDims = find(~seq.binned);
-nPointsStep = seq.nPointsInc(stepDims);
-y = zeros([seq.nPointsInc 1 1]);
-at = repmat({':'},1,numel(seq.nPointsInc));  % position in y: all binned points
-nOff = 1;
-for iPt = 1:prod(nPointsStep)
-  k = stepsAtPoint(nPointsStep,iPt);
-  s = fixDelays(seq,stepDims,k);
-  [yPt,~,nOffPt] = pathwaySignal(E,s,Rel,expandFactor);
-  at(stepDims) = num2cell(k+1);
-  y(at{:}) = yPt;
-  nOff = max(nOff,nOffPt);
-end
-if isscalar(seq.nPointsInc), y = y.'; end  % row vector
-
-end
-
-%-------------------------------------------------------------------------------
-% transientSignal  Transient after the last pulse
-%
-%   [y,nOff] = transientSignal(E,seq,pref,pRates)
+%   [y,nOff] = directSignal(E,seq,pref,pRates)
 %
 %   After the last pulse, the density matrix block rho between the manifolds
 %   b and a (electron coherence order -1) evolves freely: its element (i,j)
@@ -1383,6 +1318,8 @@ end
 %   with t from the start of the detection window. This is exact. The pulses
 %   and delays before the window are evaluated once for all t.
 %
+%   Without a transient, the detection window is a single point, t = 0.
+%
 %   Other incremented delays have a fixed length at each of their points.
 %   The propagators of the pulses and the free evolution during detection
 %   do not depend on them, and are computed once for all points.
@@ -1390,10 +1327,10 @@ end
 %   Average over the inhomogeneous line: with ideal pulses, it is
 %   exp(-(pi*sigma*Tnet)^2) for a pathway with the net electron coherence
 %   time Tnet at t. With finite pulses, rho depends on the resonance offset,
-%   and the sum is over the offsets from offsetQuadrature.
+%   and with echo integration (seq.tIntegrate), Tnet changes during the
+%   window. The average is then over the offsets from offsetQuadrature.
 %
-%   Echo integration (seq.tIntegrate) with finite pulses uses a transient
-%   with a single point (see pathwaySignal), with the operator from
+%   Echo integration uses a single point, with the operator from
 %   detectionOperator instead of M.
 %
 %   During detection, all pathways evolve in the same way, except for this
@@ -1404,33 +1341,45 @@ end
 %   differ in the alpha and beta populations.
 %
 %   Input:
-%     E, seq   see pathwaySignal; the transient is the last kind-1
+%     E, seq   see pathwaySignal; a transient is the last kind-1
 %              dimension of seq
 %     pref     amplitude of each pathway at the first point, with the
 %              relaxation until the start of the window, nPathways x 1
 %     pRates   decay rates (1/µs) of each pathway, nPathways x nDims
 %
 %   Output:
-%     y     signal, with one array dimension per kind-1 dimension, row
-%           vector for a single dimension. With seq.outputPathways, these
-%           pathways are an additional last dimension.
+%     y     signal, with one array dimension per kind-1 dimension. With
+%           seq.outputPathways, these pathways are an additional last
+%           dimension.
 %     nOff  number of resonance offsets
-function [y,nOff] = transientSignal(E,seq,pref,pRates)
+function [y,nOff] = directSignal(E,seq,pref,pRates)
 
 separatePathways = isfield(seq,'outputPathways');
 if separatePathways, nOutputs = size(seq.outputPathways,1); else, nOutputs = 1; end
 
+nPoints = seq.nPointsInc;
+if isempty(seq.transientAxis)
+  % single detection point: a transient with one point
+  seq.kind1Dims(end+1) = numel(seq.kind)+1;
+  seq.incScheme(:,end+1) = (1:seq.N).'==seq.N;
+  seq.incSchemeRelax(:,end+1) = 0;
+  seq.dt(end+1) = 0;
+  seq.nPointsInc(end+1) = 1;
+  seq.binned(end+1) = false;
+  pRates(:,end+1) = 0;
+end
 nT = seq.nPointsInc(end);
 t = (0:nT-1)*seq.dt(end);  % detection times (µs), from the start of the window
 sigma = E.offWidth/(2*sqrt(log(2)));  % 1/e half width of the line (MHz)
 
-if seq.finitePulses
+exactLineAverage = ~seq.finitePulses && seq.tIntegrate==0;
+if ~exactLineAverage
   [offsets,offsetWeights] = offsetQuadrature(seq,E.offWidth,E.offsetTolerance);
 else
   offsets = 0; offsetWeights = 1;
 end
 nOff = numel(offsets);
-lineDecay = ~seq.finitePulses && any(sigma>0);  % decay with Tnet
+lineDecay = exactLineAverage && any(sigma>0);  % decay with Tnet
 
 % At each point of the other dimensions: sequence with fixed delays,
 % pathway amplitudes with relaxation until the start of the window, and
@@ -1508,11 +1457,7 @@ end
 % Relaxation of the detected electron coherence, the same for all pathways
 y = y.*exp(-pRates(1,end)*t);
 
-if separatePathways
-  y = reshape(y,[seq.nPointsInc nOutputs]);
-elseif numel(stepDims)>1
-  y = reshape(y,seq.nPointsInc);
-end
+y = reshape(y,[nPoints nOutputs 1 1]);
 
 end
 
@@ -2270,22 +2215,6 @@ elseif size(A,2)==1 && n>1
 else
   X = A;
 end
-end
-
-% diag3  Diagonals of a stack of matrices
-%
-%   d = diag3(X)
-%
-%   Input:
-%     X  stack of matrices, n x n x K
-%
-%   Output:
-%     d  diagonals of the matrices, n x K
-function d = diag3(X)
-n = size(X,1);
-K = size(X,3);
-X = reshape(X,n*n,K);
-d = X(1:n+1:end,:);
 end
 
 
