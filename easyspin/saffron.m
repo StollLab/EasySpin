@@ -325,6 +325,10 @@ if ischar(Exp.DetWindow)
   if ~strcmp(Exp.DetWindow,'sequence')
     error('Exp.DetWindow must be a number, two numbers, or ''sequence''.');
   end
+  if isfield(Exp,'DetIntegrate') && any(Exp.DetIntegrate)
+    error(['Exp.DetIntegrate cannot be used with Exp.DetWindow = ''sequence''. ' ...
+      'Give a detection window, Exp.DetWindow = [start end].']);
+  end
 elseif ~isnumeric(Exp.DetWindow) || ~isreal(Exp.DetWindow) || ~any(numel(Exp.DetWindow)==[1 2])
   error('Exp.DetWindow must be a number, two numbers, or ''sequence''.');
 elseif any(isnan(Exp.DetWindow))

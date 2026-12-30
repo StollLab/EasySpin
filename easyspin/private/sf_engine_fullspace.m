@@ -12,7 +12,7 @@
 %       OriWeights      weights of the orientations
 %       mwFreq, DetFreq, DetPhase, DetOperator  microwave and detection
 %                       frame frequency (GHz), detection phases and operators
-%       DetWindow, DetIntegrate, rfPhaseLocked
+%       DetWindow, rfPhaseLocked
 %     Opt             options, parsed by saffron; uses
 %       Relaxation      relaxation on/off, one value or one per element of
 %                       Exp.Sequence
@@ -303,14 +303,6 @@ if iscell(timeAxis)
 else
   tDetected = reshape(timeAxis,[],size(timeAxis,ndims(timeAxis)));
   tDetected = tDetected(1,:);
-end
-
-integrateEchoes = isfield(Exp,'DetIntegrate') && Exp.DetIntegrate && nTime>1;
-if integrateEchoes
-  % integral over the whole sequence, including the pulses (trapezoidal
-  % rule); sf_propagate has already integrated over a detection window
-  Signal = trapz(tDetected,Signal,2);
-  nTime = 1;
 end
 
 y = reshape(Signal,[nPts nTime nDet 1]);

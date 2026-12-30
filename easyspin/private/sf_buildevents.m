@@ -282,19 +282,20 @@ end
 % compute a new one
 logmsg(1,'  determining minimal required time step');
 
-% Integration of the signal (Exp.DetIntegrate): sf_propagate integrates over
-% a detection window analytically. The signal of the whole sequence is
-% integrated numerically (sf_engine_fullspace), since it includes pulses.
-integrateSignal = isfield(Exp,'DetIntegrate') && Exp.DetIntegrate;
-integrateWindow = integrateSignal && ~detectWholeSequence && ~Setup.SinglePointDetection;
+% Integration of the signal over the detection window (Exp.DetIntegrate), done
+% analytically by sf_propagate. saffron excludes it for detection during the
+% whole sequence.
+integrateSignal = isfield(Exp,'DetIntegrate') && Exp.DetIntegrate && ~Setup.SinglePointDetection;
 
-% Default detection time step. The accuracy of the numerical integral
-% depends on the step: use a finer one.
-if integrateSignal && detectWholeSequence
-  RefDetTimeStep = 25*RefIntTimeStep;
-else
-  RefDetTimeStep = sf_dettimestep(Program,Exp);
+% The detection time step matters only for transients. Ignore it for single
+% points and integrated signals, so that it doesn't affect the integration
+% time step.
+if (Setup.SinglePointDetection || integrateSignal) && isfield(Exp,'DetTimeStep')
+  Exp = rmfield(Exp,'DetTimeStep');
 end
+
+% Default detection time step
+RefDetTimeStep = sf_dettimestep(Program,Exp);
 
 % Validate time step
 if isfield(Opt,'IntTimeStep') && ~isfield(Exp,'DetTimeStep')
@@ -459,7 +460,7 @@ for iEvent = 1:nEvents
   
   % Detection during this event (set up from Exp.DetWindow above)
   Events{iEvent}.Detection = detectEvents(iEvent);
-  Events{iEvent}.DetIntegrate = detectEvents(iEvent) && integrateWindow;
+  Events{iEvent}.DetIntegrate = detectEvents(iEvent) && integrateSignal;
 
   % Store an empty propagation structure, filled in by sf_propagate
   Events{iEvent}.Propagation = [];

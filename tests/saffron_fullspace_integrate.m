@@ -53,6 +53,18 @@ y = saffron(SysR,E,Opt);
 E.DetTimeStep = 0.01;  % µs
 ok(end+1) = areequal(saffron(SysR,E,Opt),y,1e-10,'rel');
 
+% Finite pulses: the detection time step does not affect the propagation of
+% the pulses, for an integrated signal and for a single point
+E = Exp;
+E.Sequence = {struct('Flip',pi/2,'tp',0.01) 0.1 struct('Flip',pi,'tp',0.02) 0.1};
+E.DetIntegrate = true;
+for window = {Exp.DetWindow,0}  % µs
+  E.DetWindow = window{1};
+  E1 = E;
+  E1.DetTimeStep = 0.00025;  % µs, not a multiple of the default integration time step
+  ok(end+1) = isequal(saffron(Sys,E1,Opt),saffron(Sys,E,Opt)); %#ok<AGROW>
+end
+
 % Phase cycle, with weights that do not cancel the recovered magnetization,
 % and incremented delays
 E = Exp;
@@ -81,7 +93,19 @@ E.DetOperator = {'+1','z1'};
 E.Sequence = {struct('Flip',pi/2,'tp',0.01) 0.02};
 OptL = Opt;
 OptL.SimFreq = 0;
+OptL.IntTimeStep = 1e-5;  % µs, same pulse propagation for transient and integral
 ok(end+1) = sameintegral(SysL,E,OptL,tol);
+
+% Error for detection during the whole sequence
+E = Exp;
+E.DetIntegrate = true;
+E.DetWindow = 'sequence';
+try
+  saffron(Sys,E,Opt);
+  ok(end+1) = false;
+catch err
+  ok(end+1) = contains(err.message,'Exp.DetIntegrate cannot be used');
+end
 
 end
 
