@@ -586,11 +586,7 @@ end
 %     T               excited transitions, see excitedEntries
 function T = spinHalfTransitions(Sys,Exp,Opt,Ori,exciteWidth,initialState,rfTilt)
 
-g = Sys.g;
-if ~Sys.fullg
-  Rg = erot(Sys.gFrame).';
-  g = Rg*diag(g)*Rg.';
-end
+g = molecularTensor(Sys.g,Sys.gFrame,Sys.fullg,1);
 geff = g.'*Ori.zL;
 geffNorm = sqrt(sum(geff.^2,1));
 nu = geffNorm*bmagn*Exp.Field/1e3/planck/1e6;  % MHz
@@ -917,102 +913,89 @@ end
 %                         nuclear-nuclear couplings (nn)
 function NucHams = nuclearHamiltonians(Sys,shfNuclei)
 
-% Nuclear-nuclear couplings (Sys.nn): coupled pairs and their tensors (MHz) in
-% the molecular frame
-nnPairs = zeros(0,2);
-nnTensors = {};
-if Sys.nNuclei>=2 && any(Sys.nn(:))
-  allPairs = nchoosek(1:Sys.nNuclei,2);
-  for iPair = 1:size(allPairs,1)
-    if Sys.fullnn
-      J = Sys.nn(3*(iPair-1)+(1:3),:);
-    else
-      J = diag(Sys.nn(iPair,:));
-    end
-    if ~any(J(:)), continue; end
-    R_nn2M = erot(Sys.nnFrame(iPair,:)).';  % nn frame -> molecular frame
-    nnPairs(end+1,:) = allPairs(iPair,:); %#ok<AGROW>
-    nnTensors{end+1} = R_nn2M*J*R_nn2M.'; %#ok<AGROW>
-  end
+% Nuclei of each factor
+nnCoupled = Sys.nNuclei>=2 && any(Sys.nn(:));
+if nnCoupled
+  factors = {shfNuclei};
+else
+  factors = num2cell(shfNuclei);
 end
-perNucleus = isempty(nnPairs);
 
 NucHams = struct('Hnzx',{},'Hnzy',{},'Hnzz',{},'Hhfx',{},'Hhfy',{},'Hhfz',{},'Hstatic',{});
-I = Sys.I(shfNuclei);
-if ~perNucleus
-  dim = prod(2*I+1);
-  z = zeros(dim);
-  NucHams(1) = struct('Hnzx',z,'Hnzy',z,'Hnzz',z,'Hhfx',z,'Hhfy',z,'Hhfz',z,'Hstatic',z);
-end
-for ii = 1:numel(shfNuclei)
-  iNuc = shfNuclei(ii);
-  if perNucleus
-    Ix = sop(I(ii),[1,1]); Iy = sop(I(ii),[1,2]); Iz = sop(I(ii),[1,3]);
-    s = ii;
-    z = zeros(size(Ix));
-    NucHams(s) = struct('Hnzx',z,'Hnzy',z,'Hnzz',z,'Hhfx',z,'Hhfy',z,'Hhfz',z,'Hstatic',z);
-  else
-    Ix = sop(I,[ii,1]); Iy = sop(I,[ii,2]); Iz = sop(I,[ii,3]);
-    s = 1;
-  end
-  Ix = full(Ix); Iy = full(Iy); Iz = full(Iz);
-  % Nuclear Zeeman interaction -gn*muN*B*sigma*I, with the chemical
-  % shielding tensor sigma (1 = no shielding) in the molecular frame
-  if Sys.fullsigma
-    sigma = Sys.sigma((iNuc-1)*3+(1:3),:);
-  else
-    R_CS2M = erot(Sys.sigmaFrame(iNuc,:)).';
-    sigma = R_CS2M*diag(Sys.sigma(iNuc,:))*R_CS2M.';
-  end
-  pre = -Sys.gn(iNuc)*Sys.gnscale(iNuc)*nmagn/1e3/planck/1e6;  % MHz/mT
-  NucHams(s).Hnzx = NucHams(s).Hnzx + pre*(sigma(1,1)*Ix + sigma(1,2)*Iy + sigma(1,3)*Iz);
-  NucHams(s).Hnzy = NucHams(s).Hnzy + pre*(sigma(2,1)*Ix + sigma(2,2)*Iy + sigma(2,3)*Iz);
-  NucHams(s).Hnzz = NucHams(s).Hnzz + pre*(sigma(3,1)*Ix + sigma(3,2)*Iy + sigma(3,3)*Iz);
-  if Sys.fullA
-    A = Sys.A((iNuc-1)*3+(1:3),:);
-  else
-    if isfield(Sys,'AFrame')
-      R_A2M = erot(Sys.AFrame(iNuc,:)).';
-    else
-      R_A2M = eye(3);
+for k = 1:numel(factors)
+  nuclei = factors{k};
+  I = Sys.I(nuclei);
+  z = zeros(prod(2*I+1));
+  N = struct('Hnzx',z,'Hnzy',z,'Hnzz',z,'Hhfx',z,'Hhfy',z,'Hhfz',z,'Hstatic',z);
+  for ii = 1:numel(nuclei)
+    iNuc = nuclei(ii);
+    Ix = full(sop(I,[ii,1])); Iy = full(sop(I,[ii,2])); Iz = full(sop(I,[ii,3]));
+    % Nuclear Zeeman interaction -gn*muN*B*sigma*I, with the chemical
+    % shielding tensor sigma (1 = no shielding)
+    sigma = molecularTensor(Sys.sigma,Sys.sigmaFrame,Sys.fullsigma,iNuc);
+    pre = -Sys.gn(iNuc)*Sys.gnscale(iNuc)*nmagn/1e3/planck/1e6;  % MHz/mT
+    N.Hnzx = N.Hnzx + pre*(sigma(1,1)*Ix + sigma(1,2)*Iy + sigma(1,3)*Iz);
+    N.Hnzy = N.Hnzy + pre*(sigma(2,1)*Ix + sigma(2,2)*Iy + sigma(2,3)*Iz);
+    N.Hnzz = N.Hnzz + pre*(sigma(3,1)*Ix + sigma(3,2)*Iy + sigma(3,3)*Iz);
+    % Hyperfine interaction S*A*I
+    A = molecularTensor(Sys.A,Sys.AFrame,Sys.fullA,iNuc);
+    N.Hhfx = N.Hhfx + A(1,1)*Ix + A(1,2)*Iy + A(1,3)*Iz;
+    N.Hhfy = N.Hhfy + A(2,1)*Ix + A(2,2)*Iy + A(2,3)*Iz;
+    N.Hhfz = N.Hhfz + A(3,1)*Ix + A(3,2)*Iy + A(3,3)*Iz;
+    % Nuclear quadrupole interaction I*Q*I
+    if Sys.I(iNuc)>=1
+      Q = molecularTensor(Sys.Q,Sys.QFrame,Sys.fullQ,iNuc);
+      N.Hstatic = N.Hstatic + ...
+        Ix*(Q(1,1)*Ix + Q(1,2)*Iy + Q(1,3)*Iz) + ...
+        Iy*(Q(2,1)*Ix + Q(2,2)*Iy + Q(2,3)*Iz) + ...
+        Iz*(Q(3,1)*Ix + Q(3,2)*Iy + Q(3,3)*Iz);
     end
-    A = R_A2M*diag(Sys.A(iNuc,:))*R_A2M.';
-    A = (A+A.')/2;
   end
-  NucHams(s).Hhfx = NucHams(s).Hhfx + A(1,1)*Ix + A(1,2)*Iy + A(1,3)*Iz;
-  NucHams(s).Hhfy = NucHams(s).Hhfy + A(2,1)*Ix + A(2,2)*Iy + A(2,3)*Iz;
-  NucHams(s).Hhfz = NucHams(s).Hhfz + A(3,1)*Ix + A(3,2)*Iy + A(3,3)*Iz;
-  if Sys.I(iNuc)>=1
-    if Sys.fullQ
-      Q = Sys.Q((iNuc-1)*3+(1:3),:);
-    else
-      if isfield(Sys,'QFrame')
-        R_Q2M = erot(Sys.QFrame(iNuc,:)).';
-      else
-        R_Q2M = eye(3);
-      end
-      Q = R_Q2M*diag(Sys.Q(iNuc,:))*R_Q2M.';
-      Q = (Q+Q.')/2;
-    end
-    NucHams(s).Hstatic = NucHams(s).Hstatic + ...
-      Ix*(Q(1,1)*Ix + Q(1,2)*Iy + Q(1,3)*Iz) + ...
-      Iy*(Q(2,1)*Ix + Q(2,2)*Iy + Q(2,3)*Iz) + ...
-      Iz*(Q(3,1)*Ix + Q(3,2)*Iy + Q(3,3)*Iz);
-  end
+  NucHams(k) = N;
 end
 
 % Nuclear-nuclear couplings I1*nn*I2, the same in both electron manifolds.
 % All coupled nuclei are in shfNuclei (sf_subspacenuclei).
-for iPair = 1:size(nnPairs,1)
-  J = nnTensors{iPair};
-  i1 = find(shfNuclei==nnPairs(iPair,1));
-  i2 = find(shfNuclei==nnPairs(iPair,2));
-  for c1 = 1:3
-    I1 = full(sop(I,[i1,c1]));
-    for c2 = 1:3
-      NucHams(1).Hstatic = NucHams(1).Hstatic + J(c1,c2)*I1*full(sop(I,[i2,c2]));
+if nnCoupled
+  nucPairs = nchoosek(1:Sys.nNuclei,2);
+  for iPair = 1:size(nucPairs,1)
+    J = molecularTensor(Sys.nn,Sys.nnFrame,Sys.fullnn,iPair);
+    if ~any(J(:)), continue; end
+    i1 = find(shfNuclei==nucPairs(iPair,1));
+    i2 = find(shfNuclei==nucPairs(iPair,2));
+    for c1 = 1:3
+      I1 = full(sop(I,[i1,c1]));
+      for c2 = 1:3
+        NucHams(1).Hstatic = NucHams(1).Hstatic + J(c1,c2)*I1*full(sop(I,[i2,c2]));
+      end
     end
   end
+end
+end
+
+%-------------------------------------------------------------------------------
+% molecularTensor  Interaction tensor in the molecular frame
+%
+%   T = molecularTensor(values,frames,isFull,k)
+%
+%   Input:
+%     values  tensors of all spins or spin pairs (e.g. Sys.A): principal
+%             values, one row per tensor, or full 3x3 matrices in the
+%             molecular frame, stacked along the first dimension
+%     frames  Euler angles (radians) of the tensor frames in the molecular
+%             frame, one row per tensor (e.g. Sys.AFrame); used only with
+%             principal values
+%     isFull  true if values contains full matrices (e.g. Sys.fullA)
+%     k       index of the tensor
+%
+%   Output:
+%     T       tensor in the molecular frame, 3 x 3
+function T = molecularTensor(values,frames,isFull,k)
+if isFull
+  T = values(3*(k-1)+(1:3),:);
+else
+  R_T2M = erot(frames(k,:)).';  % tensor frame -> molecular frame
+  T = R_T2M*diag(values(k,:))*R_T2M.';
 end
 end
 
