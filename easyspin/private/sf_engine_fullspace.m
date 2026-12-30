@@ -253,7 +253,7 @@ parfor (iOrientation = 1 : nOrientations, maxWorkers)
   end
 
   if isempty(rf)
-    [tAx,sig,~,~,~,evT] = sf_propagate(Sigma_,Ham,Det,Events,Relaxation_,Vary,Runs);
+    [tAx,sig,~,evT] = sf_propagate(Sigma_,Ham,Det,Events,Relaxation_,Vary,Runs);
   else
     SysE_L = [];
     if ~isempty(rf.SysE), SysE_L = rotatesystem(rf.SysE,Orientations(iOrientation,:)); end

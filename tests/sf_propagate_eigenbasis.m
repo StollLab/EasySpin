@@ -1,9 +1,9 @@
 function ok = test() %#ok<FNDEF>
 
-% Free evolution is evaluated in the eigenbasis of the Hamiltonian, unless
-% the density matrices are stored (Events{i}.StateTrajectories), which
-% propagates step by step. Both agree, also for detection operators with
-% several electron coherence orders: S = 1 with zero-field splitting, and
+% Free evolution without relaxation is evaluated in the eigenbasis of the
+% Hamiltonian, and with relaxation step by step in Liouville space. With a
+% relaxation superoperator of zero, both agree, also for detection operators
+% with several electron coherence orders: S = 1 with zero-field splitting, and
 % two coupled electrons. FID after a pi/2 pulse, shifted simulation frame.
 
 tol = 1e-9;
@@ -58,8 +58,11 @@ Runs.factors = repmat({1},1,nPulses);
 Runs.Projection = cell(1,nPulses);
 Runs.weight = 1;
 [~,sig] = runprivate('sf_propagate',Sigma,H,Det,Events,Relaxation,Vary,Runs);
+% Relaxation without effect, during free evolution only
+Relaxation.Gamma = zeros(Sys.nStates^2);
+Relaxation.equilibriumState = zeros(Sys.nStates);
 for k = 1:numel(Events)
-  Events{k}.StateTrajectories = true;
+  Events{k}.Relaxation = strcmp(Events{k}.type,'free evolution');
 end
 [~,sigStep] = runprivate('sf_propagate',Sigma,H,Det,Events,Relaxation,Vary,Runs);
 end

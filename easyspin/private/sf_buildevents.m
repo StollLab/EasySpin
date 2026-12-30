@@ -53,9 +53,6 @@
 %       Detection           true if the signal is detected during this event
 %       DetIntegrate        true if the signal is integrated over this event
 %                           (detection window with Exp.DetIntegrate)
-%       StateTrajectories   store the density matrices during the event
-%                           (always false here; set by callers of
-%                           sf_propagate, e.g. tests)
 %       Propagation         empty, filled in by sf_propagate
 %       TimeStep            time step (µs) of the integration
 %       DetTimeStep         detection time step (µs)
@@ -463,9 +460,6 @@ for iEvent = 1:nEvents
   % Detection during this event (set up from Exp.DetWindow above)
   Events{iEvent}.Detection = detectEvents(iEvent);
   Events{iEvent}.DetIntegrate = detectEvents(iEvent) && integrateWindow;
-
-  % Density matrices during the event are not stored
-  Events{iEvent}.StateTrajectories = false;
 
   % Store an empty propagation structure, filled in by sf_propagate
   Events{iEvent}.Propagation = [];

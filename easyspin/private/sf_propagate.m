@@ -1,7 +1,7 @@
 % sf_propagate  Time domain evolution of density matrix
 %
 %   [TimeArray,SignalArray] = sf_propagate(Sigma,Ham0,Det,Events,Relaxation,Vary,Runs)
-%   [TimeArray,SignalArray,FinalStates,StateTrajectories,Events,EventTimes] = sf_propagate(...)
+%   [TimeArray,SignalArray,Events,EventTimes] = sf_propagate(...)
 %
 %   Propagates a density matrix through a sequence of events, for all
 %   points of the indirect dimensions (full-space engine of saffron).
@@ -58,24 +58,17 @@
 %                        [nPts..., nTime]; empty without detection
 %     SignalArray        signals in the detection frame, [nPts..., nDet, nTime];
 %                        empty without detection
-%     FinalStates        density matrices at the end of the sequence, in the
-%                        detection frame, [nPts..., n, n] (weighted sum
-%                        over the runs)
-%     StateTrajectories  cell array over the points, each element a cell
-%                        array of the density matrices stored during the
-%                        events (weighted sum over the runs); empty if none
-%                        are stored
 %     Events             input events, with the Propagation field filled in
 %     EventTimes         [start end] of each event (rows in the order of
 %                        Events), in µs from the start of the sequence, for
 %                        the first acquisition point
 
-function [TimeArray, SignalArray, FinalStates, StateTrajectories, Events, EventTimes] = ...
+function [TimeArray, SignalArray, Events, EventTimes] = ...
   sf_propagate(Sigma,Ham0,Det,Events,Relaxation,Vary,Runs)
 
 if nargin==0, help(mfilename); return; end
 
-if nargout>6, error('Too many output arguments.'); end
+if nargout>4, error('Too many output arguments.'); end
 if nargin~=7, error('Wrong number of input arguments!'); end
 
 nEvents = length(Events);
@@ -98,7 +91,6 @@ else
 end
 
 n = size(Sigma,2);
-FinalStates = zeros(IndirectDimensions{:},n,n);
 
 %----------------------------------------------------------------------
 % Detection: the signals are computed in the simulation frame for each
@@ -119,7 +111,6 @@ for iDet = 1:nDet
   end
 end
 nDetRows = size(DetArray,1);
-StateTrajectories = [];
 initialSigma = Sigma;
 Resonator = false;
 
@@ -308,8 +299,6 @@ for iPoints = 1 : nPoints
   % Loop over the propagation runs, which share the propagators
   %--------------------------------------------------------------------
   SignalSum = 0;
-  SigmaSum = 0;
-  StateTrajectoriesSum = [];
   for iRun = 1 : nRuns
     sumPCWeight = sumPCWeights(iRun,:);
 
@@ -332,12 +321,9 @@ for iPoints = 1 : nPoints
 
     Sigma = initialSigma;
 
-    % bookkeping to keep track of when the first event is detected and
-    % what should be stored, needed for proper arrangment of the output
-    % later
+    % Bookkeeping for joining the signals of the detected events: whether
+    % an event has been detected yet, and where the next signal starts
     firstDetection = true;
-    firstDensityMatrix = true;
-    CurrentStateTrajectories = [];
     startTrace = 2;
 
     %------------------------------------------------------------------
@@ -348,9 +334,8 @@ for iPoints = 1 : nPoints
       currentEvent = Events{iEvent};
     
       %------------------------------------------------------------------
-      % This computes the normalization values for the detection as well
-      % as the first expectation value and the stores the state at the
-      % beginning of this event in form of a density matrix if requested
+      % Time points of this event, and the signal at its start (or the
+      % integrated signal) if it is detected
       %------------------------------------------------------------------
       integrateSignal = currentEvent.Detection && ...
         isfield(currentEvent,'DetIntegrate') && currentEvent.DetIntegrate;
@@ -399,18 +384,6 @@ for iPoints = 1 : nPoints
       
         currentSignal = [];
       end
-    
-      if currentEvent.StateTrajectories
-        if sampleSignal
-          DensityMatrices  =cell(1,length(currentEvent.t));
-        else
-          DensityMatrices = cell(1,2);
-        end
-        DensityMatrices{1} = Sigma;
-      else
-        DensityMatrices = [];
-      end
-      %------------------------------------------------------------------
     
       switch currentEvent.type
         case 'pulse'
@@ -482,14 +455,10 @@ for iPoints = 1 : nPoints
               end
             
               %----------------------------------------------------------
-              % Store expectation values and density matrix if requested
+              % Store expectation values if requested
               %----------------------------------------------------------
               if currentEvent.Detection
                 currentSignal(:,iWavePoint+1) = DetArray*Sigma(:);
-              end
-            
-              if currentEvent.StateTrajectories
-                DensityMatrices{iWavePoint+1} = Sigma;
               end
               %----------------------------------------------------------
             end
@@ -531,7 +500,7 @@ for iPoints = 1 : nPoints
           %--------------------------------------------------------------
         
         case 'free evolution'
-          if sampleSignal && ~currentEvent.Relaxation && ~currentEvent.StateTrajectories
+          if sampleSignal && ~currentEvent.Relaxation
             %--------------------------------------------------------------
             % Evolution in the eigenbasis of Ham0, for all detected time
             % points at once: element (k,l) of the state in the eigenbasis
@@ -558,57 +527,41 @@ for iPoints = 1 : nPoints
             end
             Sigma = V*(SigmaEig.*reshape(exp(-1i*eigOmega*tvector(end)),n,n))*V';
 
+          elseif ~currentEvent.Relaxation
+            %--------------------------------------------------------------
+            % Not detected, or integrated: a single step over the event
+            %--------------------------------------------------------------
+            if isfield(currentEvent.Propagation,'Utotal')
+              U = currentEvent.Propagation.Utotal;
+            else
+              U = Propagator(Ham0,currentEvent.TimeStep);
+              Events{iEvent}.Propagation.Utotal = U;
+            end
+            Sigma = U*Sigma*U';
+
           else
             %--------------------------------------------------------------
-            % Loads or computes the Propagator/Liouvillian if necessary
+            % With relaxation: step by step in Liouville space (a single
+            % step if not detected, or integrated)
             %--------------------------------------------------------------
-            if ~currentEvent.Relaxation
-              if isfield(currentEvent.Propagation,'Utotal')
-                U = currentEvent.Propagation.Utotal;
-              else
-                U = Propagator(Ham0,currentEvent.TimeStep);
-                Events{iEvent}.Propagation.Utotal = U;
-              end
-            elseif currentEvent.Relaxation
-              n = size(Sigma,1);
-              SigmaVector = reshape(Sigma,n*n,1);
-              if isfield(currentEvent.Propagation,'Ltotal')
-                L = currentEvent.Propagation.Ltotal;
-                SigmaOffset = currentEvent.Propagation.SigmaOffsetTotal;
-              else
-                Gamma = Relaxation.Gamma;
-                equilibriumState = reshape(Relaxation.equilibriumState,n*n,1);
-                [L, SigmaOffset] = Liouvillian(Ham0,Gamma,equilibriumState,currentEvent.TimeStep);
-                Events{iEvent}.Propagation.Ltotal = L;
-                Events{iEvent}.Propagation.SigmaOffsetTotal = SigmaOffset;
-              end
-              SigmaOffset = recoveryWeight(iEvent)*SigmaOffset;
+            if isfield(currentEvent.Propagation,'Ltotal')
+              L = currentEvent.Propagation.Ltotal;
+              SigmaOffset = currentEvent.Propagation.SigmaOffsetTotal;
+            else
+              equilibriumState = reshape(Relaxation.equilibriumState,n*n,1);
+              [L, SigmaOffset] = Liouvillian(Ham0,Relaxation.Gamma,equilibriumState,currentEvent.TimeStep);
+              Events{iEvent}.Propagation.Ltotal = L;
+              Events{iEvent}.Propagation.SigmaOffsetTotal = SigmaOffset;
             end
-            %--------------------------------------------------------------
-
-            %--------------------------------------------------------------
-            % Loops over the time axis for propagation
-            %--------------------------------------------------------------
-            for itvector=2:length(tvector)
-              if ~currentEvent.Relaxation
-                Sigma = U*Sigma*U';
-              elseif currentEvent.Relaxation
-                SigmaVector = L*SigmaVector + SigmaOffset;
-                Sigma = reshape(SigmaVector,n,n);
-              end
-
-              %------------------------------------------------------------
-              % Stores expectation values and denisty matrices if requested
-              %------------------------------------------------------------
+            SigmaOffset = recoveryWeight(iEvent)*SigmaOffset;
+            SigmaVector = reshape(Sigma,n*n,1);
+            for itvector = 2:length(tvector)
+              SigmaVector = L*SigmaVector + SigmaOffset;
               if sampleSignal
-                currentSignal(:,itvector) = DetArray*Sigma(:);
+                currentSignal(:,itvector) = DetArray*SigmaVector;
               end
-
-              if currentEvent.StateTrajectories
-                DensityMatrices{itvector} = Sigma;
-              end
-              %------------------------------------------------------------
             end
+            Sigma = reshape(SigmaVector,n,n);
           end
       end
     
@@ -647,37 +600,6 @@ for iPoints = 1 : nPoints
           startTrace = endTrace+1;
         end
       end
-    
-      % If StateTrajectories are required, they are stored in a temporary
-      % cell array, which will later be stored to the output
-      if currentEvent.StateTrajectories
-        % Density matrices in the detection frame: an event stores either
-        % all its time points or only its start and end
-        if numel(DensityMatrices)==numel(tvector)
-          tStates = tvector + tStart(iEvent);
-        else
-          tStates = [0 tvector(end)] + tStart(iEvent);
-        end
-        for iCell = 1 : length(DensityMatrices)
-          DensityMatrices{iCell} = detectionFrameState(DensityMatrices{iCell},tStates(iCell),Det);
-        end
-        if firstDensityMatrix
-          for iCell = 1 : length(DensityMatrices)
-            CurrentStateTrajectories{iCell} = DensityMatrices{iCell}; %#ok<AGROW>
-          end
-          firstDensityMatrix = false;
-          counter = length(DensityMatrices);
-        else
-          if currentEvent.Detection || iEvent == Sequence(end)
-            iStart = counter;
-            nElements = length(DensityMatrices);
-            for iDensity = 2 : nElements
-              CurrentStateTrajectories{iStart+iDensity-1} = DensityMatrices{iDensity}; %#ok<AGROW>
-            end
-            counter = counter + length(DensityMatrices) - 1;
-          end
-        end
-      end
       %------------------------------------------------------------------
     
     end
@@ -687,18 +609,8 @@ for iPoints = 1 : nPoints
     if ~firstDetection
       SignalSum = SignalSum + runWeight*Signal;
     end
-    SigmaSum = SigmaSum + runWeight*Sigma;
-    if ~isempty(CurrentStateTrajectories)
-      if isempty(StateTrajectoriesSum)
-        StateTrajectoriesSum = cellfun(@(S)runWeight*S,CurrentStateTrajectories,'UniformOutput',false);
-      else
-        StateTrajectoriesSum = cellfun(@(S0,S)S0+runWeight*S,StateTrajectoriesSum,CurrentStateTrajectories,'UniformOutput',false);
-      end
-    end
   end
   Signal = SignalSum;
-  Sigma = SigmaSum;
-  CurrentStateTrajectories = StateTrajectoriesSum;
   
   %--------------------------------------------------------------------
   % Store the time trace in a numeric array that contains all the time
@@ -741,15 +653,6 @@ for iPoints = 1 : nPoints
     SignalArray(AcquisitionIndex{:},:,:) = Signal;
   end
   
-  % Store the final state (in the detection frame) at its correct position
-  tEnd = tStart(Sequence(end)) + Events{Sequence(end)}.t(end);
-  FinalStates(AcquisitionIndex{:},:,:) = detectionFrameState(Sigma,tEnd,Det);
-  
-  % Store the cell array with state tractories (if any) of the current
-  % acquisition point in its correct position in the output cellarray
-  if ~isempty(CurrentStateTrajectories)
-    StateTrajectories{AcquisitionIndex{:}} = CurrentStateTrajectories; %#ok<AGROW>
-  end
   %--------------------------------------------------------------------
   % Incremeant the index for the Vary structure by 1
   %-------------------- ------------------------------------------------
@@ -829,22 +732,6 @@ for iDet = 1:nDet
   iRows = (iDet-1)*nOrders + (1:nOrders);
   signal(iDet,:) = sum(exp(-1i*detOrders(:)*(theta+Det.Phase(iDet))).*rows(iRows,:),1);
 end
-end
-
-
-% detectionFrameState  Transform a density matrix to the detection frame
-%
-%   Sigma = detectionFrameState(Sigma,t,Det)
-%
-%   Input:
-%     Sigma  density matrix in the simulation frame
-%     t      time (µs from the start of the sequence)
-%     Det    detection structure; uses FrameOffset, M
-%
-%   Output:
-%     Sigma  density matrix in the detection frame
-function Sigma = detectionFrameState(Sigma,t,Det)
-Sigma = Sigma.*exp(2i*pi*Det.FrameOffset*1e3*t*Det.M);
 end
 
 

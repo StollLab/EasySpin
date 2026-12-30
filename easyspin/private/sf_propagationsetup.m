@@ -285,7 +285,7 @@ else
   end
 end
 
-% Detection frame: signals and states are returned in the frame rotating
+% Detection frame: signals are returned in the frame rotating
 % at Exp.DetFreq (see sf_propagate). Det.Phase is the phase of the detection
 % reference for each detection operator (Exp.DetPhase).
 if isfield(Exp,'DetFreq') && ~isempty(Exp.DetFreq)

@@ -286,7 +286,7 @@ end
 
 % propagate  Call sf_propagate with the fields of P as inputs
 function [t,sig,evT,Events] = propagate(P)
-[t,sig,~,~,Events,evT] = sf_propagate(P.Sigma,P.Ham,P.Det,P.Events,P.Relaxation,P.Vary,P.Runs);
+[t,sig,Events,evT] = sf_propagate(P.Sigma,P.Ham,P.Det,P.Events,P.Relaxation,P.Vary,P.Runs);
 end
 
 
