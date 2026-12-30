@@ -184,7 +184,7 @@ if T2==0, T2 = Inf; end
 if ~any(Opt.Relaxation)
   T1 = Inf; T2 = Inf;
 end
-Rel.T1 = T1; Rel.T2 = T2; Rel.on = ~isinf(T1) || ~isinf(T2);
+Rel.T1 = T1; Rel.T2 = T2;
 
 isENDOR = any(seq.kind==2);
 
@@ -993,7 +993,6 @@ end
 %     seq           parsed sequence, from sf_parsesequence, with the field
 %                   binned (true for each binned kind-1 dimension)
 %     Rel           relaxation, with fields T1, T2 (µs, Inf: no relaxation)
-%                   and on (true/false)
 %     expandFactor  the binning buffers are 2^expandFactor times longer
 %                   than the signal, along each binned dimension
 %
@@ -1006,23 +1005,15 @@ end
 %     nOff   number of resonance offsets (largest over the points)
 function [y,rates,nOff] = pathwaySignal(E,seq,Rel,expandFactor)
 
-% Relaxation: amplitude of each pathway at the first point, and its decay
-% rate along each dimension. Only delays with relaxation on (Opt.Relaxation)
-% contribute: tRelax, and incSchemeRelax for the incremented delays. The
-% decay rate along a dimension is the sum of the rates of the incremented
-% intervals, each weighted with how fast it gets longer.
-rateInt = decayRates(seq,Rel);
-pref = seq.pathwayprefactor(:).*exp(-rateInt*seq.tRelax.');
-pRates = rateInt*seq.incSchemeRelax;
+[~,pRates] = pathwayAmplitudes(seq,Rel);
 rates = unique(pRates,'rows');
 
 % Decay rate (1/µs) of the detected electron coherence, for the integral over
 % the detection window (detectionOperator)
-seq.detDecayRate = 0;
-if Rel.on && seq.detRelaxed, seq.detDecayRate = 1/Rel.T2; end
+seq.detDecayRate = seq.detRelaxed/Rel.T2;
 
 if ~any(seq.binned)
-  [y,nOff] = directSignal(E,seq,pref,pRates);
+  [y,nOff] = directSignal(E,seq,Rel);
 else
   stepDims = reshape(find(~seq.binned),1,[]);  % 1 x 0 if all are binned
   nPointsStep = seq.nPointsInc(stepDims);
@@ -1032,8 +1023,7 @@ else
   for iPt = 1:prod(nPointsStep)
     k = stepsAtPoint(nPointsStep,iPt);
     s = fixDelays(seq,stepDims,k);
-    amplitude = pref.*exp(-pRates(:,stepDims)*(k.*seq.dt(stepDims)).');
-    [yPt,nOffPt] = binnedSignal(E,s,amplitude,pRates(:,seq.binned),expandFactor);
+    [yPt,nOffPt] = binnedSignal(E,s,Rel,expandFactor);
     at(stepDims) = num2cell(k+1);
     y(at{:}) = yPt;
     nOff = max(nOff,nOffPt);
@@ -1046,22 +1036,20 @@ end
 %-------------------------------------------------------------------------------
 % binnedSignal  Signal over binned dimensions
 %
-%   [y,nOff] = binnedSignal(E,seq,amplitude,pRates,expandFactor)
+%   [y,nOff] = binnedSignal(E,seq,Rel,expandFactor)
 %
 %   The peaks of each pathway are binned in the frequency domain (sf_peaks)
 %   and Fourier transformed. The average over the inhomogeneous line is over
 %   the offsets from offsetQuadrature.
 %
 %   Input:
-%     E, expandFactor   see pathwaySignal
-%     seq        parsed sequence, all kind-1 dimensions (1 or 2) are binned
-%     amplitude  amplitude of each pathway at the first point, nPathways x 1
-%     pRates     decay rates (1/µs) of each pathway, nPathways x nDims
+%     E, Rel, expandFactor   see pathwaySignal
+%     seq   parsed sequence, all kind-1 dimensions (1 or 2) are binned
 %
 %   Output:
-%     y          signal, row vector (1 dimension) or matrix (2 dimensions)
-%     nOff       number of resonance offsets
-function [y,nOff] = binnedSignal(E,seq,amplitude,pRates,expandFactor)
+%     y     signal, column vector (1 dimension) or matrix (2 dimensions)
+%     nOff  number of resonance offsets
+function [y,nOff] = binnedSignal(E,seq,Rel,expandFactor)
 
 % Incremented intervals and their incrementation scheme
 incIntervals = find(any(seq.incScheme~=0,2)).';
@@ -1069,13 +1057,13 @@ incScheme = seq.incScheme(incIntervals,:);
 
 % One complex buffer per group of pathways with the same decay rates;
 % sf_peaks adds to them in place
-nDims = numel(seq.kind1Dims);
-siz = 2^expandFactor*seq.nPointsInc;
-if nDims==1, siz = [1 siz]; end
+nPoints = [seq.nPointsInc 1];  % second dimension of length 1 for 1D
+nPoints = nPoints(1:2);
+[amplitude,pRates] = pathwayAmplitudes(seq,Rel);
 [rates,~,group] = unique(pRates,'rows');
 buffers = cell(1,size(rates,1));
 for iG = 1:numel(buffers)
-  buffers{iG} = complex(zeros(siz));
+  buffers{iG} = complex(zeros([2^expandFactor*seq.nPointsInc 1]));
 end
 
 % With ideal pulses, refocused pathways do not depend on the offset: they
@@ -1093,8 +1081,7 @@ for iChunk = 1:numel(chunks)
   for iOff = 1:nOff
     Ed = addOffsets(Ed0,Ed0.offCenter + offsets(iOff)*sigma(ec));
     if seq.tIntegrate>0, Ed.Det = detectionOperator(Ed,seq); end
-    PulseSub = [];
-    if seq.finitePulses, PulseSub = finitePulsePropagators(Ed,seq); end
+    PulseSub = finitePulsePropagators(Ed,seq);
     memo = [];
     for p = 1:seq.nPathways
       if offsetFree(p)
@@ -1125,39 +1112,46 @@ end
 y = 0;
 for iG = 1:numel(buffers)
   buff = buffers{iG};
-  if nDims==1
-    td_ = ifft(buff)*numel(buff);
-    td_ = td_(1:seq.nPointsInc);
-  else
-    td_ = ifft(buff,[],1);
-    td_ = ifft(td_(1:seq.nPointsInc(1),:),[],2);
-    td_ = td_(:,1:seq.nPointsInc(2))*numel(buff);
+  td = ifft(buff,[],1);
+  td = ifft(td(1:nPoints(1),:),[],2);
+  td = td(:,1:nPoints(2))*numel(buff);
+  for d = 1:numel(seq.dt)
+    t = shiftdim((0:nPoints(d)-1).'*seq.dt(d),1-d);  % along dimension d
+    td = td.*exp(-rates(iG,d)*t);
   end
-  y = y + applyDecay(td_,rates(iG,:),seq);
+  y = y + td;
 end
 
 end
 
 %-------------------------------------------------------------------------------
-% decayRates  Relaxation rates of the pathways in each interval
+% pathwayAmplitudes  Amplitudes and decay rates of the pathways
 %
-%   rates = decayRates(seq,Rel)
+%   [amplitude,rates] = pathwayAmplitudes(seq,Rel)
+%
+%   Pathways decay with 1/T2 during intervals with electron coherence and with
+%   1/T1 during intervals with electron populations. Only delays with
+%   relaxation on (Opt.Relaxation) contribute: seq.tRelax, and
+%   seq.incSchemeRelax for the incremented delays. The decay rate along a
+%   dimension is the sum of the rates of the incremented intervals, each
+%   weighted with how fast it gets longer.
 %
 %   Input:
-%     seq    parsed sequence; uses co
-%     Rel    relaxation, see pathwaySignal
+%     seq        parsed sequence; uses co, pathwayprefactor, tRelax,
+%                incSchemeRelax
+%     Rel        relaxation, see pathwaySignal
 %
 %   Output:
-%     rates  1/T2 (1/µs) for intervals with electron coherence and 1/T1 for
-%            intervals with electron populations, 0 without relaxation,
-%            nPathways x N
-function rates = decayRates(seq,Rel)
-rates = zeros(size(seq.co));
-if Rel.on
-  coh = seq.co~=0;
-  rates(coh) = 1/Rel.T2;
-  rates(~coh) = 1/Rel.T1;
-end
+%     amplitude  amplitude of each pathway at the first point, with the
+%                relaxation until the start of the detection window,
+%                nPathways x 1
+%     rates      decay rates (1/µs) along the kind-1 dimensions, nPathways x
+%                nDims
+function [amplitude,rates] = pathwayAmplitudes(seq,Rel)
+coherence = seq.co~=0;
+rateInt = coherence/Rel.T2 + ~coherence/Rel.T1;  % in each interval
+amplitude = seq.pathwayprefactor(:).*exp(-rateInt*seq.tRelax.');
+rates = rateInt*seq.incSchemeRelax;
 end
 
 %-------------------------------------------------------------------------------
@@ -1306,7 +1300,7 @@ end
 %-------------------------------------------------------------------------------
 % directSignal  Signal computed directly at each point, without binning
 %
-%   [y,nOff] = directSignal(E,seq,pref,pRates)
+%   [y,nOff] = directSignal(E,seq,Rel)
 %
 %   After the last pulse, the density matrix block rho between the manifolds
 %   b and a (electron coherence order -1) evolves freely: its element (i,j)
@@ -1341,18 +1335,15 @@ end
 %   differ in the alpha and beta populations.
 %
 %   Input:
-%     E, seq   see pathwaySignal; a transient is the last kind-1
-%              dimension of seq
-%     pref     amplitude of each pathway at the first point, with the
-%              relaxation until the start of the window, nPathways x 1
-%     pRates   decay rates (1/µs) of each pathway, nPathways x nDims
+%     E, seq, Rel   see pathwaySignal; a transient is the last kind-1
+%                   dimension of seq
 %
 %   Output:
 %     y     signal, with one array dimension per kind-1 dimension. With
 %           seq.outputPathways, these pathways are an additional last
 %           dimension.
 %     nOff  number of resonance offsets
-function [y,nOff] = directSignal(E,seq,pref,pRates)
+function [y,nOff] = directSignal(E,seq,Rel)
 
 separatePathways = isfield(seq,'outputPathways');
 if separatePathways, nOutputs = size(seq.outputPathways,1); else, nOutputs = 1; end
@@ -1360,13 +1351,10 @@ if separatePathways, nOutputs = size(seq.outputPathways,1); else, nOutputs = 1; 
 nPoints = seq.nPointsInc;
 if isempty(seq.transientAxis)
   % single detection point: a transient with one point
-  seq.kind1Dims(end+1) = numel(seq.kind)+1;
   seq.incScheme(:,end+1) = (1:seq.N).'==seq.N;
   seq.incSchemeRelax(:,end+1) = 0;
   seq.dt(end+1) = 0;
   seq.nPointsInc(end+1) = 1;
-  seq.binned(end+1) = false;
-  pRates(:,end+1) = 0;
 end
 nT = seq.nPointsInc(end);
 t = (0:nT-1)*seq.dt(end);  % detection times (µs), from the start of the window
@@ -1393,7 +1381,7 @@ points = cell(1,nPts);
 for iPt = 1:nPts
   k = stepsAtPoint(nPointsStep,iPt);
   s = fixDelays(seq,stepDims,k);
-  s.amplitude = pref.*exp(-pRates(:,stepDims)*(k.*seq.dt(stepDims)).');
+  s.amplitude = pathwayAmplitudes(s,Rel);
   if separatePathways
     [~,s.group] = ismember(seq.co,seq.outputPathways,'rows');
     s.Tnet = seq.outputPathways*s.t.';  % coherence orders times evolution times
@@ -1424,8 +1412,7 @@ for iChunk = 1:numel(chunks)
   for iOff = 1:nOff
     offset = offsets(iOff)*sigma_;  % MHz, from the center of the line
     Ed = addOffsets(Ed0,offset(:).');
-    PulseSub = [];
-    if seq.finitePulses, PulseSub = finitePulsePropagators(Ed,seq); end
+    PulseSub = finitePulsePropagators(Ed,seq);
     offsetPhase = exp(2i*pi*offset.*t);  % the offset shifts all Eb-Ea by -offset
     if seq.tIntegrate>0, Ed.Det = detectionOperator(Ed,seq); end
     overlap = permute(Ed.Det,[2 1 3]);  % M(j,i), or its integral
@@ -1455,7 +1442,7 @@ for iChunk = 1:numel(chunks)
 end
 
 % Relaxation of the detected electron coherence, the same for all pathways
-y = y.*exp(-pRates(1,end)*t);
+y = y.*exp(-seq.detDecayRate*t);
 
 y = reshape(y,[nPoints nOutputs 1 1]);
 
@@ -1468,7 +1455,7 @@ end
 %
 %   Lengthens the intervals by k steps along the kind-1 dimensions dims and
 %   removes these dimensions: in s, the delays at this point are ordinary
-%   delays with fixed lengths.
+%   delays with fixed lengths. The fields kind1Dims and binned are not updated.
 %
 %   Input:
 %     seq   parsed sequence
@@ -1482,13 +1469,10 @@ s = seq;
 stepTime = k(:).*seq.dt(dims).';  % time (µs) along each dimension
 s.t = seq.t + (seq.incScheme(:,dims)*stepTime).';
 s.tRelax = seq.tRelax + (seq.incSchemeRelax(:,dims)*stepTime).';
-keep = setdiff(1:numel(seq.kind1Dims),dims);
-s.kind1Dims = seq.kind1Dims(keep);
-s.incScheme = seq.incScheme(:,keep);
-s.incSchemeRelax = seq.incSchemeRelax(:,keep);
-s.dt = seq.dt(keep);
-s.nPointsInc = seq.nPointsInc(keep);
-if isfield(seq,'binned'), s.binned = seq.binned(keep); end
+s.incScheme(:,dims) = [];
+s.incSchemeRelax(:,dims) = [];
+s.dt(dims) = [];
+s.nPointsInc(dims) = [];
 end
 
 %-------------------------------------------------------------------------------
@@ -1507,29 +1491,6 @@ k = cell(1,numel(nPoints));
 if isempty(k), k = zeros(1,0); return; end
 [k{:}] = ind2sub([nPoints 1],iPt);
 k = [k{:}]-1;
-end
-
-%-------------------------------------------------------------------------------
-% applyDecay  Apply relaxation decays along the incremented dimensions
-%
-%   td = applyDecay(td,rate,seq)
-%
-%   Input:
-%     td    time-domain signal, row vector (1 dimension) or matrix (2 dimensions)
-%     rate  decay rate (1/µs) of each dimension
-%     seq   parsed sequence; uses dt, nPointsInc
-%
-%   Output:
-%     td    signal with the decays applied
-function td = applyDecay(td,rate,seq)
-if all(rate==0), return; end
-if numel(seq.nPointsInc)==1
-  td = td.*exp(-rate(1)*seq.dt(1)*(0:seq.nPointsInc-1));
-else
-  d1 = exp(-rate(1)*seq.dt(1)*(0:seq.nPointsInc(1)-1)).';
-  d2 = exp(-rate(2)*seq.dt(2)*(0:seq.nPointsInc(2)-1));
-  td = td.*(d1*d2);
-end
 end
 
 %-------------------------------------------------------------------------------
@@ -1949,17 +1910,19 @@ end
 %   [G,D,BL,BR,memo] = evaluatePathways(Ed,seq,p,PulseSub)
 %   [G,D,BL,BR,memo] = evaluatePathways(Ed,seq,p,PulseSub,memo)
 %
-%   Operands are diagonal (n x 1 x K) or full (n x n x K). Products of
-%   prefixes are shared between pathways (memo).
+%   Between two incremented delays, the state evolves as L*rho*R, where L is
+%   the propagator for the left (ket) side of the pathway and R the conjugate
+%   transpose of the propagator for its right (bra) side (segmentPropagator).
+%   Operands are diagonal (n x 1 x K) or full (n x n x K).
 %
 %   Input:
 %     Ed        entry data, from entrySlice
 %     seq       parsed sequence
 %     p         pathway index
 %     PulseSub  finite pulse sub-propagators, from finitePulsePropagators;
-%               [] for ideal pulses
+%               not used for ideal pulses
 %     memo      cache of the products of earlier pathways, optional, see
-%               memoGet
+%               segmentPropagator
 %
 %   Output:
 %     G         state before the first incremented delay, n x n x K; empty
@@ -1981,38 +1944,51 @@ nSeg = numel(segStart);
 BL = cell(1,nSeg-2); BR = cell(1,nSeg-2);
 G = [];
 for iSeg = 1:nSeg
-  L = []; R = [];
-  keyL = sprintf('L%d:',segStart(iSeg)); keyR = sprintf('R%d:',segStart(iSeg));
-  for i = segStart(iSeg):segEnd(iSeg)
-    cL = seq.idxPulseL(p,i); cR = seq.idxPulseR(p,i);
-    keyL = [keyL char('0'+cL)]; %#ok<AGROW>
-    keyR = [keyR char('0'+cR)]; %#ok<AGROW>
-    [hit,val] = memoGet(memo,keyL);
-    if hit
-      L = val;
-    else
-      L = mulLeft(stepBlock(Ed,seq,PulseSub,i,cL),L);
-      memo = memoSet(memo,keyL,L);
-    end
-    [hit,val] = memoGet(memo,keyR);
-    if hit
-      R = val;
-    else
-      R = mulRight(R,stepBlock(Ed,seq,PulseSub,i,cR));
-      memo = memoSet(memo,keyR,R);
-    end
-  end
-  if nSeg==1
-    % no increments: D = R*Det*L
-    D = mulFull(mulFull(R,Ed.Det,Ed.n),L,Ed.n);
-    G = [];
+  intervals = segStart(iSeg):segEnd(iSeg);
+  [L,memo] = segmentPropagator(Ed,seq,PulseSub,intervals,seq.idxPulseL(p,intervals),memo);
+  [R,memo] = segmentPropagator(Ed,seq,PulseSub,intervals,seq.idxPulseR(p,intervals),memo);
+  if size(R,2)==1, R = conj(R); else, R = pagectranspose(R); end
+  if iSeg==nSeg
+    D = mul(mul(R,Ed.Det),L);
   elseif iSeg==1
-    G = mulFull(L,R,Ed.n);
-  elseif iSeg==nSeg
-    D = mulFull(mulFull(R,Ed.Det,Ed.n),L,Ed.n);
+    G = toFull(mul(L,R),Ed.n);
   else
     BL{iSeg-1} = toFull(L,Ed.n);
     BR{iSeg-1} = toFull(R,Ed.n);
+  end
+end
+end
+
+%-------------------------------------------------------------------------------
+% segmentPropagator  Propagator over consecutive intervals
+%
+%   [U,memo] = segmentPropagator(Ed,seq,PulseSub,intervals,blocks,memo)
+%
+%   Pathways share many of these products, on the left and on the right side.
+%   So the products over the first 1, 2, ... intervals are cached.
+%
+%   Input:
+%     Ed, seq, PulseSub   see evaluatePathways
+%     intervals  indices of the intervals, can be empty
+%     blocks     propagator block in each interval, see stepBlock
+%     memo       cache, structure with cell array fields keys (first interval
+%                and blocks of a product) and vals (the product)
+%
+%   Output:
+%     U          propagator, diagonal (n x 1 x K) or full (n x n x K); empty
+%                (identity) without intervals
+%     memo       updated cache
+function [U,memo] = segmentPropagator(Ed,seq,PulseSub,intervals,blocks,memo)
+U = [];
+for j = 1:numel(intervals)
+  key = char([intervals(1) blocks(1:j)]);
+  cached = find(strcmp(memo.keys,key),1);
+  if ~isempty(cached)
+    U = memo.vals{cached};
+  else
+    U = mul(stepBlock(Ed,seq,PulseSub,intervals(j),blocks(j)),U);
+    memo.keys{end+1} = key;
+    memo.vals{end+1} = U;
   end
 end
 end
@@ -2046,39 +2022,6 @@ function Det = detectionOperator(Ed,seq)
 T = seq.tIntegrate;
 z = -2i*pi*(permute(Ed.Eb3,[2 1 3]) - Ed.Ea3 + seq.detOffset) - seq.detDecayRate;
 Det = Ed.M.*sf_expintegral(z,T);
-end
-
-% memoGet  Look up a value in the cache of evaluatePathways
-%
-%   [hit,val] = memoGet(memo,key)
-%
-%   Input:
-%     memo  cache, structure with cell array fields keys and vals
-%     key   key string, identifying a product of propagator blocks
-%
-%   Output:
-%     hit   true if the key is in the cache
-%     val   cached value, empty if the key is not in the cache
-function [hit,val] = memoGet(memo,key)
-k = find(strcmp(memo.keys,key),1);
-hit = ~isempty(k);
-if hit, val = memo.vals{k}; else, val = []; end
-end
-
-% memoSet  Add a value to the cache of evaluatePathways
-%
-%   memo = memoSet(memo,key,val)
-%
-%   Input:
-%     memo  cache, see memoGet
-%     key   key string
-%     val   value to store
-%
-%   Output:
-%     memo  updated cache
-function memo = memoSet(memo,key,val)
-memo.keys{end+1} = key;
-memo.vals{end+1} = val;
 end
 
 % stepBlock  Propagator block of one interval
@@ -2117,76 +2060,21 @@ else
 end
 end
 
-% mulLeft  Compute P*L for stacks of matrices
+% mul  Compute A*B for stacks of matrices
 %
-%   X = mulLeft(P,L)
-%
-%   Input:
-%     P  stack of matrices, diagonal (n x 1 x K) or full (n x n x K)
-%     L  stack of matrices, empty (identity), diagonal or full
-%
-%   Output:
-%     X  product P*L, diagonal or full
-function X = mulLeft(P,L)
-if isempty(L), X = P; return; end
-if size(P,2)==1 || size(L,2)==1
-  if size(L,2)==1 && size(P,2)~=1
-    X = P.*permute(L,[2 1 3]);
-  else
-    X = P.*L;
-  end
-else
-  X = pagemtimes(P,L);
-end
-end
-
-% mulRight  Compute R*P' for stacks of matrices
-%
-%   X = mulRight(R,P)
-%
-%   Input:
-%     R  stack of matrices, empty (identity), diagonal (n x 1 x K) or full
-%        (n x n x K)
-%     P  stack of matrices, diagonal or full
-%
-%   Output:
-%     X  product R*P', diagonal or full
-function X = mulRight(R,P)
-if size(P,2)==1
-  Pt = conj(P);
-  if isempty(R), X = Pt; return; end
-  if size(R,2)==1
-    X = R.*Pt;
-  else
-    X = R.*permute(Pt,[2 1 3]);
-  end
-else
-  if isempty(R), X = pagectranspose(P); return; end
-  if size(R,2)==1
-    X = R.*pagectranspose(P);
-  else
-    X = pagemtimes(R,'none',P,'ctranspose');
-  end
-end
-end
-
-% mulFull  Compute A*B for stacks of matrices, with a full result
-%
-%   X = mulFull(A,B,n)
+%   X = mul(A,B)
 %
 %   Input:
 %     A, B  stacks of matrices, empty (identity), diagonal (n x 1 x K) or
 %           full (n x n x K)
-%     n     matrix dimension
 %
 %   Output:
-%     X     product A*B, full; empty if both A and B are empty
-function X = mulFull(A,B,n)
-if isempty(A) && isempty(B), X = []; return; end
-if isempty(A), X = toFull(B,n); return; end
-if isempty(B), X = toFull(A,n); return; end
-if size(A,2)==1 && size(B,2)==1
-  X = toFull(A.*B,n);
+%     X     product A*B, diagonal or full; empty if both A and B are empty
+function X = mul(A,B)
+if isempty(A)
+  X = B;
+elseif isempty(B)
+  X = A;
 elseif size(A,2)==1
   X = A.*B;
 elseif size(B,2)==1
@@ -2295,7 +2183,7 @@ end
 %     v    signal at this point
 function v = pointSignal(Ed,seq,Rel,k)
 s = fixDelays(seq,1:numel(seq.kind1Dims),k);
-amplitude = seq.pathwayprefactor(:).*exp(-decayRates(s,Rel)*s.tRelax.');
+amplitude = pathwayAmplitudes(s,Rel);
 v = 0;
 for p = 1:seq.nPathways
   [~,D] = evaluatePathways(Ed,s,p,[]);
@@ -2629,11 +2517,7 @@ nFilled = zeros(1,numel(manifolds));
 Ed0 = entrySlice(E,ec);
 for iOff = 1:nOff
   Ed = addOffsets(Ed0,Ed0.offCenter + offsets(iOff)*sigma);
-  if seqG.finitePulses
-    PulseSub = finitePulsePropagators(Ed,seqG);
-  else
-    PulseSub = [];
-  end
+  PulseSub = finitePulsePropagators(Ed,seqG);
   for p = 1:seqG.nPathways
     [Gp,Dp] = evaluatePathways(Ed,seqG,p,PulseSub);
     wp = seqG.pathwayprefactor(p)*offsetWeights(iOff)*Ed.w;
