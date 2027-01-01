@@ -3,11 +3,11 @@ function ok = test() %#ok<FNDEF>
 % Subspace engine, powder: with a nuclear quadrupole interaction, the
 % signals of the field directions n and -n differ (complex-conjugated
 % eigenvectors). A partial-sphere grid (Ci) must give the same signal as the
-% full sphere (C1), for the shortcuts found by fieldReversalShortcut (2pESEEM:
-% real part, HYSCORE: conjugate transpose) and for orientations computed a
+% full sphere (C1), for the shortcuts found by fieldReversalShortcut (two-pulse
+% ESEEM: real part, HYSCORE: conjugate transpose) and for orientations computed a
 % second time with the field reversed (finite pulses, sequences that are
 % not mirror symmetric, point-by-point dimensions that break the symmetry
-% of 2pESEEM at other points: a delay increment outside the binning schemes,
+% of two-pulse ESEEM at other points: a delay increment outside the binning schemes,
 % and non-linear delay values).
 
 Sys.Nucs = '14N';
@@ -26,19 +26,20 @@ f90 = p90; f90.tp = 0.016;  % µs
 f180 = p180; f180.tp = 0.032;  % µs
 dt = 0.05;  % µs
 
-E = Base; E.Sequence = '2pESEEM'; E.dt = dt; E.nPoints = 16;
+tau = (0:15)*dt;  % µs
+E = Base; E.Sequence = {p90 tau p180 tau}; E.Pathways = '+-';
 Exps{1} = E;
-E = Base; E.Sequence = 'HYSCORE'; E.tau = 0.15; E.dt = dt; E.nPoints = [8 8];
+[t1,t2] = ndgrid((0:7)*dt);  % µs
+E = Base; E.Sequence = {p90 0.15 p90 t1 p180 t2 p90 0.15}; E.Pathways = '+00-';
 Exps{2} = E;
 tau = 0.1 + (0:15)*dt;  % µs
 E = Base; E.Sequence = {f90 tau f180 tau};
 Exps{3} = E;
 E = Base; E.Sequence = {p90 0.15 p90 0.1 p180 tau p90 0.15};
 Exps{4} = E;
-% 2pESEEM as user-defined experiment, with a point-by-point first dimension
+% Two-pulse ESEEM with a point-by-point first dimension
 E2p = Base;
 E2p.Pathways = '+-';
-E2p.DetPhase = -pi/2;
 [t1,t] = ndgrid((0:3)*0.03,(0:15)*dt);  % both dimensions change the first interval
 E = E2p; E.Sequence = {p90 0.12+t1+t p180 0.12+t};
 Exps{5} = E;
@@ -55,7 +56,7 @@ for k = 1:numel(Exps)
   ok(k) = areequal(yPartial,yFull,1e-10,'rel');
 end
 
-% without the first dimension, the shortcut applies to this 2pESEEM, so
+% without the first dimension, the shortcut applies to this experiment, so
 % the cases above test that the point-by-point dimensions disable it
 tau = 0.12 + (0:15)*dt;
 E = E2p; E.Sequence = {p90 tau p180 tau};

@@ -14,9 +14,13 @@ for n = 1:3
   SysFull.A = [SysFull.A; R_A2M*diag(Sys.A(n,:))*R_A2M.'];
 end
 
-Exp = struct('Sequence','2pESEEM','Field',330,'dt',0.01,'nPoints',100);
+p90 = struct('Flip',pi/2,'tp',1/50);  % µs, excitation window 1/tp = 50 MHz
+p180 = struct('Flip',pi,'tp',1/50);
+tau = (0:99)*0.01;  % µs
+Exp.Field = 330;  % mT
+Exp.Sequence = {p90 tau p180 tau};
+Exp.Pathways = '+-';
 Exp.mwFreq = 9.7;
-Exp.tp = 1/50;  % µs, excitation window 1/tp = 50 MHz
 Exp.SampleFrame = [0.2 0.6 0.3];
 
 % Automatic exclusion of nucleus 1, and user-specified nuclei

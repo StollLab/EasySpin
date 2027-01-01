@@ -3,7 +3,7 @@ function ok = test() %#ok<FNDEF>
 % Electron spins S > 1/2
 % - microwave pulses need Amplitude (nutation frequency nu1 in MHz, pulse
 %   Hamiltonian nu1*Sx); Flip, Qcrit, ideal pulses, flip-angle increments,
-%   predefined experiments and Opt.IdealPulses give errors in both engines
+%   and Opt.IdealPulses give errors in both engines
 % - with selective rectangular pulses, transition a<->b nutates with
 %   nu1*|<a|S+|b>|: the subspace and full-space engines agree on the
 %   echoes of the allowed transitions of S = 1 and S = 3/2
@@ -35,10 +35,8 @@ for m = 1:numel(methods)
   ok(m,4) = throwsWith(@() saffron(SysE,E,O),'ideal pulses'); %#ok<AGROW>
   E = Exp; p = rect; p.Flip = pi/2+(0:2)*0.1; E.Sequence = {rect 0.2 p 0.2};
   ok(m,5) = throwsWith(@() saffron(SysE,E,O),'Flip is not accepted'); %#ok<AGROW>
-  E = Exp; E.Sequence = '2pESEEM'; E.dt = 0.01; E.nPoints = 4;
-  ok(m,6) = throwsWith(@() saffron(SysE,E,O),'Predefined experiments'); %#ok<AGROW>
   E = Exp; E.Sequence = {rect 0.2 rect 0.2};
-  ok(m,7) = throwsWith(@() saffron(SysE,E,setfield(O,'IdealPulses',true)),'IdealPulses'); %#ok<AGROW>
+  ok(m,6) = throwsWith(@() saffron(SysE,E,setfield(O,'IdealPulses',true)),'IdealPulses'); %#ok<AGROW>
 end
 ok = ok(:).';
 

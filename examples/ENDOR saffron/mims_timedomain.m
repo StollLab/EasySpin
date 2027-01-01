@@ -65,9 +65,8 @@ Exp.mwFreq = 9.8;         % GHz
 Exp.Field = mhz2mt(Exp.mwFreq*1e3);      % mT, on resonance for g = 2.0023
 Exp.rfFreq = larmorfrq('1H',Exp.Field);  % RF frequency = 1H Larmor frequency, MHz
 
-% Electron coherence transfer pathway and detection phase
+% Electron coherence transfer pathway
 Exp.Pathways = '+000-';   % pathway for 3-pulse echo
-Exp.DetPhase = -pi/2;     % detection phase for real positive echo, rad
 
 Opt.GridSize = 31;        % powder integration grid
 

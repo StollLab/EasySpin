@@ -11,9 +11,13 @@ for phi = [0 2*pi/3 4*pi/3]
   Sys.A = [Sys.A; R.'*diag([12 2 2])*R];
 end
 
-Exp = struct('Sequence','2pESEEM','Field',330,'dt',0.01,'nPoints',100);
+p90 = struct('Flip',pi/2,'tp',1/11);  % µs, excitation window 1/tp = 11 MHz
+p180 = struct('Flip',pi,'tp',1/11);
+tau = (0:99)*0.01;  % µs
+Exp.Field = 330;  % mT
+Exp.Sequence = {p90 tau p180 tau};
+Exp.Pathways = '+-';
 Exp.mwFreq = 9.24;
-Exp.tp = 1/11;  % µs, excitation window 1/tp = 11 MHz
 
 Opt = struct('GridSize',31,'Method','subspace','IdealPulses',true);
 [t,V] = saffron(Sys,Exp,Opt);

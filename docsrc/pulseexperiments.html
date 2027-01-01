@@ -1,0 +1,227 @@
+<!DOCTYPE html>
+<html>
+<head>
+   <meta charset="utf-8">
+   <link rel="icon" href="img/eslogo196.png">
+   <link rel="stylesheet" type="text/css" href="style.css">
+   <link rel="stylesheet" href="highlight/matlab.css">
+   <script src="highlight/highlight.min.js"></script>
+   <script src="highlight/do_highlight.js"></script>
+   <title>Common pulse experiments</title>
+</head>
+
+<body>
+
+<header>
+<ul>
+<li><img src="img/eslogo42.png">
+<li class="header-title">EasySpin
+<li><a href="index.html">Documentation</a>
+<li><a href="references.html">Publications</a>
+<li><a href="http://easyspin.org" target="_blank">Website</a>
+<li><a href="http://easyspin.org/academy" target="_blank">Academy</a>
+<li><a href="http://easyspin.org/forum" target="_blank">Forum</a>
+</ul>
+</header>
+
+<section>
+
+<h1>Common pulse experiments</h1>
+
+<p>
+This page shows how to define common pulse EPR and ENDOR experiments for <a class="esf" href="saffron.html">saffron</a>. Copy the code of the experiment you need, and adjust the delays, pulses and frequencies. For a complete simulation, add a spin system and the magnetic field, for example:
+</p>
+
+<pre class="matlab">
+Sys.Nucs = '1H';
+Sys.A = [2 6];              % MHz
+Exp.Field = 350;            % mT
+
+p90.Flip = pi/2;            % ideal pulse
+tau = 0.1;                  % µs
+T = 0.08 + (0:255)*0.016;   % swept delay, µs
+Exp.Sequence = {p90 tau p90 T p90 tau};
+Exp.Pathways = 'echo';
+
+saffron(Sys,Exp);
+</pre>
+
+<p>
+All experiments on this page follow the same pattern:
+</p>
+
+<ul>
+<li><code>Exp.Sequence</code> lists the pulses and delays. Delays are in µs, flip angles in radians. An array of values instead of a single number is a <a href="saffron.html#indirect_dimensions">sweep</a>.</li>
+<li>The sequence ends with the delay after which the echo forms, since <a class="esf" href="saffron.html">saffron</a> detects a single point at the end of the sequence.</li>
+<li><code>Exp.Pathways = 'echo'</code> keeps only the signals that form an echo at the detection point. Without it, all signals contribute, as in an experiment without phase cycle. Four-pulse ESEEM needs a more specific selection, see below.</li>
+<li>Pulses without length (<code>tp</code>) are ideal and excite all spins. For pulses that select orientations or transitions, see <a href="#finite">pulses with finite length</a>.</li>
+</ul>
+
+<p>
+With pulses along x (the default), the two-pulse and stimulated echoes are positive, and the echoes of HYSCORE and four-pulse ESEEM are negative. To change the sign, use <code>Exp.DetPhase = pi/2</code> instead of the default <code>-pi/2</code>.
+</p>
+
+<div class="subtitle" id="eseem2p">Two-pulse ESEEM</div>
+
+<p>
+&pi;/2 &ndash; &tau; &ndash; &pi; &ndash; &tau; &ndash; echo, with &tau; swept.
+</p>
+
+<pre class="matlab">
+p90.Flip = pi/2;
+p180.Flip = pi;
+tau = 0.1 + (0:511)*0.01;   % swept delay, µs
+Exp.Sequence = {p90 tau p180 tau};
+Exp.Pathways = 'echo';
+</pre>
+
+<div class="subtitle" id="eseem3p">Three-pulse ESEEM</div>
+
+<p>
+&pi;/2 &ndash; &tau; &ndash; &pi;/2 &ndash; T &ndash; &pi;/2 &ndash; &tau; &ndash; echo, with T swept.
+</p>
+
+<pre class="matlab">
+p90.Flip = pi/2;
+tau = 0.1;                  % µs
+T = 0.08 + (0:511)*0.01;    % swept delay, µs
+Exp.Sequence = {p90 tau p90 T p90 tau};
+Exp.Pathways = 'echo';
+</pre>
+
+<div class="subtitle" id="eseem4p">Four-pulse ESEEM</div>
+
+<p>
+&pi;/2 &ndash; &tau; &ndash; &pi;/2 &ndash; T &ndash; &pi; &ndash; T &ndash; &pi;/2 &ndash; &tau; &ndash; echo, with both T swept together.
+</p>
+
+<pre class="matlab">
+p90.Flip = pi/2;
+p180.Flip = pi;
+tau = 0.1;                  % µs
+T = 0.08 + (0:511)*0.01;    % swept delay, µs
+Exp.Sequence = {p90 tau p90 T p180 T p90 tau};
+Exp.Pathways = '+00-';      % not 'echo', see below
+</pre>
+
+<p>
+<code>'echo'</code> is not specific enough here. Since the two T delays are equal, other echoes, for which the electron spin is in a coherence during T, form at the same time. <code>'+00-'</code> removes them: it gives the electron coherence order after each of the four pulses, and keeps only the echo for which the electron spin is in a population state (order 0) during both T delays. On a spectrometer, a phase cycle does this.
+</p>
+
+<div class="subtitle" id="hyscore">HYSCORE</div>
+
+<p>
+&pi;/2 &ndash; &tau; &ndash; &pi;/2 &ndash; t<sub>1</sub> &ndash; &pi; &ndash; t<sub>2</sub> &ndash; &pi;/2 &ndash; &tau; &ndash; echo, with t<sub>1</sub> and t<sub>2</sub> swept independently.
+</p>
+
+<pre class="matlab">
+p90.Flip = pi/2;
+p180.Flip = pi;
+tau = 0.1;                  % µs
+t = 0.08 + (0:255)*0.01;    % µs
+[t1,t2] = ndgrid(t,t);      % two-dimensional sweep
+Exp.Sequence = {p90 tau p90 t1 p180 t2 p90 tau};
+Exp.Pathways = 'echo';
+</pre>
+
+<p>
+For different values along the two dimensions, give different arrays to <code>ndgrid</code>.
+</p>
+
+<div class="subtitle" id="mims">Mims ENDOR</div>
+
+<p>
+&pi;/2 &ndash; &tau; &ndash; &pi;/2 &ndash; T &ndash; RF &pi; &ndash; T &ndash; &pi;/2 &ndash; &tau; &ndash; echo, with the RF frequency swept.
+</p>
+
+<pre class="matlab">
+p90.Flip = pi/2;
+RF.Channel = 'rf';
+RF.Flip = pi;
+RF.tp = 20;                 % µs
+tau = 0.1;                  % µs
+T = 1;                      % µs
+Exp.Sequence = {p90 tau p90 T RF T p90 tau};
+Exp.Pathways = 'echo';
+Exp.rfFreq = larmorfrq('1H',Exp.Field) + (-10:0.02:10);  % swept RF frequency, MHz
+</pre>
+
+<p>
+The signal is the echo amplitude. The echo is positive, and the RF pulse reduces it where it is resonant with a nuclear transition, so the ENDOR lines are dips. The length of the RF pulse sets its excitation bandwidth. Couplings of n/&tau; (n = 0, 1, 2, ...) give no ENDOR lines (blind spots).
+</p>
+
+<div class="subtitle" id="davies">Davies ENDOR</div>
+
+<p>
+&pi; &ndash; T &ndash; RF &pi; &ndash; T &ndash; &pi;/2 &ndash; &tau; &ndash; &pi; &ndash; &tau; &ndash; echo, with the RF frequency swept.
+</p>
+
+<pre class="matlab">
+pInv.Flip = pi;             % selective inversion pulse
+pInv.tp = 0.2;              % µs
+p90.Flip = pi/2;
+p90.tp = 0.1;               % µs
+p180.Flip = pi;
+p180.tp = 0.2;              % µs
+RF.Channel = 'rf';
+RF.Flip = pi;
+RF.tp = 20;                 % µs
+tau = 0.3;                  % µs
+T = 1;                      % µs
+Exp.Sequence = {pInv T RF T p90 tau p180 tau};
+Exp.Pathways = 'echo';
+Exp.rfFreq = larmorfrq('1H',Exp.Field) + (-10:0.02:10);  % swept RF frequency, MHz
+
+Sys.lwAnisoG = 20;          % width of the EPR line, MHz
+</pre>
+
+<p>
+The signal is the echo amplitude. The inversion pulse makes the echo negative, and the RF pulse reduces the inversion where it is resonant with a nuclear transition, so the ENDOR lines are peaks toward zero.
+</p>
+
+<p>
+Davies ENDOR works only if the inversion pulse inverts the two hyperfine lines of a spin-1/2 nucleus by different amounts. Therefore, the microwave pulses need a length, and you need to give the EPR line a width in <code>Sys.lwAnisoG</code>, or an <code>Exp.mwFreq</code> that is off the center of the two lines. If neither is given, the microwave pulses invert the two hyperfine lines equally, and the ENDOR spectrum is flat. Also, the inversion pulse must be long enough to tell the two hyperfine lines apart: lines from couplings much smaller than 1/<code>tp</code> are weak.
+</p>
+
+<div class="subtitle" id="finite">Pulses with finite length</div>
+
+<p>
+To use rectangular pulses with a finite length, give the length in the pulse field <code>tp</code>. With the g tensor and <code>Exp.mwFreq</code>, the pulses then select orientations and transitions. For example, for two-pulse ESEEM:
+</p>
+
+<pre class="matlab">
+Sys.g = [2.00 2.01 2.02];
+Exp.mwFreq = 9.8;           % GHz
+
+p90.tp = 0.016;             % µs
+p180.tp = 0.032;            % µs
+Exp.Sequence = {p90 tau p180 tau};    % sequence with the changed pulses
+</pre>
+
+<p>
+With finite pulses, the echo forms slightly later than with ideal pulses, by about 2/&pi; times the length of the &pi;/2 pulses. Detection at the end of the sequence can then give a small signal phase for spins off resonance. To detect at the echo maximum, shift the detection point:
+</p>
+
+<pre class="matlab">
+Exp.DetWindow = 2*p90.tp/pi;   % echo position after the end of the sequence, µs
+</pre>
+
+<div class="subtitle" id="highspin">Electron spins with S &gt; 1/2</div>
+
+<p>
+With several EPR transitions, a flip angle has no unique meaning. For electron spins S &gt; 1/2, replace <code>Flip</code> in the microwave pulses by the pulse strength <code>Amplitude</code> (in MHz), and give each pulse a length <code>tp</code> (see <a class="esf" href="saffron.html#experiments">saffron</a>).
+</p>
+
+<div class="subtitle">See also</div>
+<p>
+<a class="esf" href="saffron.html">saffron</a>, <a href="userguide_saffron.html">saffron user guide</a>
+</p>
+
+<hr>
+
+</section>
+
+<footer></footer>
+
+</body>
+</html>

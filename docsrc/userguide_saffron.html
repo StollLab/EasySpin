@@ -33,7 +33,7 @@ This user guide explains how to simulate pulse EPR experiments such as ESEEM, HY
 </p>
 
 <p>
-<a class="esf" href="saffron.html">saffron</a> has a number of common experiments built in. You can also define your own experiment, by giving the pulse sequence (the pulses and the delays between them) and the values of the delays or pulse parameters that change from one data point to the next.
+You define an experiment by giving its pulse sequence, i.e. the pulses and the delays between them, including the values of the delays or pulse parameters that change from one data point to the next. For common experiments, you can copy the definitions from the page on <a href="pulseexperiments.html">common pulse experiments</a>.
 </p>
 
 <p>
@@ -46,9 +46,8 @@ In the following, we go over these topics:
 
 <ul>
 <li><a href = "#calling">Running the simulation</a></li>
-<li><a href = "#exp">Predefined experiments</a></li>
+<li><a href = "#exp">Defining the experiment</a></li>
 <li><a href = "#orisel">Orientation selection</a></li>
-<li><a href = "#userdef">User-defined experiments</a></li>
 <li><a href = "#crystal">Single crystals</a></li>
 <li><a href = "#options">Options</a></li>
 <li><a href = "#relaxation">Adding relaxation</a></li>
@@ -83,13 +82,16 @@ For more details on spin systems and their parameters, look at the page on the <
 </p>
 
 <p>
-For the experiment, the minimum information you need to provide is the magnetic field and the type of experiment, including its settings. For example, for two-pulse ESEEM:
+For the experiment, the minimum information you need to provide is the magnetic field and the pulse sequence. For example, for two-pulse ESEEM:
 </p>
 
 <pre class="matlab">
+p90.Flip = pi/2;            % 90&deg; pulse
+p180.Flip = pi;             % 180&deg; pulse
+tau = (0:500)*0.005;        % delay, swept from 0 to 2.5 µs
+
 Exp.Field = 350;            % mT
-Exp.Sequence = '2pESEEM';
-Exp.dt = 0.005;             % µs
+Exp.Sequence = {p90 tau p180 tau};
 </pre>
 
 <p>
@@ -104,12 +106,12 @@ plot(tau,real(V),tau,imag(V));  % plotting real and imaginary part separately
 </pre>
 
 <p>
-The echo is real and positive. For a powder, the signal is averaged over all orientations. Without nuclear modulation, the two-pulse echo has an amplitude of 1/2, and the stimulated and four-pulse echoes have 1/4.
+With this sequence, the echo is real and positive. For a powder, the signal is averaged over all orientations. Without nuclear modulation, the two-pulse echo has an amplitude of 1/2, and the echoes of three-pulse ESEEM, four-pulse ESEEM and HYSCORE have a magnitude of 1/4.
 </p>
 
 <!-- ============================================================= -->
 <a name="exp">
-<div class="subtitle">Predefined experiments</div>
+<div class="subtitle">Defining the experiment</div>
 </a>
 
 <p>
@@ -121,116 +123,7 @@ Exp.Field = 350;   % mT
 </pre>
 
 <p>
-There are two ways to specify the pulse experiment. You can either use one of the predefined ones, or you can define it fully yourself.
-We will discuss user-defined experiments <a href="#userdef">further down</a>.
-To use a predefined experiment, give its name in <code>Exp.Sequence</code>:
-</p>
-
-<pre class="matlab">
-Exp.Sequence = '2pESEEM';
-Exp.Sequence = '3pESEEM';
-Exp.Sequence = '4pESEEM';
-Exp.Sequence = 'HYSCORE';
-Exp.Sequence = 'MimsENDOR';
-Exp.Sequence = 'DaviesENDOR';
-</pre>
-
-<p>
-The page on <a href="predefinedexperiments.html">predefined experiments</a> lists all of them with their parameters.
-By default, all microwave pulses are ideal (infinitely short, infinite bandwidth). Each of the predefined experiments needs additional parameters. For the ESEEM and HYSCORE experiments, you need to provide the time increment in <code>Exp.dt</code>. Note that the units are microseconds, not nanoseconds.
-</p>
-
-<pre class="matlab">
-Exp.dt = 0.010;    % microseconds; equal to 10 ns
-</pre>
-
-<p>
-For the two-dimensional HYSCORE experiment, <a class="esf" href="saffron.html">saffron</a> uses <code>Exp.dt</code> for both dimensions, unless you give two values.
-</p>
-
-<p>
-Next, you need to specify the additional parameters of the experiment you selected. For the ESEEM and HYSCORE experiments, these are the initial inter-pulse delays:
-</p>
-
-<pre class="matlab">
-% Two-pulse ESEEM
-Exp.tau = 0.080;   % initial tau value, in µs (default 0)
-
-% Three-pulse ESEEM, four-pulse ESEEM
-Exp.tau = 0.120;   % fixed tau value, in µs
-Exp.T = 0.100;     % initial T value, in µs
-
-% HYSCORE
-Exp.tau = 0.130;   % fixed tau value, in µs
-Exp.t1 = 0.100;    % initial value of t1, in µs
-Exp.t2 = 0.100;    % initial value of t2, in µs
-</pre>
-
-<p>
-For the ENDOR experiments, you must specify the RF range in <code>Exp.rfFreq</code>, in units of MHz:
-</p>
-
-<pre class="matlab">
-Exp.rfFreq = [2 20];    % RF range, MHz
-</pre>
-
-<p>
-Further, you can specify the number of points. This is done in <code>Exp.nPoints</code>. If you don't give it, EasySpin uses a default value.
-</p>
-
-<pre class="matlab">
-Exp.nPoints = 200;        % for 1D experiments
-Exp.nPoints = [200 200];  % for 2D experiments with equal dimensions
-Exp.nPoints = [200 100];  % for 2D experiments with unequal dimensions
-</pre>
-
-<!-- ============================================================= -->
-<a name="orisel">
-<div class="subtitle">Orientation selection</div>
-</a>
-
-<p>
-With ideal pulses, all spins are excited, and you get a full powder spectrum, no matter what microwave frequency you are using. However, in practice, microwave pulse excitation bandwidths do not exceed 100 MHz or so. As a consequence, only spins within a subset of orientations in a powder sample are excited. This is referred to as orientation selection. Often, the limited excitation bandwidth also results in selective excitation of certain EPR transitions. This is termed transition selection.
-</p>
-
-<p>
-To include orientation selection, give the pulses a length, and give the microwave frequency and the g tensor, so that <a class="esf" href="saffron.html">saffron</a> can determine which orientations are on resonance. For predefined experiments, the pulse lengths are given in <code>Exp.tp</code>, in µs: one value for all microwave pulses, or one value per pulse.
-</p>
-
-<pre class="matlab">
-Sys.g = [2.00 2.01 2.02];
-Exp.mwFreq = 9.8;              % GHz
-Exp.Field = 348.4;             % mT
-Exp.tp = [0.016 0.032];        % pulse lengths for 2pESEEM, µs
-</pre>
-
-<p>
-The pulses are then rectangular, with the flip angles of the experiment. If your field and microwave frequency are far from resonance with any EPR transition, you won't get any intensity.
-</p>
-
-<p>
-Simulating finite pulses is exact, but slower than ideal pulses. A faster approximation is to treat the pulses as ideal, but to excite only orientations within an excitation window of width 1/<code>tp</code> around the microwave frequency:
-</p>
-
-<pre class="matlab">
-Opt.IdealPulses = true;   % ideal pulses with an excitation window
-</pre>
-
-<p>
-The width of the EPR line, which matters for which spins are excited, can be given in <code>Sys.lwAnisoG</code> (see <a href="broadenings.html#lwanisog">broadenings</a>).
-</p>
-
-<p>
-If you don't give <code>Exp.mwFreq</code>, the pulses are centered on the pure EPR transition at each orientation. For Davies ENDOR, this matters: the inversion pulse then inverts the two hyperfine lines of a nucleus equally, and the ENDOR spectrum is flat. Give a line width in <code>Sys.lwAnisoG</code>, or give <code>Exp.mwFreq</code>.
-</p>
-
-<!-- ============================================================= -->
-<a name="userdef">
-<div class="subtitle">User-defined experiments</div>
-</a>
-
-<p>
-<a class="esf" href="saffron.html">saffron</a> allows you to define your own experiment. For this, you need to provide full details about the pulses and delays, including the values of the delays that change from one data point to the next.
+The pulse experiment is given in <code>Exp.Sequence</code>. The quickest way to set up a standard experiment is to copy its definition from the page on <a href="pulseexperiments.html">common pulse experiments</a>, which covers ESEEM, HYSCORE and ENDOR. Here, we explain how these definitions work, so that you can modify them or write your own.
 </p>
 
 <p>
@@ -271,7 +164,7 @@ Exp.Sequence = {p90real tau p90real t1 p180real t2 p90real tau};   % 90&deg; - t
 </pre>
 
 <p>
-Omitting <code>tp</code> or setting it to zero corresponds to a zero-length pulse with infinite excitation bandwidth and the flip angle given in <code>Flip</code>. Delays go from the end of one pulse to the start of the next. Pulses with a length select orientations in the same way as described <a href="#orisel">above</a>, if <code>Exp.mwFreq</code> and the g tensor are given.
+Omitting <code>tp</code> or setting it to zero corresponds to a zero-length pulse with infinite excitation bandwidth and the flip angle given in <code>Flip</code>. Delays go from the end of one pulse to the start of the next. Pulses with a length select orientations if <code>Exp.mwFreq</code> and the g tensor are given (see <a href="#orisel">below</a>).
 </p>
 
 <p>
@@ -327,26 +220,47 @@ All swept arrays must have the same size, which is the size of the simulated dat
 Pulse parameters, such as flip angles, phases and lengths, can be swept in the same way (see <a href="userguide_saffron_propagation.html#indirect_dimensions">part II</a> and the <a href="saffron.html#indirect_dimensions">reference page</a>).
 </p>
 
-
 <p>
-A pulse sequence produces many signals at the same time: echoes and free induction decays from different coherence transfer pathways. To keep only the signal you are interested in, select the pathways with <code>Exp.Pathways</code>: one character per pulse, giving the electron coherence order after the pulse (<code>'+'</code>, <code>'-'</code>, <code>'0'</code>). The last one must be <code>'-'</code>, the detected coherence.
+For ENDOR experiments, add an RF pulse to the sequence, and sweep the RF frequency in <code>Exp.rfFreq</code>, in MHz:
 </p>
 
 <pre class="matlab">
-Exp.Pathways = '+-';    % two-pulse echo
-Exp.Pathways = '+0-';   % stimulated echo
+RF.Channel = 'rf';                       % RF instead of microwave pulse
+RF.Flip = pi;
+RF.tp = 20;                              % µs
+Exp.Sequence = {p90 0.1 p90 1 RF 1 p90 0.1};   % Mims ENDOR
+Exp.rfFreq = 10:0.05:20;                 % swept RF frequency, MHz
+Exp.Pathways = 'echo';                   % only the echo, see below
 </pre>
 
 <p>
-Alternatively, use a phase cycle (<code>Exp.PhaseCycle</code>), as in a spectrometer. Without either, all pathways contribute. See the reference page on <a class="esf" href="saffron.html#pathways">saffron</a> for details.
+A pulse sequence produces many signals at the same time: echoes and free induction decays from different coherence transfer pathways. To keep only the echoes that form at the detection point, use
+</p>
+
+<pre class="matlab">
+Exp.Pathways = 'echo';
+</pre>
+
+<p>
+This is the right choice for most ESEEM, HYSCORE and ENDOR experiments. To select a specific signal, give its coherence pathway, with one character per pulse for the electron coherence order after the pulse (<code>'+'</code>, <code>'-'</code>, <code>'0'</code>). The last one must be <code>'-'</code>, the detected coherence.
+</p>
+
+<pre class="matlab">
+Exp.Pathways = '+-';     % two-pulse echo
+Exp.Pathways = '+0-';    % stimulated echo
+Exp.Pathways = '+00-';   % four-pulse ESEEM, where 'echo' is not specific enough
+</pre>
+
+<p>
+Alternatively, use a phase cycle (<code>Exp.PhaseCycle</code>), as in a spectrometer. Without any of these, all pathways contribute. See the reference page on <a class="esf" href="saffron.html#pathways">saffron</a> for details.
 </p>
 
 <p>
-The phase of the detected echo depends on the pathway and on the pulse phases. With <code>Exp.DetPhase</code> (in radians), you set the phase of the detection, as with the reference phase of a spectrometer. The predefined experiments use -&pi;/2 for the two-pulse and stimulated echoes, and +&pi;/2 for four-pulse ESEEM and HYSCORE, which makes the echo real and positive with pulses along x.
+The phase of the detected echo depends on the pathway and on the pulse phases. With <code>Exp.DetPhase</code> (in radians), you set the phase of the detection, as with the reference phase of a spectrometer. The default is -&pi;/2. With pulses along x, two-pulse and stimulated echoes are then real and positive, and the echoes of four-pulse ESEEM and HYSCORE are real and negative. To change the sign, use <code>Exp.DetPhase = pi/2</code>.
 </p>
 
 <p>
-With all this, the user-defined version of a three-pulse ESEEM experiment could look like this:
+With all this, a complete simulation of a three-pulse ESEEM experiment could look like this:
 </p>
 
 <pre class="matlab">
@@ -362,25 +276,53 @@ T = (0:511)*0.1;        % swept delay, 512 points with steps of 100 ns
 
 Exp.Field = 350;
 Exp.Sequence = {p90 tau p90 T p90 tau}; % three-pulse sequence
-Exp.Pathways = '+0-';                   % stimulated echo
-Exp.DetPhase = -pi/2;                   % detection phase for a real, positive echo
+Exp.Pathways = 'echo';                  % only the stimulated echo
 
 saffron(Sys,Exp);
 </pre>
 
+<!-- ============================================================= -->
+<a name="orisel">
+<div class="subtitle">Orientation selection</div>
+</a>
+
 <p>
-A predefined experiment is a shortcut for such a user-defined experiment. <a class="esf" href="saffron.html">saffron</a> returns the user-defined experiment in its third output, <code>info.Exp</code>. You can start from it and modify it:
+With ideal pulses, all spins are excited, and you get a full powder spectrum, no matter what microwave frequency you are using. However, in practice, microwave pulse excitation bandwidths do not exceed 100 MHz or so. As a consequence, only spins within a subset of orientations in a powder sample are excited. This is referred to as orientation selection. Often, the limited excitation bandwidth also results in selective excitation of certain EPR transitions. This is termed transition selection.
+</p>
+
+<p>
+To include orientation selection, give the pulses a length, and give the microwave frequency and the g tensor, so that <a class="esf" href="saffron.html">saffron</a> can determine which orientations are on resonance. The pulse lengths are given in the pulse field <code>tp</code>, in µs. For example, for a two-pulse experiment:
 </p>
 
 <pre class="matlab">
-clear Exp                        % remove the fields of the user-defined experiment
-Exp.Field = 350;
-Exp.Sequence = '3pESEEM';
-Exp.tau = 0.4;
-Exp.dt = 0.1;
-[~,~,info] = saffron(Sys,Exp);
-ExpCustom = rmfield(info.Exp,'predefinedExp');   % the equivalent user-defined experiment
+Sys.g = [2.00 2.01 2.02];
+Exp.mwFreq = 9.8;              % GHz
+Exp.Field = 348.4;             % mT
+
+p90.tp = 0.016;                % pulse lengths, µs
+p180.tp = 0.032;
+Exp.Sequence = {p90 tau p180 tau};    % sequence with the changed pulses
 </pre>
+
+<p>
+The pulses are then rectangular. If your field and microwave frequency are far from resonance with any EPR transition, you won't get any intensity.
+</p>
+
+<p>
+Simulating finite pulses is exact, but slower than ideal pulses. A faster approximation is to treat the pulses as ideal, but to excite only orientations within an excitation window of width 1/<code>tp</code> around the microwave frequency:
+</p>
+
+<pre class="matlab">
+Opt.IdealPulses = true;   % ideal pulses with an excitation window
+</pre>
+
+<p>
+The width of the EPR line, which matters for which spins are excited, can be given in <code>Sys.lwAnisoG</code> (see <a href="broadenings.html#lwanisog">broadenings</a>).
+</p>
+
+<p>
+If you don't give <code>Exp.mwFreq</code>, the pulses are centered on the pure EPR transition at each orientation. For Davies ENDOR, this matters: the inversion pulse then inverts the two hyperfine lines of a nucleus equally, and the ENDOR spectrum is flat. Give a line width in <code>Sys.lwAnisoG</code>, or give <code>Exp.mwFreq</code>.
+</p>
 
 <!-- ============================================================= -->
 <a name="crystal">
@@ -437,7 +379,7 @@ To add relaxation, give longitudinal and transverse relaxation times (T<sub>1</s
 </p>
 
 <p>
-The <em>subspace</em> method multiplies the simulated signal with exponential decays: with T<sub>2</sub> over the time the electron spin is in a coherence (e.g. during the two inter-pulse delays &tau;), and with T<sub>1</sub> over the time it is in a population state (e.g. T in three-pulse ESEEM, or t<sub>1</sub> and t<sub>2</sub> in HYSCORE). The decay is the same for all orientations and does not depend on the nuclear coherences, so the ESEEM modulations decay along with the echo. This is done for ESEEM and HYSCORE experiments, predefined or user-defined. For ENDOR, relaxation has no effect in the <em>subspace</em> method. To limit relaxation to some delays, give one entry of <code>Opt.Relaxation</code> per element of <code>Exp.Sequence</code>, e.g. <code>Opt.Relaxation = [0 1 0 0 0 1]</code> for relaxation only during the two &tau; delays of <code>{p90 tau p90 T p90 tau}</code>. Entries for pulses have no effect, since the <em>subspace</em> method has no relaxation during pulses.
+The <em>subspace</em> method multiplies the simulated signal with exponential decays: with T<sub>2</sub> over the time the electron spin is in a coherence (e.g. during the two inter-pulse delays &tau;), and with T<sub>1</sub> over the time it is in a population state (e.g. T in three-pulse ESEEM, or t<sub>1</sub> and t<sub>2</sub> in HYSCORE). The decay is the same for all orientations and does not depend on the nuclear coherences, so the ESEEM modulations decay along with the echo. This is done for all experiments without RF pulses, such as ESEEM and HYSCORE. For ENDOR, relaxation has no effect in the <em>subspace</em> method. To limit relaxation to some delays, give one entry of <code>Opt.Relaxation</code> per element of <code>Exp.Sequence</code>, e.g. <code>Opt.Relaxation = [0 1 0 0 0 1]</code> for relaxation only during the two &tau; delays of <code>{p90 tau p90 T p90 tau}</code>. Entries for pulses have no effect, since the <em>subspace</em> method has no relaxation during pulses.
 </p>
 
 <p>
@@ -445,9 +387,11 @@ The following example shows how to add decay to a two-pulse experiment:
 </p>
 
 <pre class="mlexample">
-Exp.Sequence = '2pESEEM';
-Exp.Field = 324.9;
-Exp.dt = 0.010;
+p90.Flip = pi/2;
+p180.Flip = pi;
+tau = (0:511)*0.010;       % µs
+Exp.Sequence = {p90 tau p180 tau};
+Exp.Field = 324.9;         % mT
 
 Sys.Nucs = '14N';
 nuI = larmorfrq(Sys.Nucs,Exp.Field);

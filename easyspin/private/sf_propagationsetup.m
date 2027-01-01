@@ -14,7 +14,7 @@
 %       DetFreq      detection frame frequency (GHz), default mwFreq, or 0
 %                    (lab frame) without microwave carrier
 %       DetPhase     detection phase (radians) of each detection operator,
-%                    default 0
+%                    set by saffron
 %       mwFreq       microwave carrier frequency (GHz)
 %     Opt     options structure, with fields
 %       Relaxation   relaxation on/off
@@ -297,10 +297,6 @@ else
 end
 Det.Ops = DetOps;
 Det.M = M;
-if isfield(Exp,'DetPhase') && ~isempty(Exp.DetPhase)
-  Det.Phase = Exp.DetPhase;
-else
-  Det.Phase = zeros(1,numel(DetOps));
-end
+Det.Phase = Exp.DetPhase;
 Det.FrameOffset = detFreq - Events{1}.FrameShift;  % GHz
 logmsg(1,'  spin system validation finished successfully!');

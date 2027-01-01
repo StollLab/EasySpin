@@ -15,10 +15,10 @@ Opt.GridSize = 20;
 
 %--- Tests
 
-Exp.Sequence = '3pESEEM';
-Exp.dt = dt;
-Exp.tau = tau;
-Exp.nPoints = nPoints;
+p90.Flip = pi/2;
+T = (0:nPoints-1)*dt;
+Exp.Sequence = {p90 tau p90 T p90 tau};
+Exp.Pathways = '+0-';
 Exp.Field = Field;
 
 [x1, y1] = saffron(Sys,Exp,Opt);
@@ -26,25 +26,8 @@ Exp.Field = Field;
 data.x1 = x1;
 data.y1 = y1;
 
-% now the same with a manual definition
-% pulses along x and detection phase -pi/2, as in the predefined experiment
-p90.Flip = pi/2;
-
-T = (0:nPoints-1)*dt;
-ExpManual.Sequence = {p90 tau p90 T p90 tau};
-ExpManual.DetPhase = -pi/2;
-ExpManual.Pathways = '+0-';
-ExpManual.Field = Field;
-
-
-[x2, y2] = saffron(Sys,ExpManual,Opt);
-
-data.x2 = x2;
-data.y2 = y2;
-
 if ~isempty(olddata)
-  ok = areequal(x1,olddata.x1,1e-4,'abs') && areequal(y1,olddata.y1,1e-4,'abs') &&...
-    areequal(x2,olddata.x2,1e-4,'abs') && areequal(y2,olddata.y2,1e-4,'abs');
+  ok = areequal(x1,olddata.x1,1e-4,'abs') && areequal(y1,olddata.y1,1e-4,'abs');
 else
   ok = [];
 end

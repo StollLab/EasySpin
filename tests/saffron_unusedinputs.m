@@ -1,7 +1,7 @@
 function ok = test()  %#ok<FNDEF>
 
-% saffron gives an error for inputs that would have no effect: parameters
-% that the experiment does not use, and unknown pulse fields
+% saffron gives an error for unknown pulse fields, which would have no
+% effect, but not for empty fields
 
 Sys.Nucs = '1H';
 Sys.A = [2 6];  % MHz
@@ -12,10 +12,6 @@ p180.Flip = pi;
 Custom.Field = 350;  % mT
 Custom.Sequence = {p90 0.1 p180 0.1};
 
-Predefined.Field = 350;  % mT
-Predefined.tau = 0.1;  % µs
-Predefined.nPoints = 3;
-
 ok = logical([]);
 
 % Valid inputs give no error, also with empty fields
@@ -23,34 +19,6 @@ E = Custom;
 E.tau = [];
 E.Sequence{1}.Shape = [];
 ok(end+1) = isempty(errorMessage(Sys,E,Opt));
-% Parameters of predefined experiments in a user-defined experiment
-for f = {'tau','T','t1','t2','dt','tprf','nPoints'}
-  E = Custom;
-  E.(f{1}) = 0.1;
-  ok(end+1) = contains(errorMessage(Sys,E,Opt),['Exp.' f{1} ' is only used by predefined']); %#ok<AGROW>
-end
-
-% Parameters that a predefined experiment does not use
-unused = {'2pESEEM',{'T','t1','t2','tprf'}; '3pESEEM',{'t1','t2','tprf'}; '4pESEEM',{'t1','t2','tprf'}; ...
-  'HYSCORE',{'T','tprf'}; 'MimsENDOR',{'t1','t2','dt'}; 'DaviesENDOR',{'t1','t2','dt'}};
-for k = 1:size(unused,1)
-  E = Predefined;
-  E.Sequence = unused{k,1};
-  if contains(E.Sequence,'ENDOR')
-    E.rfFreq = [10 20];  % MHz
-    E.tp = 0.1;  % µs
-    E.mwFreq = 9.8;  % GHz, off the center of the EPR line
-  else
-    E.dt = 0.02;  % µs
-  end
-  ok(end+1) = isempty(errorMessage(Sys,E,Opt)); %#ok<AGROW>
-  for f = unused{k,2}
-    E1 = E;
-    E1.(f{1}) = 0.1;
-    ok(end+1) = contains(errorMessage(Sys,E1,Opt),['Exp.' f{1} ' is not a parameter of ' E.Sequence]); %#ok<AGROW>
-  end
-end
-
 % Unknown pulse fields
 E = Custom;
 E.Sequence{3}.flip = pi;

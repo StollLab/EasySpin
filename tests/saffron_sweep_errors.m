@@ -69,7 +69,7 @@ end
 E = Exp;
 E.Sequence = {p90 0.1 p180 0.1};
 E.nPoints = 5;
-ok(end+1) = contains(errorMessage(Sys,E),'Exp.nPoints is only used by predefined');
+ok(end+1) = contains(errorMessage(Sys,E),'Exp.nPoints is no longer supported');
 for f = {'Dim','Dim1','Dim12'}
   E = Exp;
   E.Sequence = {p90 0.1 p180 0.1};

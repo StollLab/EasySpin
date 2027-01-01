@@ -73,51 +73,51 @@ The following sections show the main ways to use <code>saffron</code>, from simp
 </p>
 
 <!-- ====================================================== -->
-<div class="subtitle2">Predefined experiments</div>
+<div class="subtitle2" id="experiments">Pulse experiments</div>
 
 <p>
-The quickest way to simulate a standard experiment is to give its name in <code>Exp.Sequence</code>, together with its delays and number of points:
+Give the pulse sequence in <code>Exp.Sequence</code>, as a cell array of pulses (structures) and delays (in µs). To sweep a delay or a pulse parameter, give an array of values instead of a single number (see <a href="#indirect_dimensions">sweeps</a>). For example, three-pulse ESEEM:
 </p>
 
 <pre class="matlab">
 Sys.Nucs = '1H';
-Sys.A = [2 6];          % MHz
+Sys.A = [2 6];              % MHz
 
-Exp.Field = 350;        % mT
-Exp.Sequence = '3pESEEM';
-Exp.tau = 0.136;        % µs
-Exp.T = 0.05;           % µs
-Exp.dt = 0.016;         % µs
-Exp.nPoints = 256;
+p90.Flip = pi/2;            % ideal pulse, flip angle in rad
+tau = 0.136;                % fixed delay, µs
+T = 0.05 + (0:255)*0.016;   % swept delay, µs
+
+Exp.Field = 350;            % mT
+Exp.Sequence = {p90 tau p90 T p90 tau};
+Exp.Pathways = 'echo';      % only the stimulated echo
 
 saffron(Sys,Exp);
 </pre>
 
 <p>
-The predefined experiments are <code>'2pESEEM'</code>, <code>'3pESEEM'</code>, <code>'4pESEEM'</code>, <code>'HYSCORE'</code>, <code>'MimsENDOR'</code> and <code>'DaviesENDOR'</code>. Their parameters (<code>tau</code>, <code>T</code>, <code>t1</code>, <code>t2</code>, <code>dt</code>, <code>nPoints</code>, <code>tp</code>, <code>tprf</code>, and the RF range <code>rfFreq</code> for ENDOR) are listed on the page on <a href="predefinedexperiments.html">predefined experiments</a>. By default, the microwave pulses are ideal. To give them a length, set <code>Exp.tp</code> (in µs). <code>'DaviesENDOR'</code> needs selective pulses, so <code>Exp.tp</code> is required for it. The pulses are along x, and the detection phase is chosen so that the echo is real and positive: -&pi;/2 for <code>'2pESEEM'</code> and <code>'3pESEEM'</code>, and +&pi;/2 for <code>'4pESEEM'</code> and <code>'HYSCORE'</code>.
+The page on <a href="pulseexperiments.html">common pulse experiments</a> has definitions to copy for two-, three- and four-pulse ESEEM, HYSCORE, Mims ENDOR and Davies ENDOR.
 </p>
 
 <p>
-If no orientation selection is needed, the g tensor and <code>Exp.mwFreq</code> can be omitted: all orientations are then excited equally. To include orientation selection by finite pulses, give <code>Sys.g</code>, <code>Exp.mwFreq</code> and <code>Exp.tp</code>.
+Delays go from the end of one pulse to the start of the next. If nothing is swept, <code>saffron</code> simulates the sequence once. By default, all signals that the pulses generate contribute, as in an experiment without phase cycle. <code>Exp.Pathways = 'echo'</code> keeps only the echoes at the detection point (see <a href="#pathways">Pathways</a>).
 </p>
 
-<!-- ====================================================== -->
-<div class="subtitle2" id="user-defined">User-defined experiments</div>
-
 <p>
-For any other experiment, give the pulse sequence in <code>Exp.Sequence</code>, as a cell array of pulses (structures) and delays (in µs). Delays go from the end of one pulse to the start of the next. To sweep a delay or a pulse parameter, give an array of values instead of a single number (see <a href="#indirect_dimensions">sweeps</a>). If nothing is swept, <code>saffron</code> simulates the sequence once.
+In this example, the pulses are ideal, and the g tensor and <code>Exp.mwFreq</code> are omitted: all orientations are then excited equally. To include orientation selection, give the pulses a length, and give <code>Sys.g</code> and <code>Exp.mwFreq</code>:
 </p>
 
 <pre class="matlab">
+Sys.g = [2.00 2.01 2.02];
+Exp.mwFreq = 9.8;           % GHz
+
 p90.Flip = pi/2;            % flip angle, rad
 p90.tp = 0.016;             % pulse length, µs
 p180.Flip = pi;
 p180.tp = 0.032;
 
-Exp.Field = 350;            % mT
-Exp.mwFreq = 9.8;           % GHz
 tau = 0.2:0.01:1.2;         % swept delay, µs
 Exp.Sequence = {p90 tau p180 tau};
+Exp.Pathways = 'echo';
 
 [x,y] = saffron(Sys,Exp);
 </pre>
@@ -137,7 +137,7 @@ A pulse without length (<code>tp</code> absent or 0) is ideal: it rotates all sp
 </ul>
 
 <p>
-<b>Electron spins with S &gt; 1/2.</b> With several EPR transitions, a flip angle has no unique meaning: each transition nutates at its own frequency. For example, with &nu;<sub>1</sub> = <code>Amplitude</code>, at high field a transition between levels m and m&minus;1 nutates at &radic;(S(S+1)&minus;m(m&minus;1))&middot;&nu;<sub>1</sub>: &radic;2&nu;<sub>1</sub> for both transitions of S = 1, and 2&nu;<sub>1</sub> for the central and &radic;3&nu;<sub>1</sub> for the outer transitions of S = 3/2. Therefore, for spin systems with an electron spin S &gt; 1/2, microwave pulses need <code>tp</code> and <code>Amplitude</code>. <code>Flip</code>, <code>Qcrit</code>, ideal pulses, sweeps of flip angles, <code>Opt.IdealPulses</code> and predefined experiments are not available. To build the explicit sequence of a predefined experiment, run it for an S = 1/2 system and use <code>info.Exp</code> as a template.
+<b>Electron spins with S &gt; 1/2.</b> With several EPR transitions, a flip angle has no unique meaning: each transition nutates at its own frequency. For example, with &nu;<sub>1</sub> = <code>Amplitude</code>, at high field a transition between levels m and m&minus;1 nutates at &radic;(S(S+1)&minus;m(m&minus;1))&middot;&nu;<sub>1</sub>: &radic;2&nu;<sub>1</sub> for both transitions of S = 1, and 2&nu;<sub>1</sub> for the central and &radic;3&nu;<sub>1</sub> for the outer transitions of S = 3/2. Therefore, for spin systems with an electron spin S &gt; 1/2, microwave pulses need <code>tp</code> and <code>Amplitude</code>. <code>Flip</code>, <code>Qcrit</code>, ideal pulses, sweeps of flip angles and <code>Opt.IdealPulses</code> are not available.
 </p>
 
 <p id="carriers">
@@ -167,27 +167,6 @@ For RF pulses, this covers the common ways in which spectrometers generate them:
 
 <p>
 By default, a single point is detected at the end of the sequence. Use <code>Exp.DetWindow</code> to detect a transient, e.g. an echo or an FID, or the signal during the whole sequence, and <code>Exp.DetOperator</code> to detect other quantities than the electron coherence.
-</p>
-
-<!-- ====================================================== -->
-<div class="subtitle2">Starting from a predefined experiment</div>
-
-<p>
-A predefined experiment is a shortcut for a user-defined experiment. It sets the pulse sequence (<code>Exp.Sequence</code>), the values of the swept delays or of the swept RF frequency (<code>Exp.rfFreq</code>), the coherence pathways and the detection phase. <code>saffron</code> returns this user-defined experiment in <code>info.Exp</code>. Use it as a starting point when you want to change details that the predefined experiment does not offer, e.g. pulse shapes or individual pulse lengths:
-</p>
-
-<pre class="matlab">
-Exp.Sequence = 'HYSCORE';
-Exp.tau = 0.136; Exp.dt = 0.016; Exp.nPoints = [128 128];
-[~,~,info] = saffron(Sys,Exp);
-
-ExpCustom = rmfield(info.Exp,'predefinedExp');
-ExpCustom.Sequence{5}.tp = 0.024;    % length of the inversion pulse, µs
-[x,y] = saffron(Sys,ExpCustom);
-</pre>
-
-<p>
-The page on <a href="predefinedexperiments.html">predefined experiments</a> lists the equivalent user-defined experiment of each of them.
 </p>
 
 <!-- ====================================================== -->
@@ -239,7 +218,7 @@ Inhomogeneous width of the EPR line (see <a href="broadenings.html#lwanisog">bro
 
 <div class="optionfield"><code>lwEndor</code></div>
 <div class="optiondescr">
-Line widths (FWHM, in MHz) for ENDOR spectra, applied by convolution: <code>[Gaussian Lorentzian]</code>, or a single number for a Gaussian. The broadening is applied along every indirect dimension that sweeps an RF frequency, i.e. the RF carrier frequency (<code>Exp.rfFreq</code>) or the frequency of an RF pulse (<code>Pulse.Frequency</code>, an offset from <code>Exp.rfFreq</code> or an absolute frequency), for predefined and user-defined experiments. If <code>Exp.rfFreq</code> is not swept and several quantities change along the same dimension, the RF frequency must be the first of them in <code>Exp.Sequence</code>; otherwise, there is no broadening. The RF frequencies must be equally spaced. The ends of the RF range are kept unchanged, as the echo without RF pulse, so the RF range should extend beyond the ENDOR lines by a few line widths. See <a href="broadenings.html">line width parameters</a>.
+Line widths (FWHM, in MHz) for ENDOR spectra, applied by convolution: <code>[Gaussian Lorentzian]</code>, or a single number for a Gaussian. The broadening is applied along every indirect dimension that sweeps an RF frequency, i.e. the RF carrier frequency (<code>Exp.rfFreq</code>) or the frequency of an RF pulse (<code>Pulse.Frequency</code>, an offset from <code>Exp.rfFreq</code> or an absolute frequency). If <code>Exp.rfFreq</code> is not swept and several quantities change along the same dimension, the RF frequency must be the first of them in <code>Exp.Sequence</code>; otherwise, there is no broadening. The RF frequencies must be equally spaced. The ends of the RF range are kept unchanged, as the echo without RF pulse, so the RF range should extend beyond the ENDOR lines by a few line widths. See <a href="broadenings.html">line width parameters</a>.
 </div>
 
 <p>
@@ -268,7 +247,7 @@ Transitions with a relaxation time of 0 do not relax.
 
 <p>
 If <code>T1</code> or <code>T2</code> is given and nonzero, relaxation is on, unless switched off with <code>Opt.Relaxation</code>.
-The <em>subspace</em> method does not include relaxation in the spin dynamics. Instead, it multiplies the simulated signal with exponential decays: with T<sub>2</sub> over the time the electron spin is in a coherence, and with T<sub>1</sub> over the time it is in a population state. This is done for ESEEM and HYSCORE experiments, predefined or user-defined. For ENDOR experiments, relaxation has no effect in the <em>subspace</em> method.
+The <em>subspace</em> method does not include relaxation in the spin dynamics. Instead, it multiplies the simulated signal with exponential decays: with T<sub>2</sub> over the time the electron spin is in a coherence, and with T<sub>1</sub> over the time it is in a population state. This is done for all experiments without RF pulses, such as ESEEM and HYSCORE. For ENDOR experiments, relaxation has no effect in the <em>subspace</em> method.
 </p>
 
 <div class="optionfield"><code>initState</code></div>
@@ -320,7 +299,7 @@ Pulse.Frequency = [-250 250];  % corresponds to 33.25 - 33.75 GHz
 <code>Exp.mwFreq</code> is needed for orientation selection by finite pulses and for a resonator. Without it:
 </p>
 <ul>
-<li>With the <em>subspace</em> method, pulses without <code>Pulse.Frequency</code> (or with <code>Pulse.Frequency = 0</code>) are on resonance with every orientation (no orientation selection). This is how predefined experiments are usually simulated. It does not apply when the experiment needs the <em>full-space</em> method, e.g. for several electron spins (see <a href="#algorithms">simulation methods</a>).</li>
+<li>With the <em>subspace</em> method, pulses without <code>Pulse.Frequency</code> (or with <code>Pulse.Frequency = 0</code>) are on resonance with every orientation (no orientation selection). This is the simplest way to simulate ESEEM and HYSCORE. It does not apply when the experiment needs the <em>full-space</em> method, e.g. for several electron spins (see <a href="#algorithms">simulation methods</a>).</li>
 <li>With the <em>full-space</em> method, pulse frequencies are absolute (carrier at zero, in MHz), and the detection frame (<code>Exp.DetFreq</code>) defaults to the lab frame. Every finite pulse then needs a nonzero <code>Pulse.Frequency</code>. A nonzero pulse frequency always selects the full-space method.</li>
 </ul>
 <pre class="matlab">
@@ -331,7 +310,7 @@ Pulse.Frequency = 9.5e3 + [-50 50];  % chirp from 9.45 to 9.55 GHz, no Exp.mwFre
 <div class="optionfield"><code>Sequence</code></div>
 <div class="optiondescr">
 <p>
-The pulse sequence, as a cell array of pulses (structures, see <a href="#user-defined">above</a>) and delays (in µs), with arrays of values for <a href="#indirect_dimensions">sweeps</a>. Alternatively, the name of a <a href="predefinedexperiments.html">predefined experiment</a> (<code>'2pESEEM'</code>, <code>'3pESEEM'</code>, <code>'4pESEEM'</code>, <code>'HYSCORE'</code>, <code>'MimsENDOR'</code>, <code>'DaviesENDOR'</code>), which sets both the pulse sequence and its sweeps.
+The pulse sequence, as a cell array of pulses (structures, see <a href="#experiments">above</a>) and delays (in µs), with arrays of values for <a href="#indirect_dimensions">sweeps</a>. Required. See <a href="pulseexperiments.html">common pulse experiments</a> for the sequences of ESEEM, HYSCORE and ENDOR experiments.
 </p>
 <pre class="matlab">
 Pulse1.Type = 'rectangular';  % pulse shape
@@ -363,6 +342,7 @@ RF.tp = 20;                   % µs
 RF.Flip = pi;
 Exp.rfFreq = 10:0.05:20;      % MHz
 Exp.Sequence = {p90 0.2 p90 1 RF 1 p90 0.2};
+Exp.Pathways = 'echo';
 </pre>
 <p>
 The same sweep, without carrier, with the absolute frequency of the RF pulse. <code>Exp.rfFreq</code> must not be given, since <code>RF.Frequency</code> would then be an offset from it:
@@ -373,7 +353,7 @@ RF.Frequency = 10:0.05:20;    % MHz
 Exp.Sequence = {p90 0.2 p90 1 RF 1 p90 0.2};
 </pre>
 <p>
-Note the difference for the predefined ENDOR experiments: there, <code>Exp.rfFreq = [min max]</code> gives the two ends of the RF range, and <code>Exp.nPoints</code> the number of points. In a user-defined experiment, the same input is a sweep with two points.
+Two values, e.g. <code>Exp.rfFreq = [10 20]</code>, are a sweep with two points, not a range.
 </p>
 <p>
 <em>Strength of the RF field.</em> <code>B2</code> is the RF field amplitude in mT (B<sub>1</sub> denotes the microwave field). The RF field oscillates as 2&middot;B<sub>2</sub>&middot;cos(2&pi;&nu;t), so <code>B2</code> is half of its peak value. As usual in NMR, it is the part of the field that rotates with the nuclear spins: a bare nucleus with the gyromagnetic ratio &gamma; (in MHz/mT) nutates at &gamma;&middot;B<sub>2</sub>. Instead of <code>B2</code>, you can give a flip angle <code>Flip</code>. It refers to the first magnetic nucleus in <code>Sys.Nucs</code> (its most abundant isotope, scaled by <code>Sys.gnscale</code>), without any electron spin: <code>saffron</code> sets <code>B2</code> so that this bare nucleus turns by <code>Flip</code>. All nuclei then feel the same RF field. How fast each nuclear transition is driven follows from this field, the orientation of the nucleus, and, by default, the hyperfine enhancement (see <code>Opt.rfEnhancement</code>).
@@ -490,21 +470,14 @@ Notes:
 <li>To change the number, the order or the shape (<code>Type</code>) of the pulses, or other fields of <code>Exp</code> and <code>Sys</code>, run one simulation per value.</li>
 </ul>
 
-<div class="optionfield"><code>nPoints</code></div>
-<div class="optiondescr">
-<p>
-The number of points of a predefined experiment, e.g. <code>Exp.nPoints = 256</code>, or <code>Exp.nPoints = [128 64]</code> for the two dimensions of <code>'HYSCORE'</code>. If omitted, default values are used, see <a href="predefinedexperiments.html">predefined experiments</a>. It cannot be used in user-defined experiments, where the arrays set the number of points.
-</p>
-</div>
-
 <div class="subtitle2">Coherence pathways and phase cycles</div>
 
 <div class="optionfield" id="pathways"><code>Pathways</code></div>
 <div class="optiondescr">
-Selects the coherence transfer pathways that contribute to the signal, in both methods. A pathway gives the electron coherence order after each pulse (<code>+1</code>, <code>-1</code> or <code>0</code>) and must end in <code>-1</code>, the detected coherence.
+Selects the coherence transfer pathways that contribute to the signal, in both methods. A pathway gives the electron coherence order after each pulse (<code>+1</code>, <code>-1</code> or <code>0</code>) and must end in <code>-1</code>, the detected coherence. For ESEEM and ENDOR experiments, <code>'echo'</code> is usually the right choice.
 <ul>
 <li><code>'all'</code> (default): all pathways, as in an experiment without phase cycle.</li>
-<li><code>'echo'</code>: the pathways whose echo forms within the detection window (<code>Exp.DetWindow</code>) at all points of the experiment, or exactly at the detection point for single-point detection. Finite pulses shift echoes slightly, so with finite microwave pulses, echoes up to the total length of these pulses outside the window are also included. <code>'echo'</code> cannot be used with <code>Exp.DetWindow = 'sequence'</code>.</li>
+<li><code>'echo'</code>: the pathways whose echo forms within the detection window (<code>Exp.DetWindow</code>) at all points of the experiment, or exactly at the detection point for single-point detection. Finite pulses shift echoes slightly, so with finite microwave pulses, echoes up to the total length of these pulses outside the window are also included. <code>'echo'</code> cannot be used with <code>Exp.DetWindow = 'sequence'</code>. If several echoes form at the same time, all of them are included. This is the case for <a href="pulseexperiments.html#eseem4p">four-pulse ESEEM</a>, which needs <code>'+00-'</code>.</li>
 <li>A string with one character per pulse, <code>'+'</code>, <code>'-'</code>, <code>'0'</code>, <code>'c'</code> for either <code>+1</code> or <code>-1</code>, or <code>'.'</code> for any order; several pathways as rows of a character array.</li>
 <li>A numeric matrix with one row per pathway and one column per pulse, with <code>NaN</code> for any order.</li>
 </ul>
@@ -529,9 +502,6 @@ info.Pathways                % '+0-', '-+-', '0+-', '++-'
 info.EchoTimes               % 0.1, 0.4, 0.5, 0.6 µs
 </pre>
 <code>info.Pathways</code> has the same form as <code>Exp.Pathways</code>, so it can be used as a starting point for an explicit selection, e.g. <code>Exp.Pathways = info.Pathways(1,:)</code> for the stimulated echo alone. To get the transients of all pathways separately in one simulation, use <code>Opt.separate = 'pathways'</code>.
-<p>
-Predefined experiments set their pathways themselves, so <code>Pathways</code> cannot be used with them.
-</p>
 </div>
 
 <div class="optionfield"><code>PhaseCycle</code></div>
@@ -555,7 +525,6 @@ Exp.PhaseCycle = [ph1(:) 0*ph1(:) ph3(:) -ph1(:)-ph3(:)];
 </pre>
 With a detection window or <code>'sequence'</code> (see <code>DetWindow</code>), the whole detected signal is phase-cycled, including the signal before and during the cycled pulses. Signal that is the same in all steps is removed if the receiver phases cancel it.
 Both methods support phase cycles. The <em>full-space</em> method simulates a nested phase cycle about as fast as a single step. Other phase cycles are propagated step by step, which takes longer, but the steps share the pulse propagators.
-Predefined experiments set their pathways themselves, so <code>PhaseCycle</code> cannot be used with them.
 To remove all signal that does not depend on a pulse, as with a pulse switched on and off on a spectrometer, simulate the experiment a second time with the strength of that pulse set to zero (whichever of <code>Flip</code>, <code>Amplitude</code> or <code>B2</code> the pulse uses), and subtract the two signals.
 </div>
 
@@ -632,7 +601,7 @@ plot(t(idx),real(S(idx)));
 
 <div class="optionfield"><code>DetOperator</code></div>
 <div class="optiondescr">
-The quantities to detect (<em>full-space</em> method). By default, <code>saffron</code> detects <i>&Scirc;</i><sub>+</sub> of all electron spins: the real part of the signal corresponds to <i>&Scirc;<sub>x</sub></i> and the imaginary part to <i>&Scirc;<sub>y</sub></i>, in the detection frame (<code>Exp.DetFreq</code>).
+The quantities to detect (<em>full-space</em> method). By default, <code>saffron</code> detects <i>&Scirc;</i><sub>+</sub> of all electron spins, in the detection frame (<code>Exp.DetFreq</code>) and with the detection phase <code>Exp.DetPhase = -pi/2</code>: the real part of the signal corresponds to &minus;<i>&Scirc;<sub>y</sub></i> and the imaginary part to <i>&Scirc;<sub>x</sub></i>. With <code>Exp.DetPhase = 0</code>, the real part corresponds to <i>&Scirc;<sub>x</sub></i> and the imaginary part to <i>&Scirc;<sub>y</sub></i>.
 Give other operators in the syntax of <a class="esf" href="sop.html">sop</a>, or as matrices, in a cell array; a single operator can also be given without the cell array:
 <pre class="matlab">
 Exp.DetOperator = {'+1','z1'};               % S+ and Sz of the first electron spin
@@ -660,7 +629,7 @@ The reference oscillator runs continuously from the start of the sequence. Relat
 <div class="optiondescr">
 Phase of the detection reference in radians, optional, for both methods.
 It works like the phase of a pulse: changing it rotates the detection axis about the static field, and multiplies the signal by e<sup>-i<code>DetPhase</code></sup>.
-The default value is <code>0</code>. It cannot be used with predefined experiments.
+The default value is <code>-pi/2</code> for the default detection of <i>&Scirc;</i><sub>+</sub>. With pulses along x, the two-pulse and stimulated echoes are then real and positive, and the echoes of HYSCORE and four-pulse ESEEM are real and negative. To change the sign of the signal, use <code>Exp.DetPhase = pi/2</code>. If <code>Exp.DetOperator</code> is given, the default value is <code>0</code>.
 With several detection operators (<code>Exp.DetOperator</code>), give one phase per operator, or a single value that applies to all of them. Operators without electron coherence, such as <i>&Scirc;</i><sub>z</sub>, are not affected by it.
 <pre class="matlab">
 Exp.DetOperator = {'+1','z1'};
@@ -1025,7 +994,7 @@ The simulated signal, with the dimensions [indirect dimension 1, indirect dimens
 <div class="optiondescr">
 A structure with additional information:
 <ul>
-<li><code>info.Exp</code>: the experiment as simulated; for predefined experiments, the equivalent user-defined experiment (pulse sequence with swept delays).</li>
+<li><code>info.Exp</code>: the experiment as simulated, including default values.</li>
 <li><code>info.Method</code>, <code>info.MethodReason</code>: the simulation method used, and why the <em>full-space</em> method was needed.</li>
 <li><code>info.f</code>, <code>info.fd</code>: the frequency axis (in MHz) and the spectrum obtained by Fourier transform of the signal along evenly spaced delays (ESEEM); for 2D (HYSCORE), <code>info.f1</code>, <code>info.f2</code> and <code>info.fd</code>. For ENDOR, <code>info.f</code> is the RF axis and <code>info.fd</code> the spectrum.</li>
 <li><code>info.EventTimes</code>: start and end times of the elements of <code>Exp.Sequence</code> (<em>full-space</em> method, see <code>Exp.DetWindow</code>).</li>

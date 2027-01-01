@@ -2,11 +2,12 @@ function ok = test(opt)
 
 % Check whether symmetry is correctly handled
 
-Exp.Sequence = '3pESEEM';
+p90.Flip = pi/2;
+tau = 0.001;  % µs
+T = (0:300)*0.008;  % µs
+Exp.Sequence = {p90 tau p90 T p90 tau};
+Exp.Pathways = '+0-';
 Exp.Field = 324.9;
-Exp.dt = 0.008;
-Exp.nPoints = 301;
-Exp.tau = 0.001;
 
 Sys.Nucs = '1H';
 Sys.A = [3 3 12];

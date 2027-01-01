@@ -85,7 +85,8 @@ ok(end+1) = norm(imag(y0))/norm(y0) < 1e-12;
 % sphere, for the conj shortcut (2p ESEEM with ideal pulses) and computed
 % partners (finite pulses)
 Powder = rmfield(Exp,{'MolFrame','CrystalSymmetry'});
-EP{1} = Powder; EP{1}.Sequence = '2pESEEM'; EP{1}.dt = dt; EP{1}.nPoints = 16;
+t0 = (0:15)*dt;  % µs
+EP{1} = Powder; EP{1}.Sequence = {p90 t0 p180 t0}; EP{1}.Pathways = '+-';
 EP{2} = Powder; EP{2}.Sequence = {f90 t2p(1:16) f180 t2p(1:16)};
 Opt.Method = 'subspace';
 Opt.GridSize = 7;

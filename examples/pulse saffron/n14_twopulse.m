@@ -23,9 +23,10 @@ clear, clf, clc
 
 % Two-pulse experiment parameters
 Exp.Field = 325.07;  % mT
-Exp.Sequence = '2pESEEM';
-Exp.dt = 0.100;  % µs
-Exp.nPoints = 501; 
+p90.Flip = pi/2;  % ideal pulses, rad
+p180.Flip = pi;
+tau = (0:500)*0.100;  % swept delay, µs
+Exp.Sequence = {p90 tau p180 tau};
 
 % Spin system with S=1/2 and one 14N
 Sys.Nucs = '14N';

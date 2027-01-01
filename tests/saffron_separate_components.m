@@ -8,10 +8,12 @@ Sys2.g = 2;
 Sys2.Nucs = 'Cl,Cl';
 Sys2.A = [2 5; 1 3];
 
-Exp.Sequence = '2pESEEM';
+p90.Flip = pi/2;
+p180.Flip = pi;
+tau = (0:199)*0.010;  % µs
+Exp.Sequence = {p90 tau p180 tau};
+Exp.Pathways = '+-';
 Exp.Field = 350;
-Exp.dt = 0.010;
-Exp.nPoints = 200;
 
 Opt.Verbosity = 0;
 Opt.separate = 'components';

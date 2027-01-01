@@ -1,6 +1,6 @@
 function [ok,data] = test(opt,olddata) %#ok<FNDEF>
 
-% Detection phase: pi negates the signal of the default detection operator,
+% Detection phase: pi negates the signal without detection phase (0),
 % and with several operators each one has its own phase (single
 % orientation, detection over the whole sequence)
 
@@ -17,9 +17,11 @@ Exp.DetWindow = 'sequence';
 Exp.DetTimeStep = 1e-4;  % µs
 
 % Test 1 - comparison for default detection operator
-s1_nodetectionphase = saffron(Sys,Exp);
-
 Exp_ = Exp;
+Exp_.DetPhase = 0;
+
+s1_nodetectionphase = saffron(Sys,Exp_);
+
 Exp_.DetPhase = pi;
 
 s1_detectionphase = saffron(Sys,Exp_);

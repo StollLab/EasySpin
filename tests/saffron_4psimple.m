@@ -3,10 +3,13 @@ function [ok,data] = test(opt,olddata)
 Sys.Nucs = '1H';
 Sys.A = [2 9];
 
-Exp.Sequence = '4pESEEM';
-Exp.tau = 0.100;
-Exp.dt = 0.010;
-%Exp.T = 0.080;
+p90.Flip = pi/2;
+p180.Flip = pi;
+tau = 0.100;  % µs
+T = (0:511)*0.010;  % µs
+Exp.Sequence = {p90 tau p90 T p180 T p90 tau};
+Exp.Pathways = '+00-';
+Exp.DetPhase = pi/2;  % positive echo
 Exp.Field = 350;
 
 Opt.Verbosity = 0;

@@ -11,11 +11,14 @@ Sys.g = [2 6];  % axial, unrealistically anisotropic
 Sys.Nucs = '1H';
 Sys.A = [2 25];  % MHz
 
-Exp.Sequence = 'HYSCORE';
+p90.Flip = pi/2;
+p180.Flip = pi;
+tau = 0.001;  % µs, short enough to avoid blind spots
+[t1,t2] = ndgrid((0:199)*0.01);  % µs
+Exp.Sequence = {p90 tau p90 t1 p180 t2 p90 tau};
+Exp.Pathways = '+00-';
+Exp.DetPhase = pi/2;  % positive echo
 Exp.Field = 330;  % mT
-Exp.tau = 0.001;  % µs, short enough to avoid blind spots
-Exp.dt = 0.01;  % µs
-Exp.nPoints = 200;
 
 Opt.GridSize = 181;
 Opt.Verbosity = 0;

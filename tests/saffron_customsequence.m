@@ -14,6 +14,7 @@ p180.Flip = pi;
 [t1,t2] = ndgrid(t0+(0:199)*0.1);  % µs
 Exp.Sequence = {p90 tau p90 t1 p180 t2 p90 tau};
 Exp.Pathways = 'echo';
+Exp.DetPhase = 0;  % as in the reference data
 
 Opt.Verbosity = 0;
 y = saffron(Sys,Exp,Opt);

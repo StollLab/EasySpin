@@ -59,16 +59,17 @@ SysT.initState = xyz;
 ok(4) = areequal(y1,y2,tol,'rel');
 
 % Not supported: subspace engine with a state that has a nuclear part (S =
-% 1/2 with a nucleus, since predefined experiments are not available for
-% S > 1/2), relaxation
+% 1/2 with a nucleus, since ideal pulses are not available for S > 1/2),
+% relaxation
 SysF = Sys;
 SysF.Nucs = '1H';
 SysF.A = [1 2];  % MHz
 SysF.initState = {[1 0 0 0],'eigen'};
-ExpF.Sequence = '2pESEEM';
+p90.Flip = pi/2;
+p180.Flip = pi;
+tau = (0:9)*0.01;  % µs
+ExpF.Sequence = {p90 tau p180 tau};
 ExpF.Field = 340;
-ExpF.dt = 0.01;
-ExpF.nPoints = 10;
 OptF.Method = 'subspace';
 try
   saffron(SysF,ExpF,OptF);

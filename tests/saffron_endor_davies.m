@@ -1,6 +1,6 @@
 function ok = test() %#ok<FNDEF>
 
-% Davies ENDOR (predefined) needs selective microwave pulses (Exp.tp) and
+% Davies ENDOR needs selective microwave pulses and
 % an inhomogeneous EPR line (Sys.lwAnisoG). The echo is negative (inverted),
 % and the RF pulse reduces the inversion. Large couplings give peaks at
 % nuI -+ A/2; small couplings (A << 1/tp) are suppressed. The ends of the
@@ -15,11 +15,19 @@ Sys.lwEndor = 0.05;  % MHz
 
 Exp.Field = 350;  % mT
 Exp.mwFreq = 9.8;  % GHz
-Exp.Sequence = 'DaviesENDOR';
-Exp.tau = 0.3;  % µs
-Exp.tp = [0.2 0.1 0.2];  % µs
-Exp.rfFreq = [8 22];  % MHz
-Exp.nPoints = 351;
+pInv.Flip = pi;
+pInv.tp = 0.2;  % µs
+p90.Flip = pi/2;
+p90.tp = 0.1;  % µs
+p180.Flip = pi;
+p180.tp = 0.2;  % µs
+RF.Channel = 'rf';
+RF.Flip = pi;
+RF.tp = 20;  % µs
+tau = 0.3;  % µs
+Exp.Sequence = {pInv 0 RF 0 p90 tau p180 tau};
+Exp.Pathways = 'echo';
+Exp.rfFreq = linspace(8,22,351);  % MHz
 
 Opt.GridSize = 7;
 
@@ -57,17 +65,8 @@ ok(6) = strcmp(warnId,'EasySpin:saffron:ENDORFlat') && ...
 % spectrum is not flat, and there is no warning. The RF pulse is long and
 % weak enough for the rotating-wave approximation down to 0.2 MHz.
 SysC.Nucs = '14N';
-ExpC.rfFreq = [0.2 8];  % MHz
-ExpC.tprf = 40;  % µs
+ExpC.rfFreq = linspace(0.2,8,351);  % MHz
+ExpC.Sequence{3}.tp = 40;  % µs
 lastwarn('');
 [~,yN] = saffron(SysC,ExpC,Opt);
 ok(7) = isempty(lastwarn) && max(abs(yN-yN(1)))>0.1*abs(yN(1));
-
-% ideal pulses are rejected
-Exp.tp = 0;
-try
-  saffron(Sys,Exp,Opt);
-  ok(8) = false;
-catch
-  ok(8) = true;
-end

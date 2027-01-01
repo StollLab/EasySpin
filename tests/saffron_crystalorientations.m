@@ -15,10 +15,10 @@ Opt.GridSize = 20;
 
 %--- Tests
 
-Exp.Sequence = '3pESEEM';
-Exp.dt = dt;
-Exp.tau = tau;
-Exp.nPoints = nPoints;
+p90.Flip = pi/2;
+T = (0:nPoints-1)*dt;
+Exp.Sequence = {p90 tau p90 T p90 tau};
+Exp.Pathways = '+0-';
 Exp.Field = Field;
 Exp.MolFrame = [0 0 0];
 

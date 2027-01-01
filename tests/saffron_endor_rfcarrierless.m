@@ -173,9 +173,8 @@ ExpChirp = rmfield(ExpO,'rfFreq');  % chirp with band edges moved by -0.5 MHz pe
 ExpChirp.Sequence{5}.Frequency = num2cell([5 6]-sweep.'*10,2);
 ExpEdge = ExpChirp;  % lower band edge moved by -0.2 MHz per step
 ExpEdge.Sequence{5}.Frequency = num2cell([5-sweep.'*4 6+0*sweep.'],2);
-ExpRange = struct('Field',350,'Sequence','MimsENDOR','tau',0.1,'Range',[10 20]);
-ExpRangeESEEM = struct('Field',350,'Sequence','3pESEEM','tau',0.1,'dt',0.01,'Range',[10 20]);
-ExpRfESEEM = struct('Field',350,'Sequence','3pESEEM','tau',0.1,'dt',0.01,'rfFreq',[10 20]);
+ExpRange = ExpC;
+ExpRange.Range = [10 20];
 errorCases = {
   ExpSweepNoRF,      'has no RF pulses'
   ExpNoFreq,         'Without Exp.rfFreq'
@@ -184,8 +183,6 @@ errorCases = {
   ExpChirp,          'must be positive'
   ExpEdge,           'must be positive'
   ExpRange,          'Exp.Range is no longer supported'
-  ExpRangeESEEM,     'Exp.Range is not a parameter'
-  ExpRfESEEM,        'Exp.rfFreq cannot be used'
   };
 for k = 1:size(errorCases,1)
   try

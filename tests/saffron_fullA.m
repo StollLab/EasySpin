@@ -2,9 +2,11 @@ function ok = test(opt)
 
 % saffron support for full hyperfine matrices
 
-Exp.Sequence = '3pESEEM';
-Exp.tau = 0.001;
-Exp.dt = 0.010;
+p90.Flip = pi/2;
+tau = 0.001;  % µs
+T = (0:511)*0.010;  % µs
+Exp.Sequence = {p90 tau p90 T p90 tau};
+Exp.Pathways = '+0-';
 Exp.Field = 350;
 
 Opt.GridSymmetry = 'Ci';

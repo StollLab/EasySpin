@@ -6,7 +6,7 @@ function ok = test()  %#ok<FNDEF>
 % - phase cycle: cancelled pathways are not listed, and the listed pathways
 %   as Exp.Pathways give the same signal
 % - 'echo' with a transient: the echoes within the window (full)
-% - predefined experiment: its pathways
+% - 'echo' with HYSCORE: a single pathway
 % - full-space engine: the same list for S = 1/2, empty for S = 1
 % - finite pulses: user-defined waveforms and rectangular pulses
 
@@ -49,12 +49,12 @@ Et.Pathways = 'echo';
 ok(5) = isequal(info.Pathways,['+0-'; '-+-'; '0+-'; '++-']) && ...
   areequal(info.EchoTimes,[0.1; 0.4; 0.5; 0.6],1e-12,'abs');
 
-% Predefined experiment: its pathway
-Eh = rmfield(Exp,'Sequence');
-Eh.Sequence = 'HYSCORE';
-Eh.tau = 0.1;  % µs
-Eh.dt = 0.02;  % µs
-Eh.nPoints = [4 4];
+% HYSCORE: only one pathway has its echo at the detection point for all delays
+p180.Flip = pi;
+[t1,t2] = ndgrid(0.05+(0:3)*0.02);  % µs
+Eh = Exp;
+Eh.Sequence = {p 0.1 p t1 p180 t2 p 0.1};
+Eh.Pathways = 'echo';
 [~,~,info] = saffron(Sys,Eh);
 ok(6) = isequal(info.Pathways,'+00-') && areequal(info.EchoTimes,0,1e-12,'abs');
 

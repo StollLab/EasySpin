@@ -10,10 +10,11 @@ Sys.T2 = 1;  % µs
 
 Opt.GridSize = 20;
 
-Exp.Sequence = '3pESEEM';
-Exp.dt = 0.01;  % µs
-Exp.tau = 0.1;  % µs
-Exp.nPoints = 191;
+p90.Flip = pi/2;
+tau = 0.1;  % µs
+T_ = (0:190)*0.01;  % µs
+Exp.Sequence = {p90 tau p90 T_ p90 tau};
+Exp.Pathways = '+0-';
 Exp.Field = 350;  % mT
 
 [T, V] = saffron(Sys,Exp,Opt);

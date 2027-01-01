@@ -162,6 +162,7 @@ end
 
 function co = echopathways(Exp)
 Exp.Pathways = 'echo';
+Exp.DetPhase = 0;  % set by saffron
 seq = runprivate('sf_parsesequence',Exp,runprivate('sf_pulseprogram',Exp),false);
 co = unique(seq.co,'rows');  % alpha and beta populations both have order 0
 end

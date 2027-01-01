@@ -1,10 +1,14 @@
 function [ok,data] = test(opt,olddata) %#ok<FNDEF>
 
 % First test: make sure two components work
-Exp.Sequence = 'MimsENDOR';
+p90.Flip = pi/2;
+RF.Channel = 'rf';
+RF.Flip = pi;
+RF.tp = 20;  % µs
+Exp.Sequence = {p90 0.1 p90 0 RF 0 p90 0.1};
+Exp.Pathways = '+00-';
 Exp.Field = 325;  % mT
-Exp.tau = 0.1;  % µs
-Exp.rfFreq = larmorfrq('1H',Exp.Field) + [-1 1]*10;  % MHz
+Exp.rfFreq = larmorfrq('1H',Exp.Field) + linspace(-10,10,1001);  % MHz
 
 Sys1.Nucs = '1H';
 Sys1.A = [1 3];  % MHz

@@ -3,15 +3,14 @@ function ok = test(opt)
 % Checks whether simulations are independent of the order of
 % the nuclei in Sys.Nucs.
 
-Exp.Sequence = '3pESEEM';
+p90.Flip = pi/2;
+p90.tp = 1/30; % µs, excitation window 30 MHz
+tau = 0.224; % µs
+T = 0.080 + (0:499)*0.016; % µs
+Exp.Sequence = {p90 tau p90 T p90 tau};
+Exp.Pathways = '+0-';
 Exp.Field = 340.2; % mT
-Exp.tp = 1/30; % µs, excitation window 30 MHz
 Exp.mwFreq = 9.738; % GHz
-
-Exp.dt = 0.016; % µs
-Exp.tau = 0.224; % µs
-Exp.T = 0.080; % µs
-Exp.nPoints = 500;
 Exp.SampleFrame = [1.1234 2.534 0.5];
 
 Opt.GridSize = 101;

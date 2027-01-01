@@ -1,10 +1,9 @@
-% User-defined three-pulse ESEEM experiment (saffron)
+% Three-pulse ESEEM experiment (saffron)
 %==========================================================================
-% This example illustrates how to define a three-pulse ESEEM experiment
-% yourself: the pulse sequence in Exp.Sequence, with an array of values for
-% the swept delay T. With ideal pulses, saffron simulates it with the fast
-% subspace method. The result is the same as with the predefined experiment
-% '3pESEEM'.
+% This example illustrates how to define a three-pulse ESEEM experiment: the
+% pulse sequence in Exp.Sequence, with an array of values for the swept
+% delay T. With ideal pulses, saffron simulates it with the fast subspace
+% method.
 
 clear
 
@@ -22,7 +21,6 @@ Exp.Sequence = {p90 tau p90 T p90 tau};
 
 % Stimulated echo: coherence orders after the three pulses
 Exp.Pathways = '+0-';
-Exp.DetPhase = -pi/2;  % rad, real positive echo as in the predefined '3pESEEM'
 
 Opt.GridSize = 50;
 

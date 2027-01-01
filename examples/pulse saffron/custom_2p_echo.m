@@ -37,7 +37,6 @@ Exp.Sequence = {p90 tau p180 tau+p180.tp};
 
 % Define detection
 Exp.DetWindow = [-0.15 0.15];  % µs
-Exp.DetPhase = pi;             % rad, for proper phasing of the signal
 
 % Use grid resolution sufficient to get converged echo tails
 Opt.GridSize = 30;

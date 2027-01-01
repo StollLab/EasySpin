@@ -50,10 +50,12 @@ ok(2) = areequal(y1,y2,1e-12,'abs');
 E.DetPhase = [0 0 0];
 ok(3) = throwsWith(@() saffron(Sys,E),'Exp.DetPhase');
 
-% An empty DetOperator means the default (S+), in the full-space engine
+% An empty DetOperator means the default (S+), in the full-space engine.
+% The default detection phase differs (0 and -pi/2), so it is given.
 % (without detection operators, the subspace engine would be used)
 OptF.Method = 'fullspace';
 E = Exp;
+E.DetPhase = 0;
 E.DetOperator = {'+1'};
 yPlus = saffron(Sys,E,OptF);
 E.DetOperator = [];

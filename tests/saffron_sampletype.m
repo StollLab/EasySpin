@@ -10,10 +10,11 @@ Sys.A = [2 3 9];  % MHz
 Sys.AFrame = [0 pi/3 0];
 
 Exp.Field = 350;  % mT
-Exp.Sequence = '2pESEEM';
-Exp.tau = 0.1;  % µs
-Exp.dt = 0.02;  % µs
-Exp.nPoints = 64;
+p90.Flip = pi/2;
+p180.Flip = pi;
+tau = 0.1 + (0:63)*0.02;  % µs
+Exp.Sequence = {p90 tau p180 tau};
+Exp.Pathways = '+-';
 
 Opt.GridSize = 19;
 

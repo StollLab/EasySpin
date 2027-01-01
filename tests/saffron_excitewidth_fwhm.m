@@ -10,10 +10,14 @@ function ok = test() %#ok<FNDEF>
 Sys{1} = struct('S',1/2,'g',2,'Nucs','1H','A',0.01);
 Sys{2} = struct('S',1/2,'g',2,'Nucs','1H,1H','A',[0.01; 0.01]);
 Nuclei = {[],1};
-Exp = struct('Sequence','2pESEEM','Field',350,'tau',0.1,'dt',0.01,'nPoints',4);
+Exp.Field = 350;  % mT
 Exp.SampleFrame = [0 0 0];
 ExciteWidth = 20; % MHz
-Exp.tp = 1/ExciteWidth;  % µs
+p90 = struct('Flip',pi/2,'tp',1/ExciteWidth);  % µs
+p180 = struct('Flip',pi,'tp',1/ExciteWidth);
+tau = 0.1 + (0:3)*0.01;  % µs
+Exp.Sequence = {p90 tau p180 tau};
+Exp.Pathways = '+-';
 lwInh = 30; % MHz
 
 nu0 = 2*bmagn*Exp.Field*1e-3/planck/1e9; % EPR frequency, GHz

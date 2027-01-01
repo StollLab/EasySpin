@@ -19,8 +19,6 @@
 %                   delays (µs), with arrays for swept values
 %       rfFreq      RF carrier frequency (MHz), or an array for a sweep,
 %                   optional
-%       tau, T, t1, t2, dt, tprf, nPoints   only checked: parameters of
-%                   predefined experiments, not allowed here
 %
 %   Output:
 %     Program  structure with fields
@@ -88,15 +86,6 @@ end
 rfFreq = [];
 if isfield(Exp,'rfFreq'), rfFreq = Exp.rfFreq; end
 [Sequence,rfFreq,Sweeps,nPoints] = sf_findsweeps(Sequence,rfFreq);
-
-% Parameters of predefined experiments have no effect on a user-defined
-% sequence (sf_predefinedexperiments removes them from Exp)
-for f = {'tau','T','t1','t2','dt','tprf','nPoints'}
-  if isfield(Exp,f{1}) && ~isempty(Exp.(f{1}))
-    error(['Exp.%s is only used by predefined experiments. In a user-defined experiment, give ' ...
-      'the values of delays and pulses in Exp.Sequence, as arrays for a sweep.'],f{1});
-  end
-end
 
 Program.isPulse = reshape(cellfun(@isstruct,Sequence),1,[]);
 

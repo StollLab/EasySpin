@@ -69,7 +69,7 @@ ok(4) = areequal(ySub,yFull,1e-2,'rel') && abs(ySub)>0;
 
 % Partial-sphere grid with field-reversed partners (14N with Q): the same
 % signal as the full sphere, for a time-even state (eigenstates: equal
-% weights, so the shortcut of the ideal 2pESEEM applies) and a time-odd
+% weights, so the shortcut of ideal two-pulse ESEEM applies) and a time-odd
 % state (partners computed with their own weights), also for S = 1 (core
 % system; finite pulses, so the partners are always computed)
 SysN.g = 2;

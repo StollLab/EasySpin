@@ -310,19 +310,29 @@ Sys.initState = {[0.2 0.3 0.5],'xyz'};  % EasySpin 6
 <a name="pulse"><div class="subtitle">Pulse EPR simulations</div></a>
 
 <p>
-The pulse EPR simulation function <a class="esf" href="saffron.html">saffron</a> has been extended significantly. It now supports general pulse sequences, including shaped pulses, detection windows, frequency sweeps, and more. Therefore, many input parameters in the <code>Exp</code> and <code>Opt</code> structures are new. EasySpin 5 inputs are still supported to some degree.
+The pulse EPR simulation function <a class="esf" href="saffron.html">saffron</a> has been extended significantly. It now supports general pulse sequences, including shaped pulses, detection windows, frequency sweeps, and more. Therefore, many input parameters in the <code>Exp</code> and <code>Opt</code> structures are new. EasySpin 5 inputs for <a class="esf" href="saffron.html">saffron</a> need to be changed.
 </p>
 
 <p>
-Here is an example of the extensions. The field <code>Exp.Sequence</code> previously allowed only a few pre-defined pulse sequences. In EasySpin 6, it allows you to specify user-defined pulse sequences, including shaped pulses.
+The field <code>Exp.Sequence</code> no longer accepts names of experiments such as <code>'2pESEEM'</code> or <code>'HYSCORE'</code>. Instead, it gives the pulse sequence, as a list of pulses and delays. Delays that change from one data point to the next are given as arrays:
 </p>
 
 <pre class="matlab">
-Exp.Sequence = {p90, tau, p180, tau};  % user-defined pulse sequence
+% EasySpin 5
+Exp.Sequence = '2pESEEM';
+Exp.dt = 0.01;
+Exp.nPoints = 512;
+
+% EasySpin 6
+p90.Flip = pi/2;
+p180.Flip = pi;
+tau = (0:511)*0.01;  % µs
+Exp.Sequence = {p90 tau p180 tau};
+Exp.Pathways = 'echo';
 </pre>
 
 <p>
-For details, see the user guides (<a href="userguide_saffron.html">part 1</a> and <a href="userguide_saffron_propagation.html">part 2</a>) as well as the reference page for <a class="esf" href="saffron.html">saffron</a> and the <a href="examplesmain.html">examples</a>.
+The page on <a href="pulseexperiments.html">common pulse experiments</a> has definitions to copy for all previously predefined experiments. For details, see the user guides (<a href="userguide_saffron.html">part 1</a> and <a href="userguide_saffron_propagation.html">part 2</a>) as well as the reference page for <a class="esf" href="saffron.html">saffron</a> and the <a href="examplesmain.html">examples</a>.
 </p>
 
 <p>

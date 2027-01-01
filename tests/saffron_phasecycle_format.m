@@ -68,12 +68,3 @@ for k = 1:size(errorCases,1)
     ok(end+1) = contains(err.message,errorCases{k,2}); %#ok<AGROW>
   end
 end
-
-% Predefined experiments set their pathways themselves
-E = struct('Field',350,'Sequence','MimsENDOR','tau',0.1,'rfFreq',[10 20],'PhaseCycle',PC);
-try
-  saffron(Sys,E);
-  ok(end+1) = false;
-catch err
-  ok(end+1) = contains(err.message,'Exp.PhaseCycle cannot be used with predefined experiments');
-end

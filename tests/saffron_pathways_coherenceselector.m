@@ -39,6 +39,7 @@ end
 
 function co = orders(Exp,pathways)
 Exp.Pathways = pathways;
+Exp.DetPhase = 0;  % set by saffron
 seq = runprivate('sf_parsesequence',Exp,runprivate('sf_pulseprogram',Exp),false);
 co = unique(seq.co,'rows');  % alpha and beta populations both have order 0
 end

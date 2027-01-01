@@ -1,12 +1,12 @@
 function [ok,data] = test(opt,olddata)
 
-Exp.Sequence = '2pESEEM';
+p90 = struct('Flip',pi/2,'tp',0.005);  % µs, excitation window 1/tp = 200 MHz
+p180 = struct('Flip',pi,'tp',0.005);
+tau = 0.001 + (0:127)*0.015;  % µs
+Exp.Sequence = {p90 tau p180 tau};
+Exp.Pathways = '+-';
 Exp.mwFreq = 9.5;
-Exp.dt = 0.015;
-Exp.nPoints = 128;
-Exp.tp = 0.005;  % excitation window 1/tp = 200 MHz
 Opt.IdealPulses = true;
-Exp.tau = 0.001;
 Exp.Field = 323; % resonance within g range
 
 Sys.Nucs = '1H';

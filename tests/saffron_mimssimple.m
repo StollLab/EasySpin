@@ -1,9 +1,13 @@
 function [ok,data] = test(opt,olddata)
 
-Exp.Sequence = 'MimsENDOR';
+p90.Flip = pi/2;
+RF.Channel = 'rf';
+RF.Flip = pi;
+RF.tp = 20;  % µs
+Exp.Sequence = {p90 0.1 p90 0 RF 0 p90 0.1};
+Exp.Pathways = '+00-';
 Exp.Field = 325;
-Exp.tau = 0.1;
-Exp.rfFreq = larmorfrq('1H',Exp.Field) + [-1 1]*10;
+Exp.rfFreq = larmorfrq('1H',Exp.Field) + linspace(-10,10,1001);  % MHz
 
 Sys.Nucs = '1H';
 Sys.A = [1 1 5];

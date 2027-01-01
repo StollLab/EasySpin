@@ -5,8 +5,10 @@ function ok = test()
 Sys.Nucs = '1H';
 Sys.A = 5;  % MHz
 Exp.Field = -340;  % mT
-Exp.Sequence = '2pESEEM';
-Exp.dt = 0.01;  % µs
+p90.Flip = pi/2;
+p180.Flip = pi;
+tau = (0:9)*0.01;  % µs
+Exp.Sequence = {p90 tau p180 tau};
 
 try
   saffron(Sys,Exp);

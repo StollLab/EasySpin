@@ -7,10 +7,11 @@ Sys.g = 2;
 
 Exp.Field = 350;
 Exp.mwFreq = 9.8;
-Exp.Sequence = '2pESEEM';
-Exp.tau = 0.1;
-Exp.dt = 0.02;
-Exp.nPoints = 5;
+p90.Flip = pi/2;
+p180.Flip = pi;
+tau = 0.1 + (0:4)*0.02;  % µs
+Exp.Sequence = {p90 tau p180 tau};
+Exp.Pathways = '+-';
 
 Opt.GridSize = 7;
 

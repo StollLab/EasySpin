@@ -2,7 +2,7 @@ function ok = test() %#ok<FNDEF>
 
 % Sys.lwEndor broadens ENDOR spectra by convolution along the RF frequency,
 % with both its Gaussian and its Lorentzian width, for all ENDOR
-% experiments: predefined and user-defined, with RF carrier sweeps and
+% experiments: with both engines, with RF carrier sweeps and
 % sweeps of the RF pulse frequency offset, with several detection
 % operators, and in 2D experiments.
 
@@ -11,13 +11,16 @@ Sys.A = 6;  % MHz
 Opt.GridSize = 7;
 lw = [0.3 0.3];  % MHz
 
-% Predefined Mims ENDOR (subspace engine). The broadening keeps the ends of
+% Mims ENDOR (subspace engine). The broadening keeps the ends of
 % the RF range (the echo without RF pulse) and the area of the ENDOR lines
 Exp.Field = 350;  % mT
-Exp.Sequence = 'MimsENDOR';
-Exp.tau = 0.1;  % µs
-Exp.rfFreq = [8 22];  % MHz
-Exp.nPoints = 351;
+p90.Flip = pi/2;
+RF.Channel = 'rf';
+RF.Flip = pi;
+RF.tp = 20;  % µs
+Exp.Sequence = {p90 0.1 p90 0 RF 0 p90 0.1};
+Exp.Pathways = '+00-';
+Exp.rfFreq = linspace(8,22,351);  % MHz
 y0 = saffron(Sys,Exp,Opt);
 Sys.lwEndor = [0 lw(2)];
 yL = saffron(Sys,Exp,Opt);
@@ -29,11 +32,8 @@ ok(1) = max(abs(yL-y0)) > 0.3*range0;  % Lorentzian width alone has an effect
 ok(2) = abs(area(yGL)-area(y0)) < 0.05*area(y0);
 ok(3) = max(abs(yGL([1 end])-y0([1 end]))) < 1e-3*range0;
 
-% User-defined Mims ENDOR (full-space engine), with a short RF pulse
+% Mims ENDOR (full-space engine), with a short RF pulse
 mwFreq = 350*gfree*bmagn/planck/1e9/1e3;  % GHz
-p90.Flip = pi/2;
-RF.Channel = 'rf';
-RF.Flip = pi;
 RF.tp = 2;  % µs
 Exp = struct;
 Exp.Field = 350;  % mT

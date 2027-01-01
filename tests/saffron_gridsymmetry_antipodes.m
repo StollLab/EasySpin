@@ -9,7 +9,13 @@ Sys = struct('S',1/2,'g',[2 2.05 2.1],'Nucs','1H','A',[2 3 8]);
 Sz = [1 0; 0 -1]/2;
 Iz = Sz;
 Sys.initState = {eye(4)/4 - kron(Sz,eye(2))/2 + kron(Sz,Iz),'uncoupled'};
-Exp = struct('Sequence','2pESEEM','Field',340,'mwFreq',9.5,'tau',0.1,'dt',0.02,'nPoints',2);
+p90.Flip = pi/2;
+p180.Flip = pi;
+tau = [0.1 0.12];  % µs
+Exp.Field = 340;  % mT
+Exp.mwFreq = 9.5;  % GHz
+Exp.Sequence = {p90 tau p180 tau};
+Exp.Pathways = '+-';
 
 Opt = struct('Method','fullspace','GridSize',7,'Verbosity',1);
 [log,~,yAuto] = evalc('saffron(Sys,Exp,Opt)');

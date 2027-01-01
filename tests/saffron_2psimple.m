@@ -1,10 +1,11 @@
 function [ok,data] = test(opt,olddata)
 
-Exp.Sequence = '2pESEEM';
+p90.Flip = pi/2;
+p180.Flip = pi;
+tau = 0.001 + (0:1000)*0.050;  % µs
+Exp.Sequence = {p90 tau p180 tau};
+Exp.Pathways = '+-';
 Exp.Field = 324.9;
-Exp.dt = 0.050;
-Exp.nPoints = 1001;
-Exp.tau = 0.001;
 
 Sys.Nucs = '14N';
 nuI = larmorfrq(Sys.Nucs,Exp.Field);

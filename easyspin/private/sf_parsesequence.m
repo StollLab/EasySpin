@@ -36,7 +36,7 @@
 %       Pathways         coherence pathway selection, default 'all'
 %       PhaseCycle       phase cycle, one row per step: phase of each pulse
 %                        and receiver phase (radians), checked by saffron
-%       DetPhase         detection phase (radians), default 0
+%       DetPhase         detection phase (radians), set by saffron
 %       mwFreq           microwave carrier frequency (GHz), optional
 %       DetWindow        detection window: its start shifts the end of the
 %                        last interval; also used for Exp.Pathways = 'echo'
@@ -307,11 +307,7 @@ end
 if any(isfield(Exp,{'ResonatorFrequency','ResonatorQL','FrequencyResponse'}))
   reasons{end+1} = 'resonator';
 end
-if isfield(Exp,'DetPhase') && ~isempty(Exp.DetPhase)
-  sequence.DetPhase = Exp.DetPhase;
-else
-  sequence.DetPhase = 0;
-end
+sequence.DetPhase = Exp.DetPhase;
 
 % Indirect dimensions
 %-------------------------------------------------------------------------------

@@ -16,11 +16,7 @@
 %     mwFreq         microwave carrier frequency (GHz), optional
 %     rfFreq         RF carrier frequency (MHz), optional
 %     Sequence       pulse sequence: cell array of pulses (structures) and
-%                    delays (µs); or the name of a predefined experiment,
-%                    which sets the sequence and its sweeps: '2pESEEM',
-%                    '3pESEEM','4pESEEM','HYSCORE','MimsENDOR','DaviesENDOR'
-%                    (parameters tau, T, t1, t2, dt, nPoints, tp, tprf, and
-%                    for ENDOR the RF range rfFreq = [min max])
+%                    delays (µs), with arrays for swept values (see below)
 %     Pathways       coherence pathway selection: 'all' (default), 'echo'
 %                    (echoes within the detection window), a string of
 %                    electron coherence orders per pulse ('+0-', 'c' = + or
@@ -33,7 +29,10 @@
 %                    or 'sequence' (whole sequence)
 %     DetOperator    detection operators (sop strings or matrices), default
 %                    S+ of all electrons
-%     DetFreq, DetPhase, DetIntegrate, DetTimeStep
+%     DetPhase       detection phase (radians), default -pi/2, or 0 if
+%                    DetOperator is given. With -pi/2, two-pulse and
+%                    stimulated echoes of pulses along x are real and positive
+%     DetFreq, DetIntegrate, DetTimeStep
 %     rfPhaseLocked  true if the RF carrier has the same phase in every shot;
 %                    false (default): random RF phase, averaged over
 %     mwPolarization, ResonatorFrequency, ResonatorQL, FrequencyResponse,
@@ -61,8 +60,8 @@
 %     frequency if the carrier is not given.
 %     The carrier phase runs continuously from the start of the sequence.
 %     For electron spins S > 1/2, microwave pulses need tp and Amplitude
-%     (nutation frequency in MHz, pulse Hamiltonian Amplitude*Sx); Flip,
-%     ideal pulses and predefined experiments are not available.
+%     (nutation frequency in MHz, pulse Hamiltonian Amplitude*Sx); Flip and
+%     ideal pulses are not available.
 %
 %  Opt fields:
 %     Method         'auto' (default), 'subspace', 'fullspace'
@@ -97,7 +96,7 @@
 %             time, detection operator], singletons removed; with
 %             Opt.separate = 'pathways', the pathways (rows of
 %             info.Pathways) are an additional first dimension
-%     info    structure with the expanded experiment (Exp), the engine
+%     info    structure with the experiment as simulated (Exp), the engine
 %             (Method, MethodReason), the processed spectrum (f, fd, or
 %             f1, f2, fd), the start and end times of the elements of
 %             Exp.Sequence on the time axis of x (EventTimes, full-space),
@@ -190,9 +189,19 @@ end
 if isfield(Exp,'CrystalOrientation')
   error('Exp.CrystalOrientation is no longer supported, use Exp.SampleFrame instead.');
 end
-obsoleteFields = {'Flip','Phase','tp','t','Inc'};
+if isfield(Exp,'Sequence') && (ischar(Exp.Sequence) || isstring(Exp.Sequence))
+  error(['Predefined experiments (Exp.Sequence = ''%s'') are no longer supported. ' ...
+    'Give the pulse sequence as a cell array of pulses and delays. The documentation ' ...
+    'page on common pulse experiments has definitions to copy for ESEEM, HYSCORE and ENDOR.'],...
+    strjoin(cellstr(Exp.Sequence),', '));
+end
+if isfield(Exp,'Range') && ~isempty(Exp.Range)
+  error(['Exp.Range is no longer supported. For ENDOR, give the values of the RF frequency ' ...
+    'in Exp.rfFreq, e.g. Exp.rfFreq = 10:0.05:20 (in MHz).']);
+end
+obsoleteFields = {'Flip','Phase','tp','t','Inc','tau','T','t1','t2','dt','tprf','nPoints'};
 for index = 1:numel(obsoleteFields)
-  if isfield(Exp,obsoleteFields{index}) && ~(ischar(Exp.Sequence) && strcmp(obsoleteFields{index},'tp'))
+  if isfield(Exp,obsoleteFields{index}) && ~isempty(Exp.(obsoleteFields{index}))
     error('Exp.%s is no longer supported, define pulses and delays in Exp.Sequence instead, with arrays of values for sweeps.',obsoleteFields{index});
   end
 end
@@ -204,7 +213,7 @@ if ~isempty(dimFields)
 end
 if isfield(Exp,'ExciteWidth')
   error(['Exp.ExciteWidth is no longer supported. Use finite pulses for orientation selection ' ...
-    '(Exp.tp for predefined experiments, Pulse.tp otherwise), and Opt.IdealPulses = true for ' ...
+    '(Pulse.tp), and Opt.IdealPulses = true for ' ...
     'the ideal-pulse approximation with an excitation window of width 1/tp.']);
 end
 if isfield(Exp,'Filter')
@@ -269,7 +278,7 @@ end
 
 % Exp.Sequence is a required field
 if ~isfield(Exp,'Sequence')
-  error('Exp.Sequence is missing. Give a pulse sequence or the name of a predefined experiment.');
+  error('Exp.Sequence is missing. Give the pulse sequence as a cell array of pulses and delays.');
 end
 
 % Electron spins S > 1/2: with several EPR transitions, a flip angle has no
@@ -279,21 +288,8 @@ highSpin = false;
 for c = 1:numel(SysList)
   highSpin = highSpin || (isfield(SysList{c},'S') && any(SysList{c}.S>1/2));
 end
-if highSpin && (ischar(Exp.Sequence) || isstring(Exp.Sequence))
-  error(['Predefined experiments are not available for electron spins S > 1/2. ' ...
-    'Give the pulse sequence explicitly in Exp.Sequence, with the pulse strength ' ...
-    'as Amplitude (nutation frequency in MHz).']);
-end
 if highSpin && Opt.IdealPulses
   error('Opt.IdealPulses is not supported for electron spins S > 1/2. Use finite pulses.');
-end
-
-% Predefined experiments expand into user-defined experiments
-% (pulse sequence with swept delays or RF frequency)
-if ischar(Exp.Sequence) || isstring(Exp.Sequence)
-  Exp.Sequence = char(Exp.Sequence);
-  Exp = sf_predefinedexperiments(Exp);
-  logmsg(1,'Predefined experiment %s, expanded.',Exp.predefinedExp);
 end
 
 % Pulse program: pulses, delays and indirect dimensions. From here on,
@@ -380,12 +376,19 @@ if isfield(Exp,'DetOperator') && ~isempty(Exp.DetOperator)
 else
   nDetOps = 1;
 end
+% Detection phase. The default for the detection of S+, -pi/2, makes two-pulse
+% and stimulated echoes of pulses along x real and positive. HYSCORE and
+% four-pulse ESEEM echoes are then real and negative.
 if isfield(Exp,'DetPhase') && ~isempty(Exp.DetPhase)
   if isscalar(Exp.DetPhase)
     Exp.DetPhase = repmat(Exp.DetPhase,1,nDetOps);
   elseif numel(Exp.DetPhase)~=nDetOps
     error('Exp.DetPhase must be a single value or have one value per detection operator in Exp.DetOperator (%d).',nDetOps);
   end
+elseif isfield(Exp,'DetOperator') && ~isempty(Exp.DetOperator)
+  Exp.DetPhase = zeros(1,nDetOps);
+else
+  Exp.DetPhase = -pi/2;
 end
 
 % Detection frame: one frequency for all detection operators
@@ -1255,7 +1258,7 @@ end
 %     data  simulated signal, as returned by saffron
 %     info  structure with the processed spectrum (f or f1, f2, and fd),
 %           see processSignal, and the pathways (Pathways)
-%     Exp   experiment; uses predefinedExp, DetOperator, Field, rfFreq, mwFreq
+%     Exp   experiment; uses DetOperator, Field, rfFreq, mwFreq
 %     Program   pulse program, see sf_pulseprogram
 %     separatePathways  true if the first dimension of data are the pathways
 %
@@ -1266,7 +1269,6 @@ end
 function saffron_plot(x,data,info,Exp,Program,separatePathways)
 
 logmsg(1,'Plotting...');
-if isfield(Exp,'predefinedExp'), name = Exp.predefinedExp; else, name = 'User-defined experiment'; end
 
 % Axes: indirect dimensions, then the transient time axis (if any)
 if isempty(x), ax = {}; elseif iscell(x), ax = x; else, ax = {x}; end
@@ -1283,16 +1285,16 @@ nDet = max(numel(ops),1);
 
 % Single points and outputs with more than two axes are not plotted
 if nAx==0
-  fprintf('%s: signal = %s\n',name,mat2str(data,4));
+  fprintf('signal = %s\n',mat2str(data,4));
   return
 elseif nAx>2
-  fprintf('%s: no plot for outputs with more than two axes.\n',name);
+  fprintf('No plot for outputs with more than two axes.\n');
   return
 elseif separatePathways && isempty(data)
-  fprintf('%s: no coherence pathway contributes to the signal.\n',name);
+  fprintf('No coherence pathway contributes to the signal.\n');
   return
 elseif separatePathways && nAx==2
-  fprintf('%s: separate pathways are only plotted for transients without indirect dimensions.\n',name);
+  fprintf('Separate pathways are only plotted for transients without indirect dimensions.\n');
   return
 end
 clf
@@ -1304,7 +1306,6 @@ if separatePathways
   axis tight
   xlabel(xl{1});
   ylabel([yLabel ' (real part)']);
-  title(name);
   return
 end
 
@@ -1342,7 +1343,7 @@ if isENDOR && isvector(data)
   plot(x,real(data));
   xlabel(xl{1});
   ylabel('echo amplitude');
-  title(sprintf('%s, %g mT',name,Exp.Field));
+  title(sprintf('ENDOR, %g mT',Exp.Field));
   axis tight
   return
 end
@@ -1367,7 +1368,7 @@ if iscell(x) && numel(x)==2 && ismatrix(data) && min(size(data))>1
     line([1 -1]*fm,[-1 1]*fm,'Color','k','LineStyle',':');
     ylim([0 1]*fm);
     xlabel('\nu_1 (MHz)'); ylabel('\nu_2 (MHz)');
-    title(sprintf('%s, spectrum',name));
+    title('Spectrum');
   end
   return
 end
@@ -1377,7 +1378,6 @@ if ~isvector(data)
   plot(x,real(data.'));
   xlabel(xl{1});
   ylabel(yLabel);
-  title(name);
   return
 end
 hasFD = isfield(info,'fd') && isfield(info,'f');
@@ -1391,7 +1391,7 @@ end
 axis tight
 xlabel(xl{1});
 ylabel(yLabel);
-title(sprintf('%s, time domain',name));
+title('Time domain');
 if hasFD
   subplot(2,1,2);
   idx = find(info.f>=0);

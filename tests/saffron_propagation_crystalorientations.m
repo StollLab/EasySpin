@@ -7,11 +7,11 @@ Sys.Nucs = '1H';
 Sys.A_ = [5 2];
 
 % Experiment
-Exp.Sequence = '3pESEEM';
-Exp.dt = 0.01;  % µs
-Exp.tau = 0.1;  % µs
-Exp.T = 0.5;  % µs
-Exp.nPoints = 10;
+p90.Flip = pi/2;
+tau = 0.1;  % µs
+T = 0.5 + (0:9)*0.01;  % µs
+Exp.Sequence = {p90 tau p90 T p90 tau};
+Exp.Pathways = '+0-';
 Exp.Field = 350;  % mT
 
 Exp.DetWindow = [-0.05 0.05];  % µs

@@ -41,6 +41,7 @@ end
 % evolution, set up as in the full-space engine of saffron (single
 % orientation, molecular frame = lab frame)
 function [sig,sigStep] = signals(Sys,Exp,Opt)
+Exp.DetPhase = zeros(1,numel(Exp.DetOperator));  % set by saffron
 [Events,Vary,Setup] = runprivate('sf_buildevents',Exp,Opt);
 [Sys,Sigma,Det,Events,Relaxation] = runprivate('sf_propagationsetup',Sys,Exp,Opt,Events);
 H = ham(Sys,Exp.Field*[0 0 1]);

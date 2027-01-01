@@ -11,10 +11,11 @@ Sys.AFrame = [0 0.6 0];
 
 Exp.mwFreq = 9.5;  % GHz
 Exp.Field = unitconvert(Exp.mwFreq,'GHz->mT',2);
-Exp.Sequence = '2pESEEM';
-Exp.tau = 0.1;  % µs
-Exp.dt = 0.02;  % µs
-Exp.nPoints = 4;
+p90.Flip = pi/2;
+p180.Flip = pi;
+tau = 0.1 + (0:3)*0.02;  % µs
+Exp.Sequence = {p90 tau p180 tau};
+Exp.Pathways = '+-';
 
 Opt = struct;
 
@@ -45,9 +46,7 @@ ok(3) = areequal(yAll,(ySite1+ySite2)/2,1e-10,'rel');
 % Single crystal orientation with molecular frame = lab frame, full-space
 % engine: without modulation, ideal pulses and the echo pathway give an
 % echo of magnitude 1/2, as for the powder
-p90 = struct('Flip',pi/2);
-p180 = struct('Flip',pi);
-ExpT = rmfield(Exp,{'Sequence','tau','dt','nPoints','CrystalSymmetry'});
+ExpT = rmfield(Exp,{'Sequence','Pathways','CrystalSymmetry'});
 ExpT.SampleFrame = [0 0 0];
 tau = 0.1 + (0:2)*0.02;  % µs
 ExpT.Sequence = {p90 tau p180 tau};

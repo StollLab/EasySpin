@@ -28,7 +28,6 @@ p90.trise = 0.030;  % rise time for smoothed edges, µs
 p90.tp = 0.200;  % pulse length, µs
 p90.Flip = pi/2;  % flip angle, rad
 p90.Frequency = [-120 120];  % excitation band, MHz
-p90.Phase = pi;
 
 p180 = p90;
 p180.tp = 0.100;  % pulse length, µs
