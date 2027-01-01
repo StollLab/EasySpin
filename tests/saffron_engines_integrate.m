@@ -62,12 +62,11 @@ ok(end+1) = strcmp(info.Method,'subspace') && isempty(x) && isscalar(y) && ...
 E.DetWindow = 0.01;  % µs
 ok(end+1) = saffron(Sys,E,sub)==saffron(Sys,rmfield(E,'DetIntegrate'),sub);
 
-% Incremented delay: stepped and binned, ideal and rectangular pulses
+% Swept delay: stepped and binned, ideal and rectangular pulses
+tau = 0.1 + (0:2)*0.03;  % µs
 for pulses = {{p90 p180},{p90f p180f}}
   E = Exp;
-  E.Sequence = {pulses{1}{1} 0.1 pulses{1}{2} 0.1};
-  E.nPoints = 3;
-  E.Dim1 = {'d1,d2' 0.03};  % µs
+  E.Sequence = {pulses{1}{1} tau pulses{1}{2} tau};
   yRef = integralOfTransient(Sys,E,sub);
   y = integrated(Sys,E,sub);
   yBin = integrated(Sys,E,struct('Method','subspace','Binning',true,'Expand',12));
@@ -75,8 +74,10 @@ for pulses = {{p90 p180},{p90f p180f}}
   ok(end+1) = areequal(yBin,yRef,1e-2,'rel'); %#ok<AGROW>
 end
 
-% Pulse parameter as indirect dimension (point by point)
-E.Dim1 = {'p2.Flip' pi/8};
+% Swept pulse parameter (point by point)
+pFlip = p180f;
+pFlip.Flip = pi + (0:2)*pi/8;
+E.Sequence = {p90f 0.1 pFlip 0.1};
 ok(end+1) = areequal(integrated(Sys,E,sub),integralOfTransient(Sys,E,sub),tol,'rel');
 
 % Inhomogeneous line, ideal and rectangular pulses
@@ -96,9 +97,8 @@ SysQ.A = [1 1 2];  % MHz
 SysQ.Q = [-0.4 -0.6 1];  % MHz
 SysQ.AFrame = [0.4 0.7 0.1];
 E = rmfield(Exp,{'MolFrame','CrystalSymmetry'});
-E.Sequence = {p90 0.4 p180 0.4};
-E.nPoints = 3;
-E.Dim1 = {'d1,d2' 0.1};  % µs
+tau = 0.4 + (0:2)*0.1;  % µs
+E.Sequence = {p90 tau p180 tau};
 opt = sub;
 opt.GridSize = 7;
 ok(end+1) = areequal(integrated(SysQ,E,opt),integralOfTransient(SysQ,E,opt),tol,'rel');

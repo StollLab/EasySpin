@@ -21,10 +21,8 @@ p90.Flip = pi/2;
 p180.Flip = pi;
 Exp.Field = 350;  % mT
 Exp.mwFreq = 9.8;  % GHz
-Exp.Sequence = {p90 0.12 p90 0.1 p180 0.1 p90 0.12};
-Exp.Dim1 = {'d2' 0.1};  % µs
-Exp.Dim2 = {'d3' 0.1};  % µs
-Exp.nPoints = [6 6];
+[t1,t2] = ndgrid(0.1+(0:5)*0.1);  % µs
+Exp.Sequence = {p90 0.12 p90 t1 p180 t2 p90 0.12};
 Exp.Pathways = '+00-';
 Exp.DetPhase = pi/2;
 

@@ -42,8 +42,9 @@ Expa.PhaseCycle = [(0:3).'*pi/2 zeros(4,1) -angle(w.')];
 [~,signalPC] = saffron(Sys,Expa,Opt);
 
 Expa = Exp;
-Expa.nPoints = 4;
-Expa.Dim1 = {'p1.Phase',pi/2};
+PulseS = Pulse;
+PulseS.Phase = (0:3)*pi/2;
+Expa.Sequence = {PulseS 0.1 Pulse};
 [~,signalDim] = saffron(Sys,Expa,Opt);
 signalRef = squeeze(sum(w.'.*signalDim,1))/4;
 
@@ -57,9 +58,10 @@ Expb.PhaseCycle = [ph1(:) ph2(:) -ph1(:)-ph2(:)];
 [~,signalPC] = saffron(Sys,Expb,Opt);
 
 Expb = Exp;
-Expb.nPoints = [2 2];
-Expb.Dim1 = {'p1.Phase',pi/2};
-Expb.Dim2 = {'p2.Phase',pi/2};
+P1 = Pulse;
+P2 = Pulse;
+[P1.Phase,P2.Phase] = ndgrid([0 pi/2]);
+Expb.Sequence = {P1 0.1 P2};
 [~,signalDim] = saffron(Sys,Expb,Opt);
 signalRef = squeeze(sum(w.'.*w.*signalDim,[1 2]))/4;
 
@@ -74,8 +76,7 @@ Expc.PhaseCycle = [ph ph -angle(w.')];
 [~,signalPC] = saffron(Sys,Expc,Opt);
 
 Expc = Exp;
-Expc.nPoints = 4;
-Expc.Dim1 = {'p1.Phase,p2.Phase',pi/2};
+Expc.Sequence = {PulseS 0.1 PulseS};
 [~,signalDim] = saffron(Sys,Expc,Opt);
 signalRef = squeeze(sum(w.'.*signalDim,1))/4;
 
@@ -87,15 +88,14 @@ ok(3) = areequal(signalPC,signalRef,tol,'rel') && norm(signalRef(:,2))>0.1;
 Expd = Exp;
 Expd.DetWindow = 'sequence';
 ph = (0:3).'*pi/2;
-cycles = {[1 1i -1 -1i] 'p1.Phase' [ph 0*ph]; [1 -1i -1 1i] 'p1.Phase,p2.Phase' [ph ph]};
+cycles = {[1 1i -1 -1i] {PulseS 0.1 Pulse} [ph 0*ph]; [1 -1i -1 1i] {PulseS 0.1 PulseS} [ph ph]};
 for c = 1:2
   w = cycles{c,1};
   E = Expd;
   E.PhaseCycle = [cycles{c,3} -angle(w.')];
   [~,signalPC] = saffron(Sys,E,Opt);
   E = Expd;
-  E.nPoints = 4;
-  E.Dim1 = {cycles{c,2},pi/2};
+  E.Sequence = cycles{c,2};
   [~,signalDim] = saffron(Sys,E,Opt);
   signalRef = squeeze(sum(w.'.*signalDim,1))/4;
   ok(end+1) = areequal(signalPC,signalRef,tol,'abs') && max(abs(signalRef(:)))>0.1; %#ok<AGROW>

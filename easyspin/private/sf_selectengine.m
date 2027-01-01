@@ -20,10 +20,11 @@
 %   Opt.Relaxation), electron-only initial states (Sys.initState) on powders
 %   without relaxation, and S+ detection of single points and, without RF
 %   pulses, of transients after the last pulse (Exp.DetWindow), also
-%   integrated (Exp.DetIntegrate). Everything else needs the full-space engine (see sf_parsesequence for the sequence
-%   features). Conversely, inhomogeneous broadening (Sys.lwAnisoG) and ideal
-%   pulses with an excitation window (Opt.IdealPulses) are only supported by
-%   the subspace engine.
+%   integrated (Exp.DetIntegrate). Everything else needs the full-space
+%   engine (see sf_parsesequence for the sequence features). Conversely,
+%   inhomogeneous broadening (Sys.lwAnisoG) and ideal pulses with an
+%   excitation window (Opt.IdealPulses) are only supported by the subspace
+%   engine.
 %
 %   Input:
 %     Sys  spin system, or cell array of spin systems (components)
@@ -140,7 +141,7 @@ if ~strcmp(method,'subspace'), seq = []; end
 % Increments of delays before the first pulse have no effect on the initial
 % state of the subspace engine (populations of the electron levels)
 if strcmp(method,'subspace') && ~isempty(seq.prePulseDims)
-  error('Exp.Dim%d: incrementing a delay before the first pulse has no effect.',seq.prePulseDims(1));
+  error('Dimension %d: changing a delay before the first pulse has no effect.',seq.prePulseDims(1));
 end
 
 % Features only the subspace engine supports: inhomogeneous broadening of

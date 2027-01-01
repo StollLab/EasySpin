@@ -14,7 +14,9 @@ Pulse.Type = 'rectangular';
 Pulse.tp = 0.1;
 Pulse.Flip = pi;
 
-Exp.Sequence = {Pulse 0.5 Pulse};
+Pulse1 = Pulse;
+Pulse1.Flip = pi + (0:2)*0.05;
+Exp.Sequence = {Pulse1 0.5 Pulse};
 Opt.IntTimeStep = 0.0001; % µs
 Exp.mwFreq = 33.5;
 Exp.Field = mhz2mt(33500);  % mT, resonance field for g = gfree
@@ -28,8 +30,6 @@ Exp.DetOperator = {'z1'};
 Opt.SimFreq = 32;
 
 % To test --------------------------
-Exp.nPoints = 3;
-Exp.Dim1 = {'p1.Flip' 0.05};
 Opt.Relaxation = true;
 Sys.T1 = 1;
 Sys.T2 = 0.5;

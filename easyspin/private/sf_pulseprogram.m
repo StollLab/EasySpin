@@ -2,43 +2,32 @@
 %
 %   Program = sf_pulseprogram(Exp)
 %
-%   Reads Exp.Sequence, Exp.nPoints and Exp.Dim1, Exp.Dim2, ..., and checks
-%   their syntax. This is the only function that interprets these fields.
+%   Reads Exp.Sequence and Exp.rfFreq, and checks their syntax. This is the
+%   only function that interprets these fields (the swept values with
+%   sf_findsweeps).
 %   The rest of saffron (both engines, axes, plots, checks) uses its output.
 %   The program at a point of the indirect dimensions is obtained with
 %   sf_programpoint.
 %
-%   Each line of Exp.DimN lists one or more parameters, separated by commas,
-%   and how they change:
-%     'dK'             length of delay K (µs)
-%     'pK.Position'    position of pulse K: the delay before it gets longer
-%                      and the delay after it shorter
-%     'pK.Field'       field of pulse K ('t' is the same as 'tp')
-%     'pK.Field(i)'    element i of this field
-%     'pK.IQ'          user-defined waveform of pulse K, one per point
-%     'rfFreq'         RF carrier frequency (MHz)
-%   A single number is the change per step. A vector gives the change at each
-%   point, relative to the value in Exp.Sequence. For 'pK.Frequency', a row
-%   [start end] gives the changes of the two band edges per step, and an
-%   nPoints x 2 array their changes at each point; a vector with one change
-%   per point must be a column.
+%   Arrays instead of numbers for delays, pulse fields and Exp.rfFreq are
+%   sweeps. The size of the arrays is the size of the output, see
+%   sf_findsweeps. Each array dimension is an indirect dimension.
 %
 %   Input:
 %     Exp  experiment structure, with fields
 %       Sequence    pulse sequence: cell array of pulses (structures) and
-%                   delays (µs)
-%       nPoints     number of points of each indirect dimension, optional
-%       Dim1, Dim2, ...   incrementation scheme
-%       rfFreq      RF carrier frequency (MHz), optional
-%       tau, T, t1, t2, dt, tprf   only checked: parameters of predefined
-%                   experiments, not allowed here
+%                   delays (µs), with arrays for swept values
+%       rfFreq      RF carrier frequency (MHz), or an array for a sweep,
+%                   optional
+%       tau, T, t1, t2, dt, tprf, nPoints   only checked: parameters of
+%                   predefined experiments, not allowed here
 %
 %   Output:
 %     Program  structure with fields
 %       isPulse       true for pulses, false for delays, one per element of
 %                     Exp.Sequence, row
-%       Pulses        pulses as given, 1 x nPulses cell array, with these
-%                     fields always present:
+%       Pulses        pulses at the first point, 1 x nPulses cell array, with
+%                     the fields as given and these always present:
 %         Channel       'mw' (default) or 'rf'
 %         Type          default 'rectangular'
 %         tp            length (µs), default 0; for a user-defined waveform
@@ -49,30 +38,43 @@
 %                     For user-defined waveforms, IQ and t are cell arrays,
 %                     with one element per point or a single one.
 %       isRF          true for RF pulses, 1 x nPulses
-%       delays        lengths of the delays (µs), 1 x nDelays
-%       rfCarrier     RF carrier frequency (MHz), 0 if Exp.rfFreq is not
-%                     given (the frequencies of RF pulses are then absolute)
+%       delays        lengths of the delays (µs) at the first point, 1 x
+%                     nDelays
+%       rfCarrier     RF carrier frequency (MHz) at the first point, 0 if
+%                     Exp.rfFreq is not given (the frequencies of RF pulses
+%                     are then absolute)
 %       Dims          indirect dimensions, 1 x nDims structure array, with
 %                     fields
 %         nPoints       number of points
-%         axis          values of the first parameter at each point, 1 x
-%                       nPoints; its changes for a 'Position'; empty for an
-%                       'IQ'; the first band edge that changes for a
-%                       'Frequency'
-%         label         parameters in the first line, e.g. 'd1,d2'
-%         Changes       structure array, one element per changed quantity
-%                       in the order given ('pK.Position' gives two, for the
-%                       delays before and after the pulse), with fields
-%           target        parameter as given, e.g. 'p2.Position'
+%         axis          axis of this dimension, 1 x nPoints: values of the
+%                       first quantity (rfFreq, then in the order of the
+%                       sequence) that changes along this dimension only
+%                       (for a band that moves, its start), or the point
+%                       numbers if there is no such quantity
+%         label         description of the axis, e.g. 'delay 2 (µs)' or
+%                       'point number'
+%         Changes       structure array, one element per changed quantity,
+%                       starting with the quantity of the axis. A dimension
+%                       without changes has a change of zero. With fields
+%           name          description, e.g. 'delay 2' or 'Flip of pulse 1'
 %           type          'delay', 'pulse' or 'rfCarrier'
 %           index         number of the delay or pulse, [] for 'rfCarrier'
 %           field         pulse field, '' for other types
 %           element       element of the pulse field, [] for all elements
-%           values        change at each point, nPoints x 1; nPoints x 2
-%                         for different changes of the two band edges of a
-%                         'Frequency'; empty for an 'IQ'
+%           values        change at each point, nPoints x 1; empty for
+%                         user-defined waveforms (field 'IQ')
 %           step          change per step if the changes are linear and start
 %                         at 0, NaN otherwise
+%                     The changes along several dimensions add up.
+%       Coupled       parts of swept quantities that are not a sum of changes
+%                     along the dimensions, e.g. for a product of two sweeps;
+%                     they come on top of the changes in Dims. Structure
+%                     array, empty if there are none, with the same fields as
+%                     Changes (without step), where values is an array over
+%                     all points, and
+%           dims          dimensions along which this part changes
+%           scale         largest magnitude of the quantity, for rounding errors
+%       sweptLength   true for pulses whose length tp changes, 1 x nPulses
 
 function Program = sf_pulseprogram(Exp)
 
@@ -81,12 +83,18 @@ if ~iscell(Sequence) || isempty(Sequence)
   error('Exp.Sequence must be a cell array of pulses and delays.');
 end
 
+% Swept values, given as arrays. From here on, the sequence and the RF
+% frequency are those at the first point.
+rfFreq = [];
+if isfield(Exp,'rfFreq'), rfFreq = Exp.rfFreq; end
+[Sequence,rfFreq,Sweeps,nPoints] = sf_findsweeps(Sequence,rfFreq);
+
 % Parameters of predefined experiments have no effect on a user-defined
 % sequence (sf_predefinedexperiments removes them from Exp)
-for f = {'tau','T','t1','t2','dt','tprf'}
+for f = {'tau','T','t1','t2','dt','tprf','nPoints'}
   if isfield(Exp,f{1}) && ~isempty(Exp.(f{1}))
     error(['Exp.%s is only used by predefined experiments. In a user-defined experiment, give ' ...
-      'delays and pulses in Exp.Sequence, and increments in Exp.Dim1, Exp.Dim2, ...'],f{1});
+      'the values of delays and pulses in Exp.Sequence, as arrays for a sweep.'],f{1});
   end
 end
 
@@ -108,7 +116,7 @@ Program.delays = zeros(1,numel(delayPositions));
 for k = 1:numel(delayPositions)
   delay = Sequence{delayPositions(k)};
   if ~isnumeric(delay) || ~isscalar(delay) || ~isreal(delay) || ~(delay>=0)
-    error('Delays in Exp.Sequence must be single nonnegative numbers (in µs).');
+    error('Delays in Exp.Sequence must be nonnegative numbers (in µs), or arrays of them for a sweep.');
   end
   Program.delays(k) = delay;
 end
@@ -116,55 +124,130 @@ end
 % RF carrier
 Program.rfCarrier = 0;
 if isfield(Exp,'rfFreq')
-  if ~isnumeric(Exp.rfFreq) || ~isscalar(Exp.rfFreq) || ~isreal(Exp.rfFreq) || ~(Exp.rfFreq>0)
-    error('Exp.rfFreq (RF carrier frequency, in MHz) must be a single positive number.');
+  if ~isnumeric(rfFreq) || ~isscalar(rfFreq) || ~isreal(rfFreq) || ~(rfFreq>0)
+    error('Exp.rfFreq (RF carrier frequency, in MHz) must be a positive number, or an array of them for a sweep.');
   end
-  Program.rfCarrier = Exp.rfFreq;
+  Program.rfCarrier = rfFreq;
+end
+if ~any(Program.isRF) && any(strcmp({Sweeps.type},'rfCarrier'))
+  error('Exp.rfFreq is swept, but the sequence has no RF pulses.');
 end
 
 % Indirect dimensions
-Dims = struct('nPoints',{},'axis',{},'label',{},'Changes',{});
-nPoints = [];
-if isfield(Exp,'nPoints'), nPoints = Exp.nPoints; end
-if isfield(Exp,'Dim')
-  error('Exp.Dim is not supported. Number the dimensions, e.g. Exp.Dim1.');
+Program.Dims = struct('nPoints',{},'axis',{},'label',{},'Changes',{});
+Program.Coupled = struct('name',{},'type',{},'index',{},'field',{},'element',{},'values',{},'dims',{},'scale',{});
+if ~isempty(Sweeps)
+  Program = sweepDimensions(Program,Sweeps,nPoints);
 end
-% Every Exp.DimN needs its number of points
-for f = fieldnames(Exp).'
-  dimField = f{1};
-  d = str2double(regexp(dimField,'(?<=^Dim)\d+$','match','once'));  % NaN for other fields
-  if d>numel(nPoints) && ~isempty(Exp.(dimField))
-    error(['Exp.%s is given, but Exp.nPoints has %d element(s). Give the number of points ' ...
-      'of each indirect dimension in Exp.nPoints.'],dimField,numel(nPoints));
-  end
+
+% Pulses with a swept length
+Program.sweptLength = arrayfun(@(k) any(sf_gridchange(Program,'pulse',k,'tp'),'all'),1:nPulses);
+
 end
-for d = 1:numel(nPoints)
-  dimField = sprintf('Dim%d',d);
-  dimName = ['Exp.' dimField];
-  if ~isfield(Exp,dimField)
-    error('%s is missing. Exp.nPoints has %d element(s), one per indirect dimension.',dimName,numel(nPoints));
+
+
+%-------------------------------------------------------------------------------
+% sweepDimensions  Indirect dimensions from swept values
+%
+%   Program = sweepDimensions(Program,Sweeps,nPoints)
+%
+%   Input:
+%     Program  pulse program with empty Dims and Coupled, see sf_pulseprogram
+%     Sweeps   swept quantities, from sf_findsweeps
+%     nPoints  number of points of each dimension
+%
+%   Output:
+%     Program  pulse program with Dims and Coupled
+function Program = sweepDimensions(Program,Sweeps,nPoints)
+
+nDims = numel(nPoints);
+NoChanges = struct('name',{},'type',{},'index',{},'field',{},'element',{},'values',{},'step',{});
+Dims = struct('nPoints',num2cell(nPoints),'axis',[],'label','','Changes',NoChanges);
+
+for S = Sweeps
+  Change = struct('name',S.name,'type',S.type,'index',S.index,'field',S.field,...
+    'element',S.element,'values',[],'step',NaN);
+
+  % User-defined waveforms
+  if strcmp(S.field,'IQ')
+    for d = S.dims
+      Dims(d).Changes(end+1) = Change;
+    end
+    continue
   end
-  Lines = Exp.(dimField);
-  if ~iscell(Lines) || size(Lines,2)~=2 || isempty(Lines)
-    error('%s must be a cell array with parameters and their changes, e.g. {''d1'' 0.1}.',dimName);
-  end
-  Changes = [];
-  for iLine = 1:size(Lines,1)
-    targets = strtrim(regexp(char(Lines{iLine,1}),',','split'));
-    for k = 1:numel(targets)
-      [newChanges,ax] = parseTarget(targets{k},Lines{iLine,2},nPoints(d),dimName,Program);
-      if isempty(Changes)  % first parameter
-        Dims(d).axis = ax;
-        Dims(d).label = strjoin(targets,',');
-      end
-      Changes = [Changes newChanges]; %#ok<AGROW>
+
+  scale = max(abs(S.values),[],'all');
+  [first,Lines,residual,coupledDims] = sf_splitsweep(S.values,nPoints,scale);
+  changing = find(arrayfun(@(L) any(L.values),Lines));
+  for d = changing
+    Change.values = Lines(d).values;
+    Change.step = Lines(d).step;
+    % The first quantity that changes along this dimension only gives the
+    % axis. It is put first in Changes.
+    if isempty(Dims(d).axis) && isscalar(changing) && isempty(residual) && isempty(S.element)
+      Dims(d).axis = first + Change.values.';
+      Dims(d).label = axisDescription(S);
+      Dims(d).Changes = [Change Dims(d).Changes];
+    else
+      Dims(d).Changes(end+1) = Change;
     end
   end
-  Dims(d).nPoints = nPoints(d);
-  Dims(d).Changes = Changes;
+  if ~isempty(residual)
+    C = rmfield(Change,'step');
+    C.values = residual;
+    C.dims = coupledDims;
+    C.scale = scale;
+    Program.Coupled(end+1) = C;
+  end
+end
+
+for d = 1:nDims
+  if isempty(Dims(d).Changes)
+    % No change along the first line of this dimension: all values are the
+    % same, or the changes are only in Coupled. Add a change of zero, since
+    % each dimension has at least one.
+    S = Sweeps(1);
+    if strcmp(S.field,'IQ')
+      S = struct('name','Phase of pulse 1','type','pulse','index',1,'field','Phase','element',[],'values',NaN);
+    end
+    Dims(d).Changes = struct('name',S.name,'type',S.type,'index',S.index,'field',S.field,...
+      'element',S.element,'values',zeros(nPoints(d),1),'step',0);
+    if all(S.values==S.values(1),'all')
+      Dims(d).axis = repmat(S.values(1),1,nPoints(d));
+      Dims(d).label = axisDescription(S);
+    end
+  end
+  if isempty(Dims(d).axis)
+    Dims(d).axis = 1:nPoints(d);
+    Dims(d).label = 'point number';
+  end
 end
 Program.Dims = Dims;
 
+end
+
+
+%-------------------------------------------------------------------------------
+% axisDescription  Name and unit of a swept quantity
+%
+%   str = axisDescription(Sweep)
+%
+%   Input:
+%     Sweep  swept quantity, see sf_findsweeps; uses type, field, name
+%
+%   Output:
+%     str    description, e.g. 'delay 2 (µs)'
+function str = axisDescription(Sweep)
+units = struct('tp','µs','Flip','rad','Phase','rad','Amplitude','MHz','Frequency','MHz',...
+  'B2','mT','tFWHM','µs','trise','µs','zerocross','µs');
+str = Sweep.name;
+if strcmp(Sweep.type,'delay')
+  str = sprintf('%s (µs)',str);
+elseif strcmp(Sweep.type,'rfCarrier')
+  str = sprintf('%s (MHz)',str);
+elseif isfield(units,Sweep.field)
+  str = sprintf('%s (%s)',str,units.(Sweep.field));
+end
 end
 
 
@@ -236,7 +319,7 @@ else
   if ~iscell(Pulse.t), Pulse.t = {Pulse.t}; end
   if ~all(cellfun(@(IQ) isnumeric(IQ) && isvector(IQ),Pulse.IQ),'all')
     error(['Pulse %d: Pulse.IQ must be a single waveform (a vector), or a cell array of waveforms ' ...
-      'for an indirect dimension. To change its phase in a phase cycle, use Exp.PhaseCycle.'],k);
+      'for a sweep. To change its phase in a phase cycle, use Exp.PhaseCycle.'],k);
   end
   Pulse.tp = max(cellfun(@(t) t(end)-t(1),Pulse.t),[],'all');
 end
@@ -252,176 +335,3 @@ Pulse.Type = char(Pulse.Type);
 
 end
 
-
-%-------------------------------------------------------------------------------
-% parseTarget  Parse a parameter of an indirect dimension and its changes
-%
-%   [Changes,ax] = parseTarget(target,v,n,dimName,Program)
-%
-%   Input:
-%     target   parameter, e.g. 'd2', 'p1.Frequency(2)', 'p3.Position'
-%     v        its changes, as given in Exp.DimN
-%     n        number of points of the dimension
-%     dimName  'Exp.Dim1', 'Exp.Dim2', ..., for error messages
-%     Program  pulse program; uses Pulses, isPulse, isRF, delays, rfCarrier
-%
-%   Output:
-%     Changes  structure array, see sf_pulseprogram
-%     ax       values of the parameter at each point, 1 x n, see
-%              sf_pulseprogram
-function [Changes,ax] = parseTarget(target,v,n,dimName,Program)
-
-Changes = struct('target',target,'type','','index',[],'field','','element',[],'values',[],'step',NaN);
-
-% RF carrier
-if strcmp(target,'rfFreq')
-  if ~any(Program.isRF)
-    error('%s changes rfFreq, but the sequence has no RF pulses.',dimName);
-  end
-  if Program.rfCarrier==0
-    error('%s sweeps the RF carrier frequency rfFreq, so Exp.rfFreq (MHz) is needed.',dimName);
-  end
-  Changes.type = 'rfCarrier';
-  [Changes.values,Changes.step] = pointValues(v,n,dimName);
-  ax = Program.rfCarrier + Changes.values.';
-  return
-end
-if any(strcmp(target,{'mwFreq','Field'}))
-  error('%s: indirect dimensions over Exp.%s are not supported yet.',dimName,target);
-end
-
-% Delays
-tok = regexp(target,'^d(\d+)$','tokens','once');
-if ~isempty(tok)
-  Changes.type = 'delay';
-  Changes.index = str2double(tok{1});
-  if Changes.index<1 || Changes.index>numel(Program.delays)
-    error('%s: delay %s does not exist.',dimName,target);
-  end
-  [Changes.values,Changes.step] = pointValues(v,n,dimName);
-  ax = Program.delays(Changes.index) + Changes.values.';
-  return
-end
-
-% Pulses
-tok = regexp(target,'^p(\d+)\.(\w+)(\(\d+\))?$','tokens','once');
-if isempty(tok)
-  error(['%s: ''%s'' is not a parameter that can be changed. Use e.g. ''d1'' for a delay, ' ...
-    '''p1.Flip'' for a pulse parameter, ''p2.Position'', or ''rfFreq''.'],dimName,target);
-end
-iPulse = str2double(tok{1});
-field = tok{2};
-element = str2double(tok{3}(2:end-1));
-if isnan(element), element = []; end
-if iPulse<1 || iPulse>numel(Program.Pulses)
-  error('%s: pulse p%d does not exist.',dimName,iPulse);
-end
-Pulse = Program.Pulses{iPulse};
-
-% A moved pulse lengthens the delay before it and shortens the one after it
-if strcmp(field,'Position')
-  pulsePositions = find(Program.isPulse);
-  neighbors = pulsePositions(iPulse) + [-1 +1];
-  if neighbors(1)<1 || neighbors(2)>numel(Program.isPulse) || any(Program.isPulse(neighbors))
-    error('%s: moving pulse p%d needs a delay before and after it in Exp.Sequence.',dimName,iPulse);
-  end
-  Changes.type = 'delay';
-  Changes.index = pulsePositions(iPulse) - iPulse;  % number of delays before the pulse
-  [Changes.values,Changes.step] = pointValues(v,n,dimName);
-  ax = Changes.values.';
-  Changes(2) = Changes;
-  Changes(2).index = Changes(1).index + 1;
-  Changes(2).values = -Changes(1).values;
-  Changes(2).step = -Changes(1).step;
-  return
-end
-
-Changes.type = 'pulse';
-Changes.index = iPulse;
-Changes.field = field;
-Changes.element = element;
-
-% User-defined waveforms: one per point
-hasIQ = isfield(Pulse,'IQ');
-if strcmp(field,'IQ')
-  if ~hasIQ || numel(Pulse.IQ)<n || numel(Pulse.t)<n
-    error('%s: pulse p%d needs one waveform and one time axis per point, in the cell arrays Pulse.IQ and Pulse.t.',dimName,iPulse);
-  end
-  ax = zeros(1,0);
-  return
-end
-if hasIQ
-  error('%s: pulse p%d has a user-defined waveform, so only its IQ and its Position can be changed, not %s.',dimName,iPulse,field);
-end
-
-if strcmp(field,'t'), field = 'tp'; Changes.field = field; end
-isGiven = @(f) isfield(Pulse,f) && isnumeric(Pulse.(f)) && ~isempty(Pulse.(f));
-if ~isGiven(field)
-  % suggest the field that sets the pulse strength, e.g. Amplitude for Flip
-  hint = '';
-  strengthFields = {'Flip','Amplitude','Qcrit','B2'};
-  if any(strcmp(field,strengthFields))
-    k = find(cellfun(isGiven,strengthFields),1);
-    if ~isempty(k), hint = sprintf(' Change p%d.%s instead.',iPulse,strengthFields{k}); end
-  end
-  error('%s: field %s of pulse p%d is not set and cannot be changed.%s',dimName,field,iPulse,hint);
-end
-start = Pulse.(field);
-
-% Frequency: different changes of the two band edges
-if strcmp(field,'Frequency') && isempty(element) && ~iscolumn(v)
-  if isequal(size(v),[1 2])
-    Changes.values = (0:n-1).'*v;
-  elseif isequal(size(v),[n 2])
-    Changes.values = v;
-  else
-    error(['%s: the values for %s must be a step (a number, or [start end] for the band edges), ' ...
-      'or one value per point (a column, or one row [start end] per point).'],dimName,target);
-  end
-  [~,iEdge] = max(any(Changes.values~=0,1));  % first edge that changes
-  ax = start(iEdge) + Changes.values(:,iEdge).';
-  return
-end
-
-if ~isempty(element) && (element<1 || element>numel(start))
-  error('%s: %s does not exist, since %s of pulse p%d has %d element(s).',dimName,target,field,iPulse,numel(start));
-end
-[Changes.values,Changes.step] = pointValues(v,n,dimName);
-if isempty(element), element = 1; end
-ax = start(element) + Changes.values.';
-
-end
-
-
-%-------------------------------------------------------------------------------
-% pointValues  Changes of a parameter at each point of a dimension
-%
-%   [values,step] = pointValues(v,n,dimName)
-%
-%   Input:
-%     v        change per step (number), or change at each point (vector)
-%     n        number of points
-%     dimName  'Exp.Dim1', 'Exp.Dim2', ..., for error messages
-%
-%   Output:
-%     values   change at each point, n x 1
-%     step     change per step if the changes are linear and start at 0, NaN
-%              otherwise
-function [values,step] = pointValues(v,n,dimName)
-if ~isnumeric(v)
-  error('%s: the changes of the parameters must be numbers.',dimName);
-end
-if isscalar(v)
-  values = v*(0:n-1).';
-  step = v;
-  return
-end
-if numel(v)~=n
-  error('%s: the number of values (%d) does not match Exp.nPoints (%d) of this dimension.',dimName,numel(v),n);
-end
-values = v(:);
-step = NaN;
-if values(1)==0 && all(abs(diff(values,2))<=1e-12*max(abs(values)))
-  step = values(2);
-end
-end

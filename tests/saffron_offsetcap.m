@@ -46,12 +46,11 @@ Exp.DetWindow = [-0.1 1];  % µs
 [t,y] = saffron(SysZ,Exp,Opt);
 ok(4) = agreesWithPoints(SysZ,Exp,Opt,t,y,1:9:numel(t),tol);
 
-% incremented delay, which moves the echo through the window
+% swept delay, which moves the echo through the window
 ExpD = Exp;
-ExpD.Dim1 = {'d1' 0.2};  % µs
-ExpD.nPoints = 3;
+ExpD.Sequence{2} = Exp.Sequence{2} + (0:2)*0.2;  % µs
 [~,yD] = saffron(Sys,ExpD,Opt);
-for k = 1:ExpD.nPoints
+for k = 1:3
   ExpK = Exp;
   ExpK.Sequence{2} = Exp.Sequence{2} + (k-1)*0.2;
   [~,yK] = saffron(Sys,ExpK,Opt);

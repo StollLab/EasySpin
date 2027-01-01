@@ -2,7 +2,7 @@ function ok = test() %#ok<FNDEF>
 
 % A predefined experiment is a shorthand: the expanded experiment returned in
 % info.Exp, run as a user-defined experiment, gives the same result, and the
-% axis is the value of the first parameter in Exp.Dim1.
+% axis is the value of the swept delay.
 
 Sys.Nucs = '14N';
 Sys.A = [1.2 0.3 0.4];  % MHz

@@ -112,9 +112,7 @@ if newInterface
     '3x1H','B2 nn',S3H,[12 18],51,7};
   for k = 1:size(endorCases,1)
     [name,variant,S,rfRange,nPoints,gridSize] = endorCases{k,:};
-    Eb.rfFreq = rfRange(1);
-    Eb.Dim1 = {'rfFreq',diff(rfRange)/(nPoints-1)};
-    Eb.nPoints = nPoints;
+    Eb.rfFreq = linspace(rfRange(1),rfRange(2),nPoints);
     cases{end+1} = {sprintf('%-10s %-8s %s',name,'MimsENDOR',variant),S,Eb,struct('GridSize',gridSize)};
   end
 end

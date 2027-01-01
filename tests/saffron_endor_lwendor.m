@@ -38,10 +38,8 @@ RF.tp = 2;  % µs
 Exp = struct;
 Exp.Field = 350;  % mT
 Exp.mwFreq = mwFreq;
-Exp.rfFreq = 10;  % MHz
+Exp.rfFreq = 10 + (0:44)*0.25;  % MHz
 Exp.Sequence = {p90 0.1 p90 0 RF 0 p90 0.1};
-Exp.nPoints = 45;
-Exp.Dim1 = {'rfFreq' 0.25};
 Exp.Pathways = '+00-';
 Exp.DetPhase = -pi/2;
 Opt.Method = 'fullspace';
@@ -56,10 +54,10 @@ ok(4) = max(abs(y-y0)) > 0.3*range0;
 % same spectrum
 ExpOffset = Exp;
 RFoffset = RF;
-RFoffset.Frequency = 0;  % MHz
+RFoffset.Frequency = (0:44)*0.25;  % MHz
 RFoffset.Type = 'rectangular';
 ExpOffset.Sequence{5} = RFoffset;
-ExpOffset.Dim1 = {'p3.Frequency' 0.25};
+ExpOffset.rfFreq = 10;  % MHz
 yOffset = saffron(Sys,ExpOffset,Opt);
 ok(5) = max(abs(yOffset-y)) < 0.02*range0;
 
@@ -73,31 +71,26 @@ ok(6) = areequal(yOps(:,1).',yOp1,1e-10,'rel');
 
 % 2D, RF carrier x tau: each RF trace is broadened
 Exp2D = Exp;
-Exp2D.nPoints = [45 2];
-Exp2D.Dim2 = {'d1,d4' 0.03};
+[nuRF,tau] = ndgrid(Exp.rfFreq,[0.1 0.13]);  % MHz, µs
+Exp2D.rfFreq = nuRF;
+Exp2D.Sequence = {p90 tau p90 0 RF 0 p90 tau};
 y2D = saffron(Sys,Exp2D,Opt);
 ok(7) = areequal(y2D(:,1).',y,1e-10,'rel');
 
-% RF frequencies as a list of values (subspace engine): the same as with a
-% step if equally spaced, an error otherwise
+% Subspace engine: RF frequencies that are not equally spaced are an error
 Opt.Method = 'subspace';
 Exp = rmfield(Exp,'mwFreq');
-yStep = saffron(Sys,Exp,Opt);
-Exp.Dim1 = {'rfFreq' (0:44)*0.25};
-yList = saffron(Sys,Exp,Opt);
-ok(8) = areequal(yList,yStep,1e-10,'rel');
-Exp.Dim1{2}(end) = 11.2;
+Exp.rfFreq(end) = 21.2;
 try
   saffron(Sys,Exp,Opt);
-  ok(9) = false;
+  ok(8) = false;
 catch me
-  ok(9) = contains(me.message,'equally spaced');
+  ok(8) = contains(me.message,'equally spaced');
 end
 
 % all points at the same RF frequency: no broadening
-Exp.nPoints = 5;
-Exp.Dim1 = {'rfFreq' 0};
+Exp.rfFreq = 10*ones(1,5);
 yZero = saffron(Sys,Exp,Opt);
 Sys.lwEndor = 0;
 yZero0 = saffron(Sys,Exp,Opt);
-ok(10) = areequal(yZero,yZero0,1e-12,'rel');
+ok(9) = areequal(yZero,yZero0,1e-12,'rel');

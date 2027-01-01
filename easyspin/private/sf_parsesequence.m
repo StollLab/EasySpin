@@ -1,7 +1,7 @@
 % sf_parsesequence  Convert a pulse program for the subspace engine
 %
-%   [sequence,reasons] = sf_parsesequence(Exp,Program,idealPulses)
-%   [sequence,reasons] = sf_parsesequence(Exp,Program,idealPulses,relaxation)
+%   [seq,reasons] = sf_parsesequence(Exp,Program,idealPulses)
+%   [seq,reasons] = sf_parsesequence(Exp,Program,idealPulses,relaxation)
 %
 %   Converts a pulse program (from sf_pulseprogram) into the representation
 %   used by the subspace engine (sf_engine_subspace). Each interval is a
@@ -9,15 +9,18 @@
 %
 %   Indirect dimensions are of three kinds:
 %     1  linear increments of delays (also several delays, with any steps,
-%        and moved pulses, 'pK.Position'): each interval gets longer by a
-%        fixed amount per step. The subspace engine bins these dimensions
+%        e.g. for a moved pulse): each interval gets longer by a fixed amount
+%        per step. The subspace engine bins these dimensions
 %        in the frequency domain (sf_peaks) or computes them point by point
 %        with fixed delays (Opt.Binning).
-%     2  the RF frequency of a single RF pulse, swept by the carrier
-%        ('rfFreq') or by the pulse frequency ('pK.Frequency'), computed
-%        from the analytic response of each NMR transition
+%     2  the RF frequency of a single RF pulse, swept by the carrier or by
+%        the pulse frequency, computed from the analytic response of each NMR
+%        transition
 %     3  any other parameter of the pulses or delays, computed point by
 %        point from the pulse program at each point (sf_programpoint)
+%   If a quantity is not a sum of changes along the dimensions
+%   (Program.Coupled), one or all of the dimensions it depends on are of
+%   kind 3 (see coupledKinds).
 %
 %   Transient detection adds a dimension of kind 1 after the indirect
 %   dimensions: the spins evolve freely during detection, so the signal at
@@ -66,7 +69,7 @@
 %       tRelax           part of t with relaxation on (µs), 1xN
 %       delayInterval    interval of each delay in Exp.Sequence (0: before
 %                        the first pulse)
-%       isRF, nRF        true for RF pulses (1xN), number of RF pulses
+%       isRF, nRFpulses  true for RF pulses (1xN), number of RF pulses
 %       rfAxis           absolute RF frequencies (MHz) of an RF sweep (kind 2)
 %       ExciteWidth      excitation window (MHz) for idealPulses, or []
 %       ExciteWidths     all excitation windows (MHz) that occur over the points
@@ -186,7 +189,8 @@ for k = 1:nPulses
         Pulses(k).Flip = pi;  % placeholder, the waveform sets the strength
       elseif isfield(pulse_,'Flip') && ~isempty(pulse_.Flip)
         Pulses(k).Flip = pulse_.Flip;
-      elseif isfield(pulse_,'Amplitude') && Pulses(k).tp>0
+      elseif isfield(pulse_,'Amplitude') && (Pulses(k).tp>0 || Program.sweptLength(k))
+        % a pulse length sweep can start at zero: no pulse
         Pulses(k).Flip = 2*pi*pulse_.Amplitude*Pulses(k).tp;
       elseif Pulses(k).tp==0
         error('Pulse %d: the flip angle (Flip) is missing.',k);
@@ -320,21 +324,17 @@ kind = zeros(1,nDims);
 % incSchemeRelax is the part of incScheme from delays with relaxation on.
 incScheme = zeros(nPulses,nDims);
 incSchemeRelax = zeros(nPulses,nDims);
-minChange = zeros(numel(idxDelay),nDims);  % smallest change of each delay along each dimension
 prePulseDims = zeros(1,0);  % dimensions that only change delays before the first pulse
 for d = 1:nDims
   Changes = Program.Dims(d).Changes;
   isDelay = strcmp({Changes.type},'delay');
   DelayChanges = Changes(isDelay);
   delayStep = [DelayChanges.step];
-  for C = DelayChanges
-    minChange(C.index,d) = minChange(C.index,d) + min(C.values);
-  end
-  % RF frequency sweep (kind 2): the carrier ('rfFreq'), or the frequency of
-  % an RF pulse as the only parameter ('pK.Frequency')
-  rfCarrierSweep = all(strcmp({Changes.type},'rfCarrier'));
+  % RF frequency sweep (kind 2): only the carrier or the frequency of an RF
+  % pulse changes
+  rfCarrierSweep = isscalar(Changes) && strcmp(Changes.type,'rfCarrier');
   rfPulseSweep = isscalar(Changes) && strcmp(Changes.field,'Frequency') && ...
-    isRF(Changes.index) && isempty(Changes.element) && iscolumn(Changes.values);
+    isRF(Changes.index) && isempty(Changes.element);
 
   if all(isDelay) && ~any(isnan(delayStep)) && any(delayStep~=0)
     % linear delay increments (kind 1): binned, or computed point by point,
@@ -362,21 +362,32 @@ for d = 1:nDims
   elseif rfCarrierSweep || rfPulseSweep
     kind(d) = 2;
     % absolute RF frequencies: carrier (or 0) + pulse frequency + sweep
-    % (the changes of several 'rfFreq' lines add up)
     if rfPulseSweep
       iRF = Changes.index;
     else
       iRF = find(isRF,1);
     end
-    sequence.rfAxis = Program.rfCarrier + sum([Changes.values],2).' + Pulses(iRF).Frequency;
+    sequence.rfAxis = Program.rfCarrier + Changes.values.' + Pulses(iRF).Frequency;
   else
     kind(d) = 3;
     for C = Changes(~isDelay)
       if strcmp(C.type,'rfCarrier')
-        reasons{end+1} = sprintf('indirect dimension over ''%s''',C.target);
+        reasons{end+1} = 'RF carrier frequency sweeps together with other changes';
       elseif isRF(C.index)
         reasons{end+1} = 'indirect dimensions over RF pulse parameters';
       end
+    end
+  end
+end
+if ~isempty(Program.Coupled)
+  % Quantities that are not a sum of changes along the dimensions: some
+  % dimensions are computed point by point, so that the others have linear
+  % delay increments or are computed point by point as well
+  kind = coupledKinds(kind,Program,delayInterval,nPulses);
+  prePulseDims = setdiff(prePulseDims,[Program.Coupled.dims]);
+  for C = Program.Coupled
+    if strcmp(C.type,'rfCarrier') || (strcmp(C.type,'pulse') && isRF(C.index))
+      reasons{end+1} = 'indirect dimensions over RF pulse parameters';
     end
   end
 end
@@ -393,15 +404,16 @@ if isfield(Exp,'rfPhaseLocked') && Exp.rfPhaseLocked
   reasons{end+1} = 'phase-locked RF (Exp.rfPhaseLocked)';
 end
 
-% Delays must stay nonnegative at all points (the changes along the
-% dimensions add up). Pulses that cross need the full-space engine.
+% Delays must stay nonnegative at all points. Pulses that cross need the
+% full-space engine.
 % A negative detection shift shortens the last delay of the sequence.
 delayLengths = Program.delays;
 detDelayLengths = delayLengths;
 if ~isPulse(end)
   detDelayLengths(end) = detDelayLengths(end) + detShift;
 end
-if any(detDelayLengths(:) + sum(minChange,2) < -1e-12*max([1; delayLengths(:)]))
+minChange = arrayfun(@(k) min(sf_gridchange(Program,'delay',k),[],'all'),1:numel(idxDelay));
+if any(detDelayLengths+minChange < -1e-12*max([1 delayLengths]))
   reasons{end+1} = 'delays that become negative (crossing pulses)';
 end
 
@@ -422,26 +434,17 @@ for d = 1:nDims
   sequence.tLengthChange{d} = change;
 end
 
-% Excitation windows (idealPulses) over all points: tp has the lengths of the
-% microwave pulses along dimension 1 and the indirect dimensions along the
-% others
+% Excitation windows (idealPulses) over all points, from the length of the
+% shortest finite microwave pulse
 sequence.ExciteWidths = [];
 if idealPulses
-  tp = [Pulses.tp].';
-  for d = 1:nDims
-    change = zeros(nPulses,nPoints(d));
-    for C = Program.Dims(d).Changes
-      if strcmp(C.type,'pulse') && strcmp(C.field,'tp')
-        change(C.index,:) = change(C.index,:) + C.values.';
-      end
-    end
-    if any(change(:))
-      tp = tp + reshape(change,[nPulses ones(1,d-1) nPoints(d)]);
-    end
+  tpMin = Inf;
+  for k = find(~isRF)
+    tp = Pulses(k).tp + sf_gridchange(Program,'pulse',k,'tp');
+    tp(tp<=0) = Inf;  % ideal pulses, no window
+    tpMin = min(tpMin,tp);
   end
-  tp = tp(~isRF,:);  % one column per point
-  tp(tp<=0) = Inf;  % ideal pulses, no window
-  windows = unique(1./min(tp,[],1));
+  windows = reshape(unique(1./tpMin),1,[]);
   sequence.ExciteWidths = windows(windows>0);
 end
 
@@ -461,7 +464,7 @@ if isfield(Exp,'Pathways') && ~isempty(Exp.Pathways)
 else
   pathways = 'all';
 end
-[ctp,co,sequence.echoOrders,tNet] = selectPathways(pathways,sequence,Program.Dims,detWindow);
+[ctp,co,sequence.echoOrders,tNet] = selectPathways(pathways,sequence,Program,detWindow);
 nPathways = size(ctp,1);
 
 % Detection point: the last interval ends detShift after the end of the
@@ -567,6 +570,83 @@ reasons = unique(reasons,'stable');
 end
 
 %-------------------------------------------------------------------------------
+% coupledKinds  Kinds of the dimensions with coupled quantities
+%
+%   kind = coupledKinds(kind,Program,delayInterval,nPulses)
+%
+%   With a quantity that depends on several dimensions other than as a sum
+%   (Program.Coupled), e.g. a delay x.*T, at least one of these dimensions
+%   has to be computed point by point (kind 3). At each of its points, the
+%   changes along the other dimensions are often linear delay increments
+%   (kind 1), with different steps at each point. They keep this kind if the
+%   same intervals change at all points. Otherwise, all dimensions of the
+%   quantity are computed point by point.
+%
+%   Input:
+%     kind           kind of each dimension, from Program.Dims only
+%     Program        pulse program, from sf_pulseprogram
+%     delayInterval  interval of each delay (0: before the first pulse)
+%     nPulses        number of pulses
+%
+%   Output:
+%     kind           kind of each dimension
+function kind = coupledKinds(kind,Program,delayInterval,nPulses)
+
+coupledDims = unique([Program.Coupled.dims]);
+nPoints = [Program.Dims.nPoints];
+[~,order] = sort(nPoints(coupledDims));
+for dFixed = coupledDims(order)  % fewest points first
+  linearDims = setdiff(find(kind==1),dFixed);
+  if isempty(linearDims), break; end
+  remaining = setdiff(1:numel(kind),dFixed);
+  suitable = true;
+  for k = 1:nPoints(dFixed)
+    Programk = sf_programpoint(Program,dFixed,k);
+    suitable = isempty(Programk.Coupled);
+    for d = linearDims
+      if ~suitable, break; end
+      intervals = changedIntervals(Programk.Dims(remaining==d).Changes,delayInterval,nPulses);
+      intervals1 = changedIntervals(Program.Dims(d).Changes,delayInterval,nPulses);  % first point
+      suitable = any(intervals) && isequal(intervals,intervals1);
+    end
+    if ~suitable, break; end
+  end
+  if suitable
+    kind(dFixed) = 3;
+    return
+  end
+end
+kind(coupledDims) = 3;
+
+end
+
+%-------------------------------------------------------------------------------
+% changedIntervals  Intervals changed by linear delay increments
+%
+%   intervals = changedIntervals(Changes,delayInterval,nPulses)
+%
+%   Input:
+%     Changes        changes along a dimension, see sf_pulseprogram
+%     delayInterval  interval of each delay (0: before the first pulse)
+%     nPulses        number of pulses
+%
+%   Output:
+%     intervals      true for intervals that change, 1 x nPulses; [] if the
+%                    changes are not linear delay increments
+function intervals = changedIntervals(Changes,delayInterval,nPulses)
+if ~all(strcmp({Changes.type},'delay')) || any(isnan([Changes.step]))
+  intervals = [];
+  return
+end
+steps = zeros(1,nPulses);
+for C = Changes
+  iInt = delayInterval(C.index);
+  if iInt>0, steps(iInt) = steps(iInt) + C.step; end
+end
+intervals = abs(steps)>1e-12*max(abs([Changes.step]));
+end
+
+%-------------------------------------------------------------------------------
 % transientAxis  Detection times of a transient
 %
 %   t = transientAxis(detWindow,Exp,Program)
@@ -594,7 +674,7 @@ end
 %-------------------------------------------------------------------------------
 % selectPathways  Coherence transfer pathways selected by Exp.Pathways
 %
-%   [ctp,co,echoOrders,tNet] = selectPathways(pathways,sequence,Dims,detWindow)
+%   [ctp,co,echoOrders,tNet] = selectPathways(pathways,sequence,Program,detWindow)
 %
 %   Enumerates the pathways that can be detected and applies Exp.Pathways.
 %
@@ -607,18 +687,17 @@ end
 %   With 'echo', selects the pathways with at least one coherence order
 %   inversion whose echo forms within the detection window at all points
 %   of the experiment (exactly at the detection point for single-point
-%   detection). The changes along the dimensions add up, so the range of
-%   tNet over the grid follows from its range along each dimension. Finite
-%   microwave pulses shift the echo by up to their total length, so the
-%   window is widened by it (the largest length over the experiment).
+%   detection). Finite microwave pulses shift the echo by up to their total
+%   length, so the window is widened by it (the largest length over the
+%   experiment).
 %
 %   Input:
 %     pathways    pathway selection (Exp.Pathways): 'all', 'echo', a character
 %                 array of orders per pulse ('+', '-', '0', 'c' = +1 or -1,
 %                 '.' = any), or a numeric matrix (NaN = any)
 %     sequence    parsed sequence; uses N, t, isRF, Pulse, idealPulses,
-%                 delayInterval, nPoints
-%     Dims        indirect dimensions, see sf_pulseprogram; uses Changes
+%                 delayInterval
+%     Program     pulse program, see sf_pulseprogram; uses Dims, Coupled
 %     detWindow   detection window [start end] (µs) relative to the end of
 %                 the sequence, start = end for a single point; empty for
 %                 detection during the whole sequence
@@ -630,7 +709,7 @@ end
 %     tNet        net electron coherence time (µs) of each pathway at the
 %                 end of the sequence, at the first point, nPathways x 1
 
-function [ctp,co,echoOrders,tNet] = selectPathways(pathways,sequence,Dims,detWindow)
+function [ctp,co,echoOrders,tNet] = selectPathways(pathways,sequence,Program,detWindow)
 
 nPulses = sequence.N;
 isRF = sequence.isRF;  % whether a pulse is an RF pulse
@@ -650,36 +729,25 @@ ctp = ctp(keep,2:end);  % also remove initial state
 % Determine coherence orders for all intervals
 co = (ctp==3) - (ctp==4);  % +1 and -1 coherence, 0 for populations
 
-% Evolution time of each interval at the first point, and its change at
-% each point along each dimension. The spins evolve during RF pulses, so their
-% lengths count as evolution time (the lengths of microwave pulses do not).
+% Evolution time of each interval at all points (one array dimension per
+% indirect dimension). The spins evolve during RF pulses, so their lengths
+% count as evolution time (the lengths of microwave pulses do not).
 % tpMax is the largest length of each pulse over the experiment.
-tFirst = sequence.t + isRF.*[sequence.Pulse.tp];
-tpMax = [sequence.Pulse.tp];
-nDims = numel(Dims);
-changes = cell(1,nDims);
-for d = 1:nDims
-  change = zeros(nPulses,sequence.nPoints(d));
-  for C = Dims(d).Changes
-    if strcmp(C.type,'delay')
-      iInt = sequence.delayInterval(C.index);
-      if iInt==0, continue; end  % before the first pulse: no effect
-    elseif strcmp(C.field,'tp')
-      tpMax(C.index) = tpMax(C.index) + max(C.values);
-      if ~isRF(C.index), continue; end
-      iInt = C.index;
-    else
-      continue
-    end
-    tFirst(iInt) = tFirst(iInt) + C.values(1);
-    change(iInt,:) = change(iInt,:) + C.values.' - C.values(1);
-  end
-  changes{d} = change;
+t = num2cell(sequence.t);
+tpMax = zeros(1,nPulses);
+for p = 1:nPulses
+  tp = sequence.Pulse(p).tp + sf_gridchange(Program,'pulse',p,'tp');
+  tpMax(p) = max(tp,[],'all');
+  if isRF(p), t{p} = t{p} + tp; end
+end
+for k = find(sequence.delayInterval>0)  % delays before the first pulse have no effect
+  iInt = sequence.delayInterval(k);
+  t{iInt} = t{iInt} + sf_gridchange(Program,'delay',k);
 end
 
 % Net electron coherence time at the end of the sequence (first point): the
 % echo of a pathway forms tNet after the end of the sequence
-tNet = co*tFirst(:);
+tNet = co*cellfun(@(t) t(1),t(:));
 
 echoOrders = [];
 
@@ -692,19 +760,21 @@ elseif strcmp(pathways,'echo')
       'With Exp.DetWindow = ''sequence'', give the pathways explicitly.']);
   end
   % Range of the echo time over all points
-  tMin = tNet;
-  tMax = tNet;
-  for d = 1:nDims
-    tChange = co*changes{d};
-    tMin = tMin + min(tChange,[],2);
-    tMax = tMax + max(tChange,[],2);
+  tMin = zeros(size(tNet));
+  tMax = zeros(size(tNet));
+  for k = 1:size(co,1)
+    tEcho = 0;
+    for p = 1:nPulses
+      tEcho = tEcho + co(k,p)*t{p};
+    end
+    tMin(k) = min(tEcho,[],'all');
+    tMax(k) = max(tEcho,[],'all');
   end
   % Finite microwave pulses shift the echo by up to their total length; a
   % pulse counts as finite if it is finite at any point
   finiteMW = ~isRF & tpMax>0 & ~sequence.idealPulses;
   tol = sum(tpMax(finiteMW));
-  times = [tFirst(:) changes{:}];
-  threshold = 1e-12*max([1; abs(times(:))]);
+  threshold = 1e-12*max([1 cellfun(@(t) max(abs(t),[],'all'),t)]);
   echo = any(co==+1,2);
   selected = echo & tMin>=detWindow(1)-tol-threshold & tMax<=detWindow(2)+tol+threshold;
   if ~any(selected)

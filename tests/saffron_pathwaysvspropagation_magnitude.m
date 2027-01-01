@@ -37,18 +37,21 @@ f90 = p90; f90.tp = tp;
 f180 = p180; f180.tp = 2*tp;
 
 % Pulses along x; the detection phases give a real positive echo
-E2 = Exp; E2.Dim1 = {'d1,d2' dt}; E2.nPoints = 3; E2.DetPhase = -pi/2;
-E3 = Exp; E3.Dim1 = {'d2' dt}; E3.nPoints = 3; E3.DetPhase = -pi/2;
-EH = Exp; EH.Dim1 = {'d2' dt}; EH.Dim2 = {'d3' dt}; EH.nPoints = [2 2]; EH.DetPhase = pi/2;
+t2p = tau + (0:2)*dt;  % µs
+t3p = T + (0:2)*dt;
+[t1,t2] = ndgrid(T+(0:1)*dt);
+E2 = Exp; E2.DetPhase = -pi/2;
+E3 = Exp; E3.DetPhase = -pi/2;
+EH = Exp; EH.DetPhase = pi/2;
 
-E2.Sequence = {p90 tau p180 tau};
-E3.Sequence = {p90 tau p90 T p90 tau};
-EH.Sequence = {p90 tau p90 T p180 T p90 tau};
+E2.Sequence = {p90 t2p p180 t2p};
+E3.Sequence = {p90 tau p90 t3p p90 tau};
+EH.Sequence = {p90 tau p90 t1 p180 t2 p90 tau};
 yIdeal = {fast(Sys,E2) fast(Sys,E3) fast(Sys,EH)};
 
-E2.Sequence = {f90 tau f180 tau};
-E3.Sequence = {f90 tau f90 T f90 tau};
-EH.Sequence = {f90 tau f90 T f180 T f90 tau};
+E2.Sequence = {f90 t2p f180 t2p};
+E3.Sequence = {f90 tau f90 t3p f90 tau};
+EH.Sequence = {f90 tau f90 t1 f180 t2 f90 tau};
 yFinite = {fast(Sys,E2) fast(Sys,E3) fast(Sys,EH)};
 
 E2.PhaseCycle = pc2;
@@ -67,9 +70,9 @@ Sys.A = [0 0];
 E2 = rmfield(E2,'PhaseCycle');
 E3 = rmfield(E3,'PhaseCycle');
 EH = rmfield(EH,'PhaseCycle');
-E2.Sequence = {p90 tau p180 tau};
-E3.Sequence = {p90 tau p90 T p90 tau};
-EH.Sequence = {p90 tau p90 T p180 T p90 tau};
+E2.Sequence = {p90 t2p p180 t2p};
+E3.Sequence = {p90 tau p90 t3p p90 tau};
+EH.Sequence = {p90 tau p90 t1 p180 t2 p90 tau};
 ok(7) = areequal(fast(Sys,E2),1/2*ones(3,1),1e-10,'rel');
 ok(8) = areequal(fast(Sys,E3),1/4*ones(3,1),1e-10,'rel');
 ok(9) = areequal(fast(Sys,EH),1/4*ones(4,1),1e-10,'rel');

@@ -69,8 +69,8 @@ end
 % and incremented delays
 E = Exp;
 E.PhaseCycle = [0 0 0; pi 0 0.5; pi/2 0 0];
-E.nPoints = 3;
-E.Dim1 = {'d1,d2' 0.03};  % µs
+tau = 0.1 + (0:2)*0.03;  % µs
+E.Sequence = {p90 tau p180 tau};
 ok(end+1) = sameintegral(SysR,E,Opt,tol);
 
 % RF pulse

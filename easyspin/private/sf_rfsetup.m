@@ -133,6 +133,9 @@ if ~(isfield(Exp,'rfPhaseLocked') && Exp.rfPhaseLocked)
         minLength = minLength + min(0,min(increments,[],2)).';
       end
     end
+    % delays with such additional changes are given as arrays of
+    % nonnegative lengths (see sf_findsweeps)
+    minLength(~cellfun(@isempty,Vary.CoupledLengths)) = 0;
     if any(minLength<0), nGroups = nRF; end
   end
   rf.nPhases = 2*nGroups*sum(2*Sys.Spins(Sys.nElectrons+1:end)) + 1;

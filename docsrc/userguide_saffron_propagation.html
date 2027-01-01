@@ -43,8 +43,8 @@ The fast <em>subspace</em> method handles one electron spin with S = 1/2, with o
 <li>relaxation during shaped pulses</li>
 <li>detection during the whole sequence, and detection of other quantities than the electron coherence</li>
 <li>several electron spins and high spins</li>
-<li>transition-selective relaxation times, and relaxation during selected elements of the sequence</li>
-<li>non-equilibrium initial states</li>
+<li>transition-selective relaxation times</li>
+<li>initial states that involve the nuclei, and initial states in crystals</li>
 <li>the effect of the resonator on the pulses</li>
 </ul>
 
@@ -63,7 +63,7 @@ In this guide, we are going to cover the following topics:
 <li><a href = "#calling">Running the simulation</a></li>
 <li><a href = "#detection_window">The detection</a></li>
 <li><a href = "#frequency_modulated_pulses">Frequency-modulated pulses</a></li>
-<li><a href = "#indirect_dimensions">Changing pulse parameters with indirect dimensions</a></li>
+<li><a href = "#indirect_dimensions">Sweeping pulse parameters</a></li>
 <li><a href = "#phase_cycling">Phase cycling</a></li>
 <li><a href = "#relaxation_times">Relaxation</a></li>
 <li><a href = "#spindynamics">Spin dynamics of a single spin system</a></li>
@@ -89,20 +89,18 @@ Sys.A_ = [5 2];  % MHz
 p90.Flip = pi/2;
 p90.tp = 0.020;   % pulse length, µs
 
-tau = 0.2;  % µs
+tau = 0.2;        % µs
+T = 0:0.1:0.4;    % swept delay, only 5 values, µs
 
 Exp.Field = 350;  % mT
-Exp.Sequence = {p90 tau p90 0 p90 tau};
+Exp.Sequence = {p90 tau p90 T p90 tau};
 Exp.mwFreq = 9.8;  % GHz
 
 Exp.DetWindow = [-0.1 0.1];   % add a detection window for recording transients, µs
-
-Exp.nPoints = 5;        % only 5 data points
-Exp.Dim1 = {'d2', 0.1}; % increment 2nd delay by 0.1 µs
 </pre>
 
 <p>
-We added three lines: <code>p90.tp</code>, <code>Exp.mwFreq</code> and <code>Exp.DetWindow</code>.
+Compared to part I, there are three new fields: <code>p90.tp</code>, <code>Exp.mwFreq</code> and <code>Exp.DetWindow</code>.
 </p>
 
 <p>
@@ -110,7 +108,7 @@ We added three lines: <code>p90.tp</code>, <code>Exp.mwFreq</code> and <code>Exp
 </p>
 
 <p>
-We also set <code>Exp.nPoints</code> to 5 to make the output more comprehensible and to save time.
+We also use only 5 values of T to make the output more comprehensible and to save time.
 </p>
 
 <p>
@@ -126,7 +124,7 @@ saffron(Sys,Exp)
 </pre>
 
 <p>
-a figure is generated. The two horizontal axes are the data points in the indirect dimension and the time of the transient in microseconds, and the color shows the signal.
+a figure is generated. The horizontal axis is the swept delay T, the vertical axis is the time of the transient, both in microseconds, and the color shows the signal.
 </p>
 
 <!-- ============================================================= -->
@@ -193,7 +191,7 @@ info.EventTimes      % one row [start end] per element of Exp.Sequence, µs
 </pre>
 
 <p>
-The detected transients must have the same length for all points of the indirect dimensions. If an indirect dimension changes the length of a detected element, e.g. a delay during detection with <code>'sequence'</code>, run one simulation per point instead.
+In a sweep, the detected transients must have the same length at all points. This is not the case if you detect with <code>'sequence'</code> and sweep a delay, unless another delay compensates for it. Then run one simulation per point instead.
 </p>
 
 <p>
@@ -303,65 +301,58 @@ The phase of the echo depends on the pulses. If the echo comes out negative, you
 <pre class="matlab">
 Chirp90.Phase = pi;
 Chirp180.Phase = pi;
+Exp.Sequence = {Chirp90 tau Chirp180 tau+Chirp180.tp};   % sequence with the changed pulses
 </pre>
 
 <!-- ============================================================= -->
 <a name="indirect_dimensions">
-<div class="subtitle">Changing pulse parameters with indirect dimensions</div>
+<div class="subtitle">Sweeping pulse parameters</div>
 </a>
 
 <p>
-In <a class="esf" href="userguide_saffron.html#userdef">part I</a> of the guide we discussed how to change delays in any dimension, so we are not going to cover it here again.
+In <a class="esf" href="userguide_saffron.html#userdef">part I</a> of the guide we discussed how to sweep delays. Pulse parameters are swept in the same way: give an array of values instead of a single number.
+For more details, see the <a class="esf" href="saffron.html#indirect_dimensions">reference page</a>.
 </p>
 
 <p>
-Instead, we are going to have a look at how to sweep pulse parameters.
-Every pulse parameter can be changed during the course of the experiment.
-For more details, see <a class="esf" href="saffron.html#indirect_dimensions">here</a>.
-</p>
-
-<p>
-Now, let us gradually decrease the flip angle of the second pulse in the above example. All we have to do is add the following lines:
+Now, let us gradually decrease the flip angle of the second pulse in the above example. We give the values in the pulse definition, and define the sequence again with the changed pulse:
 </p>
 
 <pre class="matlab">
-Exp.nPoints = 20;
-Exp.Dim1 = {'p2.Flip' -pi/30};
+Chirp180.Flip = pi - (0:19)*pi/30;
+Exp.Sequence = {Chirp90 tau Chirp180 tau+Chirp180.tp};
 </pre>
 
 <p>
-Now, let us change the frequency band of both pulses. With
+Now, let us change the frequency band of both pulses. A band consists of two numbers, so we need a cell array with one band per point. With
 </p>
 
 <pre class="matlab">
-Exp.nPoints = 20;
-Exp.Dim1 = {'p1.Frequency,p2.Frequency' [+5 -5]};
+halfwidth = 120 - (0:19).'*5;                       % MHz
+bands = num2cell([-halfwidth halfwidth],2);         % one [start end] per cell
+Chirp90.Frequency = bands;
+Chirp180.Frequency = bands;
+Exp.Sequence = {Chirp90 tau Chirp180 tau+Chirp180.tp};
 </pre>
 
-we reduce the bandwidth of both pulses by 10 MHz each step.
-
 <p>
-It is also possible to combine different pulse parameters:
+we reduce the bandwidth of both pulses by 10 MHz each step. <code>Chirp180.Flip</code> is still the array from above, so the flip angle changes at the same time, since all swept arrays change together. To keep it fixed, set <code>Chirp180.Flip = pi</code> before defining the sequence.
 </p>
-<pre class="matlab">
-Exp.nPoints = 20;
-Exp.Dim1 = {'p1.Frequency,p2.Frequency' [+5 -5]; 'p2.Flip' -pi/30};
-</pre>
-
-combines the two above examples.
 
 <p>
-You can also change different parameters of the same pulse along different dimensions:
+You can also change different parameters of the same pulse along different dimensions. For this, generate the arrays with <code>ndgrid</code>:
 </p>
 
 <pre class="matlab">
-Exp.nPoints = [10 10];
-Exp.Dim1 = {'p2.Frequency' [+5 -5]};
-Exp.Dim2 = {'p2.Flip' -pi/30};
+[k,Flip] = ndgrid(1:10,pi-(0:9)*pi/30);   % number of the band, flip angle
+Chirp180.Frequency = bands(k);            % changes along the first dimension
+Chirp180.Flip = Flip;                     % changes along the second dimension
+Chirp90.Frequency = [-120 120];           % fixed
+Exp.Sequence = {Chirp90 tau Chirp180 tau+Chirp180.tp};
 </pre>
 
 <p>
-This gives you complete freedom with designing your experiment or running pulse optimization routines.
+The output then has the size 10x10x41: 10 bands, 10 flip angles, and 41 time points of the transient.
 </p>
 <!-- ============================================================= -->
 <a name="phase_cycling">

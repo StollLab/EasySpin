@@ -21,8 +21,9 @@ Exp.Pathways = '+-';
 
 % nutation of the first pulse
 E = Exp;
-E.nPoints = 9;
-E.Dim1 = {'p1.Flip',pi/8};
+p1 = p90;
+p1.Flip = pi/2 + (0:8)*pi/8;
+E.Sequence = {p1 tau p180 tau};
 [x,yP] = saffron(Sys,E,struct('Method','subspace'));
 [~,yT] = saffron(Sys,E,struct('Method','fullspace'));
 ok(1) = areequal(x,pi/2+pi/8*(0:8),1e-12,'rel');
@@ -30,9 +31,9 @@ ok(2) = areequal(yP,yT,1e-3,'rel');
 
 % 2D: phase of the second pulse (point by point) and tau (binned)
 E = Exp;
-E.nPoints = [4 16];
-E.Dim1 = {'p2.Phase',pi/2};
-E.Dim2 = {'d1,d2',0.02};
+p2 = p180;
+[p2.Phase,t] = ndgrid((0:3)*pi/2,tau+(0:15)*0.02);
+E.Sequence = {p90 t p2 t};
 [x,yP] = saffron(Sys,E,struct('Method','subspace','Expand',6));
 [~,yT] = saffron(Sys,E,struct('Method','fullspace'));
 ok(3) = iscell(x) && isequal(size(yP),[4 16]);

@@ -17,11 +17,10 @@
 %     rfFreq         RF carrier frequency (MHz), optional
 %     Sequence       pulse sequence: cell array of pulses (structures) and
 %                    delays (µs); or the name of a predefined experiment,
-%                    which sets the sequence and its incrementation scheme:
-%                    '2pESEEM','3pESEEM','4pESEEM','HYSCORE','MimsENDOR',
-%                    'DaviesENDOR' (parameters tau, T, t1, t2, dt,
-%                    tp, tprf, and for ENDOR the RF range rfFreq = [min max])
-%     nPoints, Dim1, Dim2, ...   incrementation scheme (indirect dimensions)
+%                    which sets the sequence and its sweeps: '2pESEEM',
+%                    '3pESEEM','4pESEEM','HYSCORE','MimsENDOR','DaviesENDOR'
+%                    (parameters tau, T, t1, t2, dt, nPoints, tp, tprf, and
+%                    for ENDOR the RF range rfFreq = [min max])
 %     Pathways       coherence pathway selection: 'all' (default), 'echo'
 %                    (echoes within the detection window), a string of
 %                    electron coherence orders per pulse ('+0-', 'c' = + or
@@ -41,6 +40,17 @@
 %     ResonatorMode
 %     SampleFrame, MolFrame, CrystalSymmetry, SampleRotation (powder by
 %     default; Exp.MolFrame = [0 0 0] for a single orientation)
+%
+%  Sweeps: to sweep a delay, a pulse field or Exp.rfFreq, give an array of
+%     values instead of a number. All swept arrays must have the same size,
+%     which is the size of the output. Use vectors for one dimension, and
+%     arrays from ndgrid for several:
+%        tau = 0.1:0.01:5;
+%        Exp.Sequence = {p90 tau p180 tau};
+%        [t1,t2] = ndgrid(0.1:0.02:2,0.1:0.02:2);
+%        Exp.Sequence = {p90 0.1 p90 t1 p180 t2 p90 0.1};
+%     Pulse fields with several numbers need a cell array with one cell per
+%     point, e.g. Frequency = {[10 20] [20 30]} for two bands.
 %
 %  Pulse fields: Flip, tp (0 or absent: ideal pulse), Phase, Type,
 %     Frequency (MHz, or [start end] for chirps), Amplitude, Channel ('mw'
@@ -78,9 +88,12 @@
 %     Window, ZeroFillFactor, Verbosity
 %
 %  Outputs:
-%     x       axis of each indirect dimension (values of the first
-%             parameter listed in Exp.DimN), and the transient time axis
-%     S       simulated signal, dimensions [Dim1, Dim2, ..., transient
+%     x       axis of each swept dimension, and the transient time axis. The
+%             axis of a swept dimension has the values of Exp.rfFreq or of
+%             the first delay or pulse field in Exp.Sequence that changes
+%             along this dimension only, or the point numbers if there is
+%             none
+%     S       simulated signal, dimensions [swept dimensions, transient
 %             time, detection operator], singletons removed; with
 %             Opt.separate = 'pathways', the pathways (rows of
 %             info.Pathways) are an additional first dimension
@@ -180,8 +193,14 @@ end
 obsoleteFields = {'Flip','Phase','tp','t','Inc'};
 for index = 1:numel(obsoleteFields)
   if isfield(Exp,obsoleteFields{index}) && ~(ischar(Exp.Sequence) && strcmp(obsoleteFields{index},'tp'))
-    error('Exp.%s is no longer supported, define pulses and delays in Exp.Sequence and increments in Exp.Dim1, Exp.Dim2 instead.',obsoleteFields{index});
+    error('Exp.%s is no longer supported, define pulses and delays in Exp.Sequence instead, with arrays of values for sweeps.',obsoleteFields{index});
   end
+end
+dimFields = regexp(fieldnames(Exp),'^Dim\d*$','match','once');
+dimFields = dimFields(~cellfun(@isempty,dimFields));
+if ~isempty(dimFields)
+  error(['Exp.%s is no longer supported. To sweep a delay or a pulse field, give an array of values instead of a number, ' ...
+    'e.g. tau = 0.1:0.01:2; Exp.Sequence = {p90 tau p180 tau}. For several dimensions, use arrays from ndgrid.'],dimFields{1});
 end
 if isfield(Exp,'ExciteWidth')
   error(['Exp.ExciteWidth is no longer supported. Use finite pulses for orientation selection ' ...
@@ -264,7 +283,7 @@ if highSpin && Opt.IdealPulses
 end
 
 % Predefined experiments expand into user-defined experiments
-% (pulse sequence and incrementation scheme)
+% (pulse sequence with swept delays or RF frequency)
 if ischar(Exp.Sequence) || isstring(Exp.Sequence)
   Exp.Sequence = char(Exp.Sequence);
   Exp = sf_predefinedexperiments(Exp);
@@ -272,9 +291,10 @@ if ischar(Exp.Sequence) || isstring(Exp.Sequence)
 end
 
 % Pulse program: pulses, delays and indirect dimensions. From here on,
-% Exp.Sequence, Exp.nPoints and Exp.Dim1, Exp.Dim2, ... are not read anymore.
+% Exp.Sequence and Exp.rfFreq are not read anymore.
 Program = sf_pulseprogram(Exp);
 nPulses = numel(Program.Pulses);
+logDimensions(Program);
 
 if highSpin
   checkHighSpinPulses(Program);
@@ -658,6 +678,14 @@ end
 % Total orientation weight 1
 Exp.OriWeights = Exp.OriWeights/sum(Exp.OriWeights);
 
+if any(Sys.lwEndor>0)
+  for C = Sim.Program.Coupled
+    if strcmp(C.type,'rfCarrier') || (strcmp(C.field,'Frequency') && Sim.Program.isRF(C.index))
+      error('Sys.lwEndor needs RF frequencies that change along one dimension only, or as a sum over the dimensions.');
+    end
+  end
+end
+
 if subspaceEngine
   [y_out,info] = sf_engine_subspace(Sys,Exp,Opt,Sim,Orientations);
 else
@@ -889,6 +917,25 @@ end
 end
 
 %===============================================================================
+% logDimensions  Log what changes along each indirect dimension
+%
+%   logDimensions(Program)
+%
+%   Input:
+%     Program  pulse program, see sf_pulseprogram; uses Dims, Coupled
+%
+%   Output:
+%     none; prints one line per dimension at log level 1
+function logDimensions(Program)
+if logmsg<1, return; end
+for d = 1:numel(Program.Dims)
+  isCoupled = arrayfun(@(C) any(C.dims==d),Program.Coupled);
+  names = unique([{Program.Dims(d).Changes.name} {Program.Coupled(isCoupled).name}],'stable');
+  logmsg(1,'  dimension %d: %d points, %s',d,Program.Dims(d).nPoints,strjoin(names,', '));
+end
+end
+
+%===============================================================================
 % rfFrequencyDims  Find the indirect dimensions that sweep an RF frequency
 %
 %   d = rfFrequencyDims(Program)
@@ -897,9 +944,9 @@ end
 %     Program  pulse program, see sf_pulseprogram
 %
 %   Output:
-%     d    indices of the dimensions whose first parameter is an RF
-%          frequency: the RF carrier frequency ('rfFreq') or the frequency
-%          of an RF pulse ('pN.Frequency'); empty if there are none
+%     d    indices of the dimensions whose first changed quantity
+%          (Changes(1)) is an RF frequency: the RF carrier frequency or the
+%          frequency of an RF pulse; empty if there are none
 function d = rfFrequencyDims(Program)
 d = [];
 for k = 1:numel(Program.Dims)
@@ -1016,10 +1063,11 @@ end
 %   lines.
 %
 %   Input:
-%     y       signal, dimensions [Dim1, Dim2, ..., transient time,
+%     y       signal, dimensions [indirect dimensions, transient time,
 %             detection operator], singletons removed
 %     Dims    indirect dimensions, see sf_pulseprogram
-%     d       index of the RF frequency dimension
+%     d       index of the RF frequency dimension, from rfFrequencyDims; its
+%             first changed quantity gives the spacing of the RF frequencies
 %     fwhmGL  [Gaussian Lorentzian] FWHM (MHz), from Sys.lwEndor
 %
 %   Output:
@@ -1027,9 +1075,9 @@ end
 function y = endorBroadening(y,Dims,d,fwhmGL)
 n = Dims(d).nPoints;
 if n<2, return; end
-steps = diff(Dims(d).axis);
+steps = diff(Dims(d).Changes(1).values);
 if any(abs(steps-steps(1))>1e-6*abs(steps(1)))
-  error('Sys.lwEndor needs equally spaced RF frequencies in Exp.Dim%d.',d);
+  error('Sys.lwEndor needs equally spaced RF frequencies, but those along dimension %d are not.',d);
 end
 df = abs(steps(1));
 if df==0, return; end  % all points at the same RF frequency
@@ -1057,14 +1105,16 @@ end
 %   info = processSignal(x,data,Program,Opt,decayAdded,info)
 %
 %   Applies baseline correction, apodization and Fourier transform to
-%   single-point signals along one or two delay dimensions. For 1D RF
-%   frequency sweeps (ENDOR), the signal is returned as the spectrum. For
-%   all other signals, info is returned unchanged.
+%   single-point signals along one or two dimensions that only change delays,
+%   with the first one in even steps. For 1D RF frequency sweeps (ENDOR), the
+%   signal is returned as the spectrum. For all other signals, also if a
+%   delay is not a sum of changes along the two dimensions, info is returned
+%   unchanged.
 %
 %   Input:
 %     x           axis, or cell array of axes
 %     data        simulated signal
-%     Program     pulse program, see sf_pulseprogram; uses Dims, isRF
+%     Program     pulse program, see sf_pulseprogram; uses Dims, Coupled, isRF
 %     Opt         options; uses Window, ZeroFillFactor
 %     decayAdded  true if the signal contains relaxation decays, which
 %                 are then removed by the baseline correction
@@ -1086,13 +1136,13 @@ if ~isempty(rfFrequencyDims(Program)) && nDims==1
   info.fd = data;
   return
 end
-if numel(x)~=nDims || nDims>2, return; end
+if numel(x)~=nDims || nDims>2 || ~isempty(Program.Coupled), return; end
 % all dimensions must be linear delay increments
 dt = zeros(1,nDims);
 for d = 1:nDims
   Changes = Dims(d).Changes;
   dt(d) = Changes(1).step;
-  if ~all(startsWith({Changes.target},'d')) || isnan(dt(d)), return; end
+  if ~all(strcmp({Changes.type},'delay')) || isnan(dt(d)), return; end
 end
 if size(data,1)>1 && nDims==1, return; end  % separate components
 td = data;
@@ -1359,7 +1409,9 @@ xl = repmat({'t (µs)'},1,max(nAx,2));
 for d = 1:min(numel(Program.Dims),nAx)
   label = Program.Dims(d).label;
   C = Program.Dims(d).Changes(1);
-  if strcmp(C.type,'rfCarrier')
+  if strcmp(label,'point number')
+    xl{d} = label;
+  elseif strcmp(C.type,'rfCarrier')
     % carrier values: the RF frequency, unless an RF pulse has an offset
     if any(cellfun(@(P) any(P.Frequency~=0),Program.Pulses(Program.isRF)))
       xl{d} = 'RF carrier frequency (MHz)';
@@ -1380,8 +1432,6 @@ for d = 1:min(numel(Program.Dims),nAx)
     else
       xl{d} = sprintf('%s frequency (MHz)',channel);
     end
-  elseif label(1)=='d'
-    xl{d} = sprintf('%s (µs)',label);
   else
     xl{d} = label;
   end
@@ -1396,7 +1446,7 @@ end
 %   RF pulses follow the same rule as microwave pulses: their frequency is
 %   the carrier Exp.rfFreq plus the offset Pulse.Frequency, or, without
 %   Exp.rfFreq, the absolute Pulse.Frequency. The frequency of each RF
-%   pulse must be positive at all points of the incrementation scheme.
+%   pulse must be positive at all points of the sweeps.
 %
 %   Input:
 %     Program  pulse program, see sf_pulseprogram
@@ -1406,30 +1456,20 @@ end
 function checkRFFrequencies(Program)
 
 for iP = find(Program.isRF)
-  % Lowest frequency over all points: for each band edge ([start end]), the
-  % changes add up over the parameters of a dimension at each point, and the
-  % smallest changes add up over the dimensions
   Frequency = Program.Pulses{iP}.Frequency;
   if Program.rfCarrier==0 && all(Frequency==0)
     error(['Without Exp.rfFreq, the frequencies of RF pulses are absolute: ' ...
       'give a positive Pulse.Frequency (in MHz) for every RF pulse, or give Exp.rfFreq.']);
   end
-  lowest = Program.rfCarrier + Frequency;
-  for Dim = Program.Dims
-    change = zeros(Dim.nPoints,2);
-    for C = Dim.Changes
-      if strcmp(C.type,'rfCarrier')
-        change = change + C.values;
-      elseif strcmp(C.field,'Frequency') && C.index==iP
-        edges = C.element;
-        if isempty(edges), edges = 1:2; end
-        change(:,edges) = change(:,edges) + C.values;
-      end
-    end
-    lowest = lowest + min(change,[],1);
+  % Lowest frequency of the band edges [start end] over all points
+  lowest = Inf;
+  for edge = 1:2
+    nu = Program.rfCarrier + sf_gridchange(Program,'rfCarrier',[]) + ...
+      Frequency(edge) + sf_gridchange(Program,'pulse',iP,'Frequency',edge);
+    lowest = min(lowest,min(nu,[],'all'));
   end
-  if ~(min(lowest)>0)
-    error('RF pulse p%d: its frequency must be positive, but it reaches %g MHz.',iP,min(lowest));
+  if ~(lowest>0)
+    error('Pulse %d: the frequency of an RF pulse must be positive, but it reaches %g MHz.',iP,lowest);
   end
 end
 

@@ -36,15 +36,12 @@ B2H = 0.5/(2*0.04258);  % mT, pi pulse of 2 µs for a bare proton
 Sys = struct('Nucs','1H,1H','A',[2; 2.02]);
 ExpA = Exp;
 ExpA.Sequence = {p90 0.25 p90 0 struct('Channel','rf','tp',10,'B2',B2H/5) 0.1 p90 0.25};
-ExpA.rfFreq = 13.9;  % MHz
-ExpA.Dim1 = {'rfFreq',0.02};
-ExpA.nPoints = 61;
+ExpA.rfFreq = 13.9 + (0:60)*0.02;  % MHz
 ok(1) = compareEngines(Sys,ExpA,1e-2);
 
 % short RF pulse
 ExpA.Sequence{5} = struct('Channel','rf','tp',1.5,'Flip',pi);
-ExpA.rfFreq = 13;  % MHz
-ExpA.Dim1 = {'rfFreq',0.05};
+ExpA.rfFreq = 13 + (0:60)*0.05;  % MHz
 ok(2) = compareEngines(Sys,ExpA,1e-2);
 
 % two 19F with a nuclear-nuclear coupling
@@ -52,9 +49,7 @@ Sys = struct('Nucs','19F,19F','A',[1 1 2; 1.2 1.2 2.4],'nn',0.05);
 ExpF = Exp;
 ExpF.MolFrame = [0 0.4 0];
 ExpF.Sequence = {p90 0.3 p90 0 struct('Channel','rf','tp',10,'B2',B2H/5) 0.1 p90 0.3};
-ExpF.rfFreq = 12.4;  % MHz
-ExpF.Dim1 = {'rfFreq',0.02};
-ExpF.nPoints = 61;
+ExpF.rfFreq = 12.4 + (0:60)*0.02;  % MHz
 ok(3) = compareEngines(Sys,ExpF,2e-3);
 
 % 2H with small Q
@@ -62,16 +57,13 @@ Sys = struct('Nucs','2H','A',[-0.3 -0.3 0.6],'Q',[-1 -1 2]*0.02);
 ExpD = Exp;
 ExpD.MolFrame = [0 0.5 0];
 ExpD.Sequence = {p90 0.4 p90 0 struct('Channel','rf','tp',20,'Flip',pi) 0.1 p90 0.4};
-ExpD.rfFreq = 1.75;  % MHz
-ExpD.Dim1 = {'rfFreq',0.01};
-ExpD.nPoints = 61;
+ExpD.rfFreq = 1.75 + (0:60)*0.01;  % MHz
 ok(4) = compareEngines(Sys,ExpD,1e-3);
 
 % 2H with larger Q, weaker RF pulse: isolated transitions
 Sys.Q = [-1 -1 2]*0.4;
 ExpD.Sequence{5}.tp = 40;  % µs
-ExpD.rfFreq = 2.9;  % MHz
-ExpD.Dim1 = {'rfFreq',0.02};
+ExpD.rfFreq = 2.9 + (0:60)*0.02;  % MHz
 ok(5) = compareEngines(Sys,ExpD,3e-3);
 
 % 14N with deep ESEEM
@@ -79,9 +71,7 @@ Sys = struct('Nucs','14N','A',[2 2 3],'Q',[-1 -1 2]*0.8);
 ExpN = Exp;
 ExpN.MolFrame = [0 0.7 0];
 ExpN.Sequence = {p90 0.2 p90 0 struct('Channel','rf','tp',20,'B2',B2H/8) 0.1 p90 0.2};
-ExpN.rfFreq = 0.5;  % MHz
-ExpN.Dim1 = {'rfFreq',0.1};
-ExpN.nPoints = 51;
+ExpN.rfFreq = 0.5 + (0:50)*0.1;  % MHz
 ok(6) = compareEngines(Sys,ExpN,0.1);
 
 end
@@ -96,17 +86,17 @@ if isfield(Eoff.Sequence{5},'B2')
 else
   Eoff.Sequence{5}.Flip = 0;
 end
-Eoff.nPoints = 1;
+Eoff.rfFreq = Exp.rfFreq(1:2);  % the same echo at all RF frequencies
 ok = true;
 for enh = [false true]
   Opt = struct('Method','fullspace','rfEnhancement',enh);
   [~,y2] = saffron(Sys,Exp,Opt);
   [~,y2off] = saffron(Sys,Eoff,Opt);
-  endor2 = real(y2off-y2);
+  endor2 = real(y2off(1)-y2);
   Opt.Method = 'subspace';
   [~,y1] = saffron(Sys,Exp,Opt);
   [~,y1off] = saffron(Sys,Eoff,Opt);
-  endor1 = real(y1off-y1);
+  endor1 = real(y1off(1)-y1);
   ok = ok && areequal(endor1,endor2,tol*max(abs(endor2)),'abs');
 end
 end

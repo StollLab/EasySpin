@@ -16,7 +16,12 @@ Pulse.Qcrit = 7;
 Pulse.tp = 0.2;  % µs
 Pulse.Frequency = 1000* [-0.1 0.1];  % MHz
 
-Exp.Sequence = {Pulse 0.5 Pulse};
+[trise,Qcrit] = ndgrid(0.015+(0:2)*0.05,7+(0:2)*0.05);
+Pulse1 = Pulse;
+Pulse1.trise = trise;  % µs
+Pulse2 = Pulse;
+Pulse2.Qcrit = Qcrit;
+Exp.Sequence = {Pulse1 0.5 Pulse2};
 Opt.IntTimeStep = 0.0001; % µs
 Exp.mwFreq = 33.5;  % GHz
 Exp.Field = mhz2mt(33500);  % mT, resonance field for g = gfree
@@ -25,9 +30,6 @@ Exp.DetWindow = 'sequence';
 Exp.DetTimeStep = 1e-4;  % µs
 Exp.DetPhase = 0;
 
-Exp.nPoints = [3 3];
-Exp.Dim1 = {'p1.trise' 0.05};
-Exp.Dim2 = {'p2.Qcrit' 0.05};
 
 % Options ---------------------------
 Exp.DetOperator = {'z1'};

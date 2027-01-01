@@ -33,7 +33,7 @@ This user guide explains how to simulate pulse EPR experiments such as ESEEM, HY
 </p>
 
 <p>
-<a class="esf" href="saffron.html">saffron</a> has a number of common experiments built in. You can also define your own experiment: a pulse sequence (the pulses and the delays between them) together with an incrementation scheme (which delays or pulse parameters change from one data point to the next).
+<a class="esf" href="saffron.html">saffron</a> has a number of common experiments built in. You can also define your own experiment, by giving the pulse sequence (the pulses and the delays between them) and the values of the delays or pulse parameters that change from one data point to the next.
 </p>
 
 <p>
@@ -230,8 +230,7 @@ If you don't give <code>Exp.mwFreq</code>, the pulses are centered on the pure E
 </a>
 
 <p>
-<a class="esf" href="saffron.html">saffron</a> allows you to define your own experiment. For this, you need to provide full details about pulses, delays and incrementation.
-An experiment is specified in two parts: the pulse sequence and the incrementation scheme. Together, they fully specify the experiment.
+<a class="esf" href="saffron.html">saffron</a> allows you to define your own experiment. For this, you need to provide full details about the pulses and delays, including the values of the delays that change from one data point to the next.
 </p>
 
 <p>
@@ -247,7 +246,7 @@ p90.Flip = pi/2;
 p180.Flip = pi;
 
 % Two-pulse echo sequence with ideal pulses
-tau = 0.1; % start value for tau
+tau = 0.1; % µs
 Exp.Sequence = {p90 tau p180 tau};  % 90&deg; - tau - 180&deg; - tau
 </pre>
 
@@ -264,9 +263,9 @@ p180real.Flip = pi;   % flip angle
 p180real.tp = 0.02;   % length of pulse in microseconds
 
 % HYSCORE sequence with rectangular pulses
-tau = 0.1; % length of first interpulse delay in microseconds
-t1 = 0;    % start value for t1
-t2 = 0;    % start value for t2
+tau = 0.1; % first and last interpulse delay, in microseconds
+t1 = 0.2;  % second delay, in microseconds
+t2 = 0.3;  % third delay, in microseconds
 
 Exp.Sequence = {p90real tau p90real t1 p180real t2 p90real tau};   % 90&deg; - tau - 90&deg; - t1 - 180&deg; - t2 - 90&deg; - tau
 </pre>
@@ -288,57 +287,46 @@ p180real.Phase = pi;   % set phase to -x
 </pre>
 
 <p>
-This defines the pulse sequence. Next, we need to define the incrementation scheme.
-This includes specifying which delays are incremented or decremented, and along which dimension of the data.
-For this, use the field <code>Exp.Dim1</code> for a one-dimensional experiment, or <code>Exp.Dim1</code> and <code>Exp.Dim2</code> for a two-dimensional experiment.
-Each entry first has a character array that identifies the delay you want to change, which is followed by the size of the increment for each step in microseconds.
-For delays, the character array has the form <code>'dx'</code>, where <code>d</code> stands for 'delay' and <code>x</code> is the index of the delay, e.g. <code>'d1'</code> is the first delay in <code>Exp.Sequence</code>.
-Here are a few examples:
-</p>
-
-<pre class="matlab">
-% One-dimensional experiment:
-Exp.Dim1 = {'d1' 0.01}; % increment the first delay by 10 ns each step
-
-% Two-dimensional experiment:
-Exp.Dim1 = {'d2' 0.01}; % increment 2nd delay by 10 ns along the 1st dimension
-Exp.Dim2 = {'d3' 0.02}; % increment 3rd delay by 20 ns along the 2nd dimension
-</pre>
-
-<p>
-It is also possible to change two or more delays within one dimension:
-</p>
-
-<pre class="matlab">
-% Increment two delays equally:
-Exp.Dim1 = {'d1,d2' 0.01}; % increment the 1st and 2nd delay by 10 ns
-
-% Increment two delays with different steps:
-Exp.Dim1 = {'d1' 0.01; 'd2' 0.03};
-</pre>
-
-<p>
-If you want to decrement a delay instead of incrementing it, use negative signs. For example, the following gives a one-dimensional incrementation scheme where the second delay is incremented and the third one is decremented at the same time. This gives an experiment of constant length.
-</p>
-
-<pre class="matlab">
-Exp.Dim1 = {'d2' 0.01; 'd3' -0.01};    % combination of increment and decrement
-</pre>
-
-<p>
-Keep in mind that the starting values (the first data points) are always the ones given in <code>Exp.Sequence</code>. Pulse parameters, such as flip angles, phases and lengths, can be changed along the indirect dimensions in the same way (see <a href="userguide_saffron_propagation.html#indirect_dimensions">part II</a> and the <a href="saffron.html#indirect_dimensions">reference page</a>).
+<code>Exp.Sequence</code> contains a copy of the pulses and delays. If you change a variable such as <code>p90</code> or <code>tau</code> later, define <code>Exp.Sequence</code> again.
 </p>
 
 <p>
-The last thing that is missing is to tell <a class="esf" href="saffron.html">saffron</a> the number of data points along each indirect dimension.
-This is done with <code>Exp.nPoints</code>. For a two-dimensional experiment, the points of both dimensions must be specified:
+So far, all delays are fixed. To sweep a delay, give an array of values instead of a single number. If the same variable appears several times in the sequence, all these delays change together:
 </p>
 
 <pre class="matlab">
-Exp.nPoints = 200;        % for 1D experiments
-Exp.nPoints = [200 200];  % for 2D experiments with equal dimensions
-Exp.nPoints = [200 100];  % for 2D experiments with unequal dimensions
+tau = 0.1:0.01:2;                       % swept delay, µs
+Exp.Sequence = {p90 tau p180 tau};      % two-pulse ESEEM
 </pre>
+
+<p>
+You can calculate one delay from another. In the following sequence, the second pulse moves, while the time between the first and the third pulse stays constant:
+</p>
+
+<pre class="matlab">
+t1 = 0.1:0.01:0.9;                      % µs
+t2 = 1 - t1;
+Exp.Sequence = {p90 t1 p180 t2 p180 0.5};
+</pre>
+
+<p>
+For a two-dimensional experiment, generate the arrays with Matlab's function <code>ndgrid</code>. Its first argument gives the values along the first dimension of the data, and its second argument those along the second dimension:
+</p>
+
+<pre class="matlab">
+tau = 0.1;                                          % fixed, µs
+[t1,t2] = ndgrid(0.1:0.01:2,0.1:0.02:3);            % swept, µs
+Exp.Sequence = {p90 tau p90 t1 p180 t2 p90 tau};    % HYSCORE
+</pre>
+
+<p>
+All swept arrays must have the same size, which is the size of the simulated data. Here, this is 191x146: <code>t1</code> has 191 values, and <code>t2</code> has 146. The first output of <a class="esf" href="saffron.html">saffron</a> contains the axes, here the values of t<sub>1</sub> and t<sub>2</sub>.
+</p>
+
+<p>
+Pulse parameters, such as flip angles, phases and lengths, can be swept in the same way (see <a href="userguide_saffron_propagation.html#indirect_dimensions">part II</a> and the <a href="saffron.html#indirect_dimensions">reference page</a>).
+</p>
+
 
 <p>
 A pulse sequence produces many signals at the same time: echoes and free induction decays from different coherence transfer pathways. To keep only the signal you are interested in, select the pathways with <code>Exp.Pathways</code>: one character per pulse, giving the electron coherence order after the pulse (<code>'+'</code>, <code>'-'</code>, <code>'0'</code>). The last one must be <code>'-'</code>, the detected coherence.
@@ -367,19 +355,15 @@ Sys.S = 1/2;
 Sys.Nucs = '1H';
 Sys.A_ = [5 2];
 
-% Experiment: pulse sequence ...
-p90.Flip = pi/2; % by providing only a flip angle, pulses are ideal
-tau = 0.4;
+% Experiment
+p90.Flip = pi/2;        % by providing only a flip angle, pulses are ideal
+tau = 0.4;              % fixed delay, µs
+T = (0:511)*0.1;        % swept delay, 512 points with steps of 100 ns
 
 Exp.Field = 350;
-Exp.Sequence = {p90 tau p90 0 p90 tau}; % three-pulse sequence, the
-                                        % starting value for the 2nd delay is 0
+Exp.Sequence = {p90 tau p90 T p90 tau}; % three-pulse sequence
 Exp.Pathways = '+0-';                   % stimulated echo
 Exp.DetPhase = -pi/2;                   % detection phase for a real, positive echo
-
-% ... and incrementation scheme
-Exp.nPoints = 512;      % 512 data points
-Exp.Dim1 = {'d2' 0.1};  % increment 2nd delay by 100 ns
 
 saffron(Sys,Exp);
 </pre>
@@ -389,7 +373,11 @@ A predefined experiment is a shortcut for such a user-defined experiment. <a cla
 </p>
 
 <pre class="matlab">
-Exp.Sequence = '3pESEEM'; Exp.tau = 0.4; Exp.dt = 0.1;
+clear Exp                        % remove the fields of the user-defined experiment
+Exp.Field = 350;
+Exp.Sequence = '3pESEEM';
+Exp.tau = 0.4;
+Exp.dt = 0.1;
 [~,~,info] = saffron(Sys,Exp);
 ExpCustom = rmfield(info.Exp,'predefinedExp');   % the equivalent user-defined experiment
 </pre>
@@ -470,7 +458,7 @@ Sys.T2 = 2; % adds transverse relaxation (phase memory time)
 </pre>
 
 <p>
-Transition-selective relaxation times (matrices in <code>Sys.T1</code>, <code>Sys.T2</code>) and relaxation during selected elements of the sequence need the <em>full-space</em> method, which <code>saffron</code> then uses (see <a href="userguide_saffron_propagation.html#relaxation_times">part II</a>).
+Transition-selective relaxation times (matrices in <code>Sys.T1</code>, <code>Sys.T2</code>) and relaxation during pulses need the <em>full-space</em> method. <code>saffron</code> uses it automatically for transition-selective relaxation times and for relaxation during shaped pulses (see <a href="userguide_saffron_propagation.html#relaxation_times">part II</a>).
 </p>
 
 <!-- ============================================================= -->

@@ -17,9 +17,9 @@ p180 = struct('Flip',pi,'tp',0.032);  % µs
 tau = 0.3;  % µs
 Exp.Field = 340;  % mT
 Exp.mwFreq = Exp.Field*gfree*bmagn/planck/1e12;  % on resonance, GHz
-Exp.Sequence = {p90 tau p180 tau};
-Exp.Dim1 = {'d1,d2' 0.016};
-Exp.nPoints = 16;
+nPoints = 16;
+t = tau + (0:nPoints-1)*0.016;  % µs
+Exp.Sequence = {p90 t p180 t};
 Opt.Method = 'subspace';
 Opt.GridSize = 7;
 
@@ -33,9 +33,8 @@ end
 Opt.Binning = false;
 
 % free induction decay from a short to a long time after the pulse
-ExpF = rmfield(Exp,{'Sequence','Dim1'});
-ExpF.Sequence = {p90 0};
-ExpF.Dim1 = {'d1' 0.01};
+ExpF = Exp;
+ExpF.Sequence = {p90 (0:nPoints-1)*0.01};
 yF = simulate(Sys,ExpF,Opt,'-');
 OptTight = Opt;
 OptTight.OffsetTolerance = 1e-10;
@@ -48,7 +47,7 @@ ok(3) = max(abs(yF))>1e-3 && areequal(yF,yTight,1e-5,'rel');
 SysZ = Sys;
 SysZ.lwAnisoG = [0 0 60];  % MHz
 ExpZ = Exp;
-ExpZ.nPoints = 4;
+ExpZ.Sequence = {p90 t(1:4) p180 t(1:4)};
 [yAll,infoAll] = simulate(SysZ,ExpZ,Opt,'all');
 [yEcho,infoEcho] = simulate(SysZ,ExpZ,Opt,'+-');
 yOther = simulate(SysZ,ExpZ,Opt,'0-') + simulate(SysZ,ExpZ,Opt,'--');
@@ -57,17 +56,17 @@ ok(4) = areequal(yAll,yEcho+yOther,1e-5,'rel') && ...
 
 % only dephased pathways
 [y,info] = simulate(Sys,Exp,Opt,'--');
-ok(5) = all(y==0) && numel(y)==Exp.nPoints && info.nOffsets==1;
+ok(5) = all(y==0) && numel(y)==nPoints && info.nOffsets==1;
 rf = struct('Channel','rf','tp',5,'Flip',pi);
-ExpE = rmfield(Exp,{'Sequence','Dim1'});
-ExpE.rfFreq = 14;  % MHz
+ExpE = Exp;
+ExpE.rfFreq = 14 + (0:nPoints-1)*0.1;  % MHz
 ExpE.Sequence = {p90 tau p90 0 rf 0 p90 tau};
-ExpE.Dim1 = {'rfFreq' 0.1};
 [y,info] = simulate(Sys,ExpE,Opt,'-00-');
-ok(6) = all(y==0) && numel(y)==Exp.nPoints && info.nOffsets==1;
+ok(6) = all(y==0) && numel(y)==nPoints && info.nOffsets==1;
 
 % separate pathways of a transient
-ExpT = rmfield(Exp,{'Dim1','nPoints'});
+ExpT = Exp;
+ExpT.Sequence = {p90 tau p180 tau};
 ExpT.DetWindow = [-0.05 0.05];  % µs
 OptS = Opt;
 OptS.separate = 'pathways';

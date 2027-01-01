@@ -186,6 +186,11 @@ for iPoints = 1 : nPoints
       end
     end
     
+    % Changes that are not a sum over the dimensions
+    for iEvent = find(~cellfun(@isempty,Vary.CoupledLengths))
+      EventLengths(iEvent) = EventLengths(iEvent) + LoadfromArray(Vary.CoupledLengths{iEvent},DimensionIndices);
+    end
+
     % Load the pulse shapes corresponding to the current acquisition
     % point (their propagators are updated below if the shape changed)
     for iPulse = 1 : nPulses

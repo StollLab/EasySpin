@@ -47,11 +47,10 @@ ok(3) = areequal(yAll,(ySite1+ySite2)/2,1e-10,'rel');
 % echo of magnitude 1/2, as for the powder
 p90 = struct('Flip',pi/2);
 p180 = struct('Flip',pi);
-ExpT = rmfield(Exp,{'Sequence','tau','dt','CrystalSymmetry'});
+ExpT = rmfield(Exp,{'Sequence','tau','dt','nPoints','CrystalSymmetry'});
 ExpT.SampleFrame = [0 0 0];
-ExpT.Sequence = {p90 0.1 p180 0.1};
-ExpT.Dim1 = {'d1,d2' 0.02};
-ExpT.nPoints = 3;
+tau = 0.1 + (0:2)*0.02;  % µs
+ExpT.Sequence = {p90 tau p180 tau};
 ExpT.DetWindow = 0;
 ph = (0:3).'*pi/2;
 ExpT.PhaseCycle = [ph 0*ph -ph];

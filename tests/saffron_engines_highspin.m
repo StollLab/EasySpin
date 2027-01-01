@@ -33,8 +33,8 @@ for m = 1:numel(methods)
   ok(m,3) = throwsWith(@() saffron(SysE,E,O),'Qcrit'); %#ok<AGROW>
   E = Exp; p = rmfield(rect,'tp'); E.Sequence = {p 0.2};
   ok(m,4) = throwsWith(@() saffron(SysE,E,O),'ideal pulses'); %#ok<AGROW>
-  E = Exp; E.Sequence = {rect 0.2 rect 0.2}; E.Dim1 = {'p2.Flip' 0.1}; E.nPoints = 3;
-  ok(m,5) = throwsWith(@() saffron(SysE,E,O),'p2.Amplitude'); %#ok<AGROW>
+  E = Exp; p = rect; p.Flip = pi/2+(0:2)*0.1; E.Sequence = {rect 0.2 p 0.2};
+  ok(m,5) = throwsWith(@() saffron(SysE,E,O),'Flip is not accepted'); %#ok<AGROW>
   E = Exp; E.Sequence = '2pESEEM'; E.dt = 0.01; E.nPoints = 4;
   ok(m,6) = throwsWith(@() saffron(SysE,E,O),'Predefined experiments'); %#ok<AGROW>
   E = Exp; E.Sequence = {rect 0.2 rect 0.2};
@@ -48,9 +48,8 @@ ph = (0:3).'*pi/2;
 sel = [ph 0*ph -ph];  % echo pathway by phase cycle: first pulse in steps of 90°
 a90.tp = 0.06; a90.Amplitude = 2;  % µs, MHz
 a180.tp = 0.12; a180.Amplitude = 2;
-Exp.Sequence = {a90 0.15 a180 0.15};
-Exp.Dim1 = {'d1,d2' 0.02};
-Exp.nPoints = 3;
+tau = 0.15 + (0:2)*0.02;  % µs
+Exp.Sequence = {a90 tau a180 tau};
 Exp.DetPhase = -pi/2;
 for S = [1 3/2]
   Sys = SysE;
@@ -90,7 +89,7 @@ p90.Flip = pi/2;
 p180.Flip = pi;
 E = Exp;
 E.Field = unitconvert(Exp.mwFreq,'GHz->mT',gfree);
-E.Sequence = {p90 0.15 p180 0.15};
+E.Sequence = {p90 tau p180 tau};
 E.Pathways = 'echo';
 [~,y] = saffron(Sys12,E,struct('Method','subspace','Nuclei',1));
 ok(end+1) = areequal(y,0.5*ones(size(y)),1e-6,'abs');

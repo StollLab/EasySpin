@@ -95,9 +95,8 @@ end
 
 % Incremented delay, with each choice of binned dimensions
 E = Exp;
-E.Sequence = {p90f 0.1 p180f 0.1};
-E.Dim1 = {'d1,d2' 0.03};  % µs
-E.nPoints = 5;
+tau = 0.1 + (0:4)*0.03;  % µs
+E.Sequence = {p90f tau p180f tau};
 E.DetWindow = [-0.05 0.05];
 [xFull,yFull] = saffron(Sys,E,full);
 for binning = {[false false],[true false],[false true],[true true]}
@@ -116,9 +115,9 @@ ok(end+1) = isempty(info.binnedDims) && areequal(y,yFull,tol,'rel');
 % Pulse parameter as the indirect dimension (point by point), default time
 % step. The pulse frequency must not change the time axis.
 E = Exp;
-E.Sequence = {p90f 0.1 p180f 0.1};
-E.Dim1 = {'p2.Frequency' 10};  % MHz
-E.nPoints = 3;
+pSwept = p180f;
+pSwept.Frequency = (0:2)*10;  % MHz
+E.Sequence = {p90f 0.1 pSwept 0.1};
 E.DetWindow = [-0.05 0.05];
 yFull = saffron(Sys,E,full);
 ok(end+1) = areequal(saffron(Sys,E,sub),yFull,tol,'rel');

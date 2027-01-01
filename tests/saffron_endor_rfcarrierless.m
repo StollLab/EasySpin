@@ -20,32 +20,31 @@ Exp.MolFrame = [0 0.2 0];
 Exp.CrystalSymmetry = 1;
 Exp.Sequence = {p90 0.15 p90 0 rf 0 p90 0.15};
 Exp.Pathways = '+00-';
-Exp.nPoints = 61;
 c = 13;    % MHz, carrier
 f0 = 0.5;  % MHz, offset of the RF pulse from the carrier
 step = 0.05;  % MHz
+sweep = (0:60)*step;  % MHz
 
 ExpC = Exp;  % carrier sweep
-ExpC.rfFreq = c;
+ExpC.rfFreq = c + sweep;
 ExpC.Sequence{5}.Frequency = f0;
-ExpC.Dim1 = {'rfFreq' step};
 [xC,yC,infoC] = saffron(Sys,ExpC);
 
 ExpO = ExpC;  % offset sweep
-ExpO.Dim1 = {'p3.Frequency' step};
+ExpO.rfFreq = c;
+ExpO.Sequence{5}.Frequency = f0 + sweep;
 [xO,yO,infoO] = saffron(Sys,ExpO);
 
 ExpA = rmfield(ExpO,'rfFreq');  % absolute frequency, no carrier
-ExpA.Sequence{5}.Frequency = c + f0;
+ExpA.Sequence{5}.Frequency = c + f0 + sweep;
 [xA,yA,infoA] = saffron(Sys,ExpA);
 
 ok(1) = strcmp(infoC.Method,'subspace') && strcmp(infoO.Method,'subspace') && ...
   strcmp(infoA.Method,'subspace');
 ok(2) = areequal(yO,yC,1e-12,'rel') && areequal(yA,yC,1e-12,'rel') && ...
   any(abs(yC-yC(1))>0.01*abs(yC(1)));
-ok(3) = areequal(xC,c+step*(0:Exp.nPoints-1),1e-12,'abs') && ...
-  areequal(xO,f0+step*(0:Exp.nPoints-1),1e-12,'abs') && ...
-  areequal(xA,c+f0+step*(0:Exp.nPoints-1),1e-12,'abs');
+ok(3) = areequal(xC,c+sweep,1e-12,'abs') && areequal(xO,f0+sweep,1e-12,'abs') && ...
+  areequal(xA,c+f0+sweep,1e-12,'abs');
 
 % Full-space engine: carrier c plus offset and the absolute frequency give
 % the same RF field, and the same echo, if the absolute pulse has the phase
@@ -55,16 +54,14 @@ ok(3) = areequal(xC,c+step*(0:Exp.nPoints-1),1e-12,'abs') && ...
 ExpF = Exp;
 ExpF.mwFreq = 9.8;  % GHz
 ExpF.rfPhaseLocked = true;
-ExpF.nPoints = 3;
 ExpF.Sequence{5} = struct('Channel','rf','tp',2,'B2',0.5/(2*0.04258));  % pi pulse for a bare proton
 OptF.Method = 'fullspace';
 ExpF1 = ExpF;
 ExpF1.rfFreq = c;
-ExpF1.Sequence{5}.Frequency = 1.2;
-ExpF1.Dim1 = {'p3.Frequency' 0.1};
+ExpF1.Sequence{5}.Frequency = 1.2 + (0:2)*0.1;  % MHz
 [~,yF1] = saffron(Sys,ExpF1,OptF);
 ExpF2 = rmfield(ExpF1,'rfFreq');
-ExpF2.Sequence{5}.Frequency = c + 1.2;
+ExpF2.Sequence{5}.Frequency = c + 1.2 + (0:2)*0.1;
 tStart = ExpF.Sequence{2};  % µs, start of the RF pulse (ideal mw pulses)
 ExpF2.Sequence{5}.Phase = 2*pi*c*tStart;
 [~,yF2] = saffron(Sys,ExpF2,OptF);
@@ -156,45 +153,36 @@ yCycle = echo(Ec);
 ok(8) = areequal(yCycle,(yCarrier0+yCarrier)/2,1e-10,'rel');
 ok(9) = okRandomPhase;
 
-% The same sweeps with the values per point (a column), and with the
-% carrier sweep split into two lines whose changes add up
+% The same sweep with the values as a column
 ExpO2 = ExpO;
-ExpO2.Dim1 = {'p3.Frequency' step*(0:Exp.nPoints-1).'};
+ExpO2.Sequence{5}.Frequency = f0 + sweep.';
 [~,yO2] = saffron(Sys,ExpO2);
-ExpC2 = ExpC;
-ExpC2.Dim1 = {'rfFreq' step/2; 'rfFreq' step/2};
-[~,yC2] = saffron(Sys,ExpC2);
-ok(end+1) = areequal(yO2,yC,1e-12,'rel') && areequal(yC2,yC,1e-12,'rel');
+ok(end+1) = areequal(yO2,yC,1e-12,'rel');
 
 % Errors
-ExpSweepNoCarrier = rmfield(ExpC,'rfFreq');  % carrier sweep without carrier
+ExpSweepNoRF = ExpC;  % carrier sweep without RF pulse
+ExpSweepNoRF.Sequence(5) = [];
+ExpSweepNoRF.Pathways = '+0-';
 ExpNoFreq = rmfield(ExpO,'rfFreq');  % neither carrier nor pulse frequency
 ExpNoFreq.Sequence{5} = rmfield(ExpNoFreq.Sequence{5},'Frequency');
 ExpZero = ExpC;  % zero carrier
 ExpZero.rfFreq = 0;
-ExpVector = ExpC;  % range in a user-defined sequence
-ExpVector.rfFreq = [10 20];
 ExpNeg = ExpO;  % 13.5 MHz down to -16.5 MHz
-ExpNeg.Dim1 = {'p3.Frequency' -0.5};
+ExpNeg.Sequence{5}.Frequency = f0 - sweep*10;
 ExpChirp = rmfield(ExpO,'rfFreq');  % chirp with band edges moved by -0.5 MHz per step
-ExpChirp.Sequence{5}.Frequency = [5 6];
-ExpChirp.Dim1 = {'p3.Frequency' [-0.5 -0.5]};
+ExpChirp.Sequence{5}.Frequency = num2cell([5 6]-sweep.'*10,2);
 ExpEdge = ExpChirp;  % lower band edge moved by -0.2 MHz per step
-ExpEdge.Dim1 = {'p3.Frequency(1)' -0.2};
-ExpRow = ExpO;  % a row of values per point is read as band-edge steps
-ExpRow.Dim1 = {'p3.Frequency' step*(0:Exp.nPoints-1)};
+ExpEdge.Sequence{5}.Frequency = num2cell([5-sweep.'*4 6+0*sweep.'],2);
 ExpRange = struct('Field',350,'Sequence','MimsENDOR','tau',0.1,'Range',[10 20]);
 ExpRangeESEEM = struct('Field',350,'Sequence','3pESEEM','tau',0.1,'dt',0.01,'Range',[10 20]);
 ExpRfESEEM = struct('Field',350,'Sequence','3pESEEM','tau',0.1,'dt',0.01,'rfFreq',[10 20]);
 errorCases = {
-  ExpSweepNoCarrier, 'Exp.rfFreq (MHz) is needed'
+  ExpSweepNoRF,      'has no RF pulses'
   ExpNoFreq,         'Without Exp.rfFreq'
-  ExpZero,           'must be a single positive number'
-  ExpVector,         'must be a single positive number'
+  ExpZero,           'must be a positive number'
   ExpNeg,            'must be positive'
   ExpChirp,          'must be positive'
   ExpEdge,           'must be positive'
-  ExpRow,            'must be a step'
   ExpRange,          'Exp.Range is no longer supported'
   ExpRangeESEEM,     'Exp.Range is not a parameter'
   ExpRfESEEM,        'Exp.rfFreq cannot be used'

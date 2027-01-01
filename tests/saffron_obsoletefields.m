@@ -16,9 +16,9 @@ ExpPredefined.nPoints = 3;
 
 p90.Flip = pi/2;
 p180.Flip = pi;
-ExpCustom = rmfield(ExpPredefined,{'tau','dt'});
-ExpCustom.Sequence = {p90 0.1 p180 0.1};
-ExpCustom.Dim1 = {'d1,d2' 0.02};
+ExpCustom = rmfield(ExpPredefined,{'tau','dt','nPoints'});
+tau = 0.1 + (0:2)*0.02;  % µs
+ExpCustom.Sequence = {p90 tau p180 tau};
 
 obsoleteFields = {'Flip','Phase','tp','t','Inc'};
 for iField = 1:numel(obsoleteFields)

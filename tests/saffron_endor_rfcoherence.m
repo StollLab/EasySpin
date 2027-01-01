@@ -17,10 +17,8 @@ rf.Flip = pi;
 Exp.Field = 350;  % mT
 Exp.MolFrame = [0 0.3 0];
 Exp.CrystalSymmetry = 1;
-Exp.rfFreq = 12;  % MHz
+Exp.rfFreq = 12 + (0:40)*0.1;  % MHz
 Exp.Sequence = {p90 0.2 p90 0 rf 0 p90 0.2};
-Exp.nPoints = 41;
-Exp.Dim1 = {'rfFreq',0.1};
 
 % all pathways (default): error
 try

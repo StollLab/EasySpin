@@ -19,8 +19,8 @@ Exp.DetOperator = {'z1' '+1'};
 reference = saffron(Sys,Exp);
 
 Exp_ = Exp;
-Exp_.nPoints = 2;
-Exp_.Dim1 = {'p1.Flip' pi/4};
+p.Flip = [pi/2 3*pi/4];
+Exp_.Sequence = {p 0.5};
 Exp_.DetPhase = [pi pi];
 
 test1 = saffron(Sys,Exp_);

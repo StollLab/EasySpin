@@ -32,10 +32,8 @@ Exp.Field = 350;  % mT
 Exp.mwFreq = 9.8;  % GHz
 Exp.MolFrame = [0 0 0];
 Exp.CrystalSymmetry = 1;
-Exp.rfFreq = 13;  % MHz
+Exp.rfFreq = 13 + (0:20)*0.2;  % MHz
 Exp.Sequence = {p90 0.2 p90 0 rf 0.1 p90 0.2};
-Exp.nPoints = 21;
-Exp.Dim1 = {'rfFreq',0.2};
 Exp.Pathways = '+00-';
 Exp.DetPhase = -pi/2;
 
@@ -57,14 +55,12 @@ SysT.A = [-1 -1 5];  % MHz
 SysT.AFrame = [0 0.4 0];
 ExpT = Exp;
 ExpT.MolFrame = [0 0.7 0];
-ExpT.rfFreq = 11;  % MHz
-ExpT.nPoints = 41;
+ExpT.rfFreq = 11 + (0:40)*0.2;  % MHz
 ok(6) = compareEngines(SysT,ExpT,struct(),1e-3);
 ExpT.Sequence{5} = struct('Channel','rf','tp',2,'Flip',pi);
 ok(7) = compareEngines(SysT,ExpT,struct(),1e-3);
 ExpP = rmfield(ExpT,{'MolFrame','CrystalSymmetry'});
-ExpP.nPoints = 21;
-ExpP.Dim1 = {'rfFreq',0.4};
+ExpP.rfFreq = 11 + (0:20)*0.4;  % MHz
 ok(8) = compareEngines(SysT,ExpP,struct('GridSize',7),1e-3);
 
 % Davies ENDOR, selective microwave pulses
@@ -85,9 +81,7 @@ SysN.Q = [-1 -1 2]*0.8;  % MHz
 ExpN = ExpT;
 ExpN.MolFrame = [0 0 0];
 ExpN.Sequence{5} = struct('Channel','rf','tp',12,'B2',rf.B2/2);
-ExpN.rfFreq = 3;  % MHz
-ExpN.Dim1 = {'rfFreq',0.05};
-ExpN.nPoints = 51;
+ExpN.rfFreq = 3 + (0:50)*0.05;  % MHz
 ok(10) = compareEngines(SysN,ExpN,struct(),1e-2);
 
 end
@@ -95,7 +89,7 @@ end
 % ENDOR effects (reduction of the echo by the RF pulse) of both engines,
 % with and without hyperfine enhancement, agree within tol relative to the
 % largest ENDOR effect. The echo without RF field (B2 or Flip zero) is the
-% same at all RF frequencies, so a single point suffices.
+% same at all RF frequencies, so the first two points suffice.
 function [ok,x,y1,y1off,y2off,info1,info2] = compareEngines(Sys,Exp,Opt,tol)
 iRF = find(cellfun(@(p) isstruct(p) && isfield(p,'Channel'),Exp.Sequence));
 Eoff = Exp;
@@ -104,7 +98,7 @@ if isfield(Eoff.Sequence{iRF},'B2')
 else
   Eoff.Sequence{iRF}.Flip = 0;
 end
-Eoff.nPoints = 1;
+Eoff.rfFreq = Exp.rfFreq(1:2);
 ok = true;
 for enh = [false true]
   Opt.rfEnhancement = enh;
@@ -114,8 +108,10 @@ for enh = [false true]
   Opt.Method = 'fullspace';
   [~,y2,info2] = saffron(Sys,Exp,Opt);
   [~,y2off] = saffron(Sys,Eoff,Opt);
-  endor1 = real(y1off-y1);
-  endor2 = real(y2off-y2);
+  endor1 = real(y1off(1)-y1);
+  endor2 = real(y2off(1)-y2);
   ok = ok && areequal(endor1,endor2,tol*max(abs(endor2)),'abs');
 end
+y1off = y1off(1);
+y2off = y2off(1);
 end

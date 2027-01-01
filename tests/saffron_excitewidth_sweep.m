@@ -30,9 +30,7 @@ Sys.g = [2 2.1 2.2];
 Sys.Nucs = '1H';
 Sys.A = [2 2 5];  % MHz
 Sys.lwAnisoG = 10;  % MHz
-E = Exp;
-E.nPoints = 3;
-E.Dim1 = {'p1.tp,p2.tp' dtp};
+E = lengthen(Exp,(0:2)*dtp);
 [~,y] = saffron(Sys,E,Opt);
 for k = 1:3
   yRef(k) = saffron(Sys,lengthen(Exp,(k-1)*dtp),Opt); %#ok<AGROW>
@@ -40,15 +38,14 @@ end
 ok(1) = areequal(y,yRef,tol,'rel') && abs(yRef(3))<0.5*abs(yRef(1));
 
 % Two dimensions: incremented delay, pulse lengths
-E.nPoints = [4 3];
-E.Dim1 = {'d2' 0.05};
-E.Dim2 = {'p1.tp,p2.tp' dtp};
+[t,dtp2] = ndgrid(0.2+(0:3)*0.05,(0:2)*dtp);  % µs
+E = lengthen(Exp,dtp2);
+E.Sequence{4} = t;
 [~,y2] = saffron(Sys,E,Opt);
 yRef2 = zeros(4,3);
 for k = 1:3
   Ek = lengthen(Exp,(k-1)*dtp);
-  Ek.nPoints = 4;
-  Ek.Dim1 = E.Dim1;
+  Ek.Sequence{4} = t(:,1);
   [~,yk] = saffron(Sys,Ek,Opt);
   yRef2(:,k) = yk(:);
 end
@@ -59,8 +56,7 @@ E = Exp;
 E.Sequence{1}.tp = 0;
 E.Sequence{3}.tp = 0;
 Exp0 = E;
-E.nPoints = 2;
-E.Dim1 = {'p1.tp,p2.tp' dtp};
+E = lengthen(E,[0 dtp]);
 [~,y] = saffron(Sys,E,Opt);
 yRef = [saffron(Sys,Exp0,Opt) saffron(Sys,lengthen(Exp0,dtp),Opt)];
 ok(3) = areequal(y,yRef,tol,'rel');
@@ -69,9 +65,7 @@ ok(3) = areequal(y,yRef,tol,'rel');
 % 100 and 20 MHz
 Sys.Nucs = '1H,1H';
 Sys.A = [2 2 5; 30 30 40];  % MHz
-E = Exp;
-E.nPoints = 2;
-E.Dim1 = {'p1.tp,p2.tp' dtp};
+E = lengthen(Exp,[0 dtp]);
 [~,y] = saffron(Sys,E,Opt);
 yRef = [saffron(Sys,Exp,Opt) saffron(Sys,lengthen(Exp,dtp),Opt)];
 ok(4) = areequal(y,yRef,tol,'rel');
@@ -86,9 +80,7 @@ for phi = [0 2*pi/3 4*pi/3]
 end
 E = Exp;
 E.mwFreq = 9.24;  % GHz
-E.Sequence = {struct('Flip',pi/2,'tp',1/50) 0.3 struct('Flip',pi,'tp',1/50) 0.3};
-E.nPoints = 2;
-E.Dim1 = {'p1.tp,p2.tp' 1/11-1/50};
+E.Sequence = {struct('Flip',pi/2,'tp',[1/50 1/11]) 0.3 struct('Flip',pi,'tp',[1/50 1/11]) 0.3};
 OptG = struct('IdealPulses',true,'GridSize',31);
 [~,yAuto] = saffron(SysC3,E,OptG);
 OptG.GridSymmetry = 'Ci';
@@ -100,9 +92,8 @@ ok(5) = areequal(yAuto,yCi,3e-3,'rel');
 E = Exp;
 E.Field = 350;  % mT
 E.mwFreq = 9.9;  % GHz
-E.Sequence = {struct('Flip',pi/2,'tp',0.005) 0.1 struct('Flip',pi,'tp',0.005) 0.1};
-E.nPoints = 3;
-E.Dim1 = {'p1.tp,p2.tp' 0.05};
+tp = 0.005 + (0:2)*0.05;  % µs
+E.Sequence = {struct('Flip',pi/2,'tp',tp) 0.1 struct('Flip',pi,'tp',tp) 0.1};
 SysW = struct('g',2,'Nucs','1H','A',[2 2 5]);
 SysS = struct('g',2,'Nucs','1H,1H','A',[2 2 5; 60 60 60]);
 [~,yW] = saffron(SysW,E,Opt);
@@ -113,27 +104,25 @@ ok(7) = abs(yS(1))>0.1 && all(yS(2:3)==0);
 % ENDOR, no transition excited
 E.Sequence = {struct('Flip',pi/2,'tp',0.05) 0.2 struct('Flip',pi/2,'tp',0.05) 0.5 ...
   struct('Channel','rf','tp',10,'Flip',pi) 0.5 struct('Flip',pi/2,'tp',0.05) 0.2};
-E.rfFreq = 12;  % MHz
-E.Dim1 = {'rfFreq' 1};
+E.rfFreq = 12 + (0:2);  % MHz
 E.Pathways = '+00-';
 [~,yW] = saffron(SysW,E,Opt);
 [~,yS] = saffron(SysS,E,Opt);
 ok(8) = isequal(yW,zeros(1,3)) && isequal(yS,zeros(1,3));
 
 % Pulse lengths and flip angle
-E = Exp;
-E.nPoints = [3 2];
-E.Dim1 = {'p1.tp,p2.tp' dtp};
-E.Dim2 = {'p2.Flip' -pi/4};
+[dtp2,Flip] = ndgrid((0:2)*dtp,pi-[0 pi/4]);
+E = lengthen(Exp,dtp2);
+E.Sequence{3}.Flip = Flip;
 [~,y12] = saffron(Sys,E,Opt);
-E.nPoints = [2 3];
-[E.Dim1,E.Dim2] = deal(E.Dim2,E.Dim1);
+E = lengthen(Exp,dtp2.');
+E.Sequence{3}.Flip = Flip.';
 [~,y21] = saffron(Sys,E,Opt);
 ok(9) = areequal(y12,y21.',tol,'rel');
 
 end
 
-% Lengthen both pulses by dtp (µs)
+% Lengthen both pulses by dtp (µs), one value or one per point of a sweep
 function Exp = lengthen(Exp,dtp)
 Exp.Sequence{1}.tp = Exp.Sequence{1}.tp + dtp;
 Exp.Sequence{3}.tp = Exp.Sequence{3}.tp + dtp;

@@ -25,9 +25,8 @@ i180 = struct('Flip',pi);
 Sys = struct('Nucs','14N','A',[1.6 1.9 2.6],'AFrame',[0.3 0.5 0.2],'Q',[0.9 0.6]);
 Exp.Field = 324.9;  % mT
 Exp.mwFreq = mt2mhz(Exp.Field,gfree)/1e3;  % GHz
-Exp.Sequence = {p90 0.12 p90 0.1 p90 0.12};
-Exp.Dim1 = {'d2' 0.05};  % µs
-Exp.nPoints = 4;
+T = 0.1 + (0:3)*0.05;  % µs
+Exp.Sequence = {p90 0.12 p90 T p90 0.12};
 Exp.Pathways = '+0-';
 ok(1) = partialEqualsFull(Sys,Exp,GridOpt,1e-10);
 
@@ -36,9 +35,7 @@ ok(1) = partialEqualsFull(Sys,Exp,GridOpt,1e-10);
 Sys = struct('Nucs','2H','A',[-0.4 -0.4 0.9],'AFrame',[0 0.6 0.3],'Q',[0.2 0.1]);
 Exp = struct('Field',3390,'mwFreq',95);
 Exp.Sequence = {p90 0.3 p90 0 struct('Channel','rf','tp',4,'Flip',pi) 0.1 p90 0.3};
-Exp.rfFreq = 21.9;  % MHz
-Exp.Dim1 = {'rfFreq',0.2};
-Exp.nPoints = 3;
+Exp.rfFreq = 21.9 + (0:2)*0.2;  % MHz
 Exp.Pathways = '+00-';
 ok(2) = partialEqualsFull(Sys,Exp,GridOpt,1e-10);
 
@@ -46,9 +43,8 @@ ok(2) = partialEqualsFull(Sys,Exp,GridOpt,1e-10);
 Sys = struct('Nucs','19F,19F','A',[1 2 5; 0.5 -1 3],'AFrame',[0 0 0; 0.4 0.9 0.2],...
   'nn',[0.3 0.4 -0.7],'nnFrame',[0.2 0.6 0]);
 Exp = struct('Field',350,'mwFreq',9.81);
-Exp.Sequence = {i90 0.12 i180 0.12};
-Exp.Dim1 = {'d1,d2' 0.05};  % µs
-Exp.nPoints = 4;
+tau = 0.12 + (0:3)*0.05;  % µs
+Exp.Sequence = {i90 tau i180 tau};
 Exp.Pathways = '+-';
 ok(3) = partialEqualsFull(Sys,Exp,GridOpt,1e-10);
 
@@ -61,18 +57,15 @@ Sys.initState = {diag([0.6 0.3 0.1]) + 0.1*[0 -1i 0; 1i 0 -1i; 0 1i 0],'uncouple
 a90 = struct('tp',0.02,'Amplitude',6);  % µs, MHz
 a180 = struct('tp',0.04,'Amplitude',6);
 Exp = struct('Field',345,'mwFreq',9.5);
-Exp.Sequence = {a90 0.15 a180 0.15};
-Exp.Dim1 = {'d1,d2' 0.05};  % µs
-Exp.nPoints = 4;
+tau = 0.15 + (0:3)*0.05;  % µs
+Exp.Sequence = {a90 tau a180 tau};
 ok(4) = partialEqualsFull(Sys,Exp,GridOpt,1e-10,"none");
 
 % no partners: 1H without Q, with -Sz and with eigenstate populations,
 % 3p ESEEM with ideal pulses
 Sys = struct('g',[2.0 2.02 2.04],'Nucs','1H','A',[2 6],'AFrame',[0.5 0.3 0.7]);
 Exp = struct('Field',345,'mwFreq',9.81);
-Exp.Sequence = {i90 0.12 i90 0.1 i90 0.12};
-Exp.Dim1 = {'d2' 0.05};  % µs
-Exp.nPoints = 4;
+Exp.Sequence = {i90 0.12 i90 T i90 0.12};
 Exp.Pathways = '+0-';
 ok(5) = partialEqualsFull(Sys,Exp,GridOpt,1e-6,"none");
 Sys.initState = {[0.8 0.2],'eigen'};
@@ -94,9 +87,8 @@ Sys.initState = {eye(4)/4 + 0.4*(sop([1/2 1/2],'zx')-sop([1/2 1/2],'xz')),'uncou
 Exp = struct('Field',339,'mwFreq',9.5);
 b90 = struct('tp',0.01,'Amplitude',25);  % µs, MHz
 b180 = struct('tp',0.02,'Amplitude',25);
-Exp.Sequence = {b90 0.15 b180 0.15};
-Exp.Dim1 = {'d1,d2' 0.05};  % µs
-Exp.nPoints = 4;
+tau = 0.15 + (0:3)*0.05;  % µs
+Exp.Sequence = {b90 tau b180 tau};
 ok(9) = partialEqualsFull(Sys,Exp,GridOpt,1e-7);
 
 % both engines on the default grid (D2h for this system): with
@@ -105,9 +97,8 @@ ok(9) = partialEqualsFull(Sys,Exp,GridOpt,1e-7);
 Sys = struct('Nucs','14N','A',[1.6 1.9 2.6],'AFrame',[0.3 0.5 0.2],'Q',[0.9 0.6]);
 Exp = struct('Field',324.9);  % mT
 Exp.mwFreq = mt2mhz(Exp.Field,gfree)/1e3;  % GHz
-Exp.Sequence = {p90 0.12 p90 0.1 p90 0.12};
-Exp.Dim1 = {'d2' 0.05};  % µs
-Exp.nPoints = 6;
+T = 0.1 + (0:5)*0.05;  % µs
+Exp.Sequence = {p90 0.12 p90 T p90 0.12};
 Exp.Pathways = '+0-';
 O = struct('GridSize',7);
 O.Method = 'subspace';

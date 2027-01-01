@@ -42,13 +42,15 @@ sel2 = [ph 0*ph -ph];
 [ph1,ph3] = ndgrid((0:3)*pi/2,[0 pi]);
 sel3 = [ph1(:) 0*ph1(:) ph3(:) -ph1(:)-ph3(:)];
 
-E2 = Exp; E2.Dim1 = {'d1,d2' dt}; E2.nPoints = 32; E2.DetPhase = -pi/2;
-E3 = Exp; E3.Dim1 = {'d2' dt}; E3.nPoints = 32; E3.DetPhase = -pi/2;
-Exps = {E2 E3 E2 E3};
-Exps{1}.Sequence = {p90 tau p180 tau};
-Exps{2}.Sequence = {p90 tau p90 T p90 tau};
-Exps{3}.Sequence = {f90 tau f180 tau};
-Exps{4}.Sequence = {f90 tau f90 T f90 tau};
+t2p = tau + (0:31)*dt;  % µs
+t3p = T + (0:31)*dt;  % µs
+Exps = cell(1,4);
+[Exps{:}] = deal(Exp);
+for k = 1:4, Exps{k}.DetPhase = -pi/2; end
+Exps{1}.Sequence = {p90 t2p p180 t2p};
+Exps{2}.Sequence = {p90 tau p90 t3p p90 tau};
+Exps{3}.Sequence = {f90 t2p f180 t2p};
+Exps{4}.Sequence = {f90 tau f90 t3p f90 tau};
 PhaseCycles = {sel2 sel3 sel2 sel3};
 % ideal pulses: high-field approximation of the subspace engine (A^2/nu_e);
 % finite pulses: also the time step of the full-space engine
@@ -84,7 +86,7 @@ ok(end+1) = norm(imag(y0))/norm(y0) < 1e-12;
 % partners (finite pulses)
 Powder = rmfield(Exp,{'MolFrame','CrystalSymmetry'});
 EP{1} = Powder; EP{1}.Sequence = '2pESEEM'; EP{1}.dt = dt; EP{1}.nPoints = 16;
-EP{2} = Powder; EP{2}.Sequence = {f90 tau f180 tau}; EP{2}.Dim1 = {'d1,d2' dt}; EP{2}.nPoints = 16;
+EP{2} = Powder; EP{2}.Sequence = {f90 t2p(1:16) f180 t2p(1:16)};
 Opt.Method = 'subspace';
 Opt.GridSize = 7;
 Opt.GridFrame = [0 0 0];

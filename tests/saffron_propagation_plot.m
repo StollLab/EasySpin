@@ -23,8 +23,7 @@ for iOp = 1:2
     E = Exp;
     E.DetOperator = ops{iOp};
     if iDim==2
-      E.nPoints = 3;
-      E.Dim1 = {'p1.Flip' pi/4};
+      E.Sequence{1}.Flip = pi/2 + (0:2)*pi/4;
     end
     nAxes(iOp,iDim) = plotAxes(Sys,E);
   end

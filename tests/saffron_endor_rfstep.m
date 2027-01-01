@@ -28,16 +28,12 @@ Opt.Method = 'fullspace';
 
 % 1 MHz, then 12 ... 16 MHz
 ExpA = Exp;
-ExpA.rfFreq = 1;  % MHz
-ExpA.Dim1 = {'rfFreq',[0 11:0.5:15]};
-ExpA.nPoints = 10;
+ExpA.rfFreq = [1 12:0.5:16];  % MHz
 [xA,yA] = saffron(Sys,ExpA,Opt);
 
 % 12 ... 16 MHz
 ExpB = Exp;
-ExpB.rfFreq = 12;  % MHz
-ExpB.Dim1 = {'rfFreq',0.5};
-ExpB.nPoints = 9;
+ExpB.rfFreq = 12:0.5:16;  % MHz
 [xB,yB,infoB] = saffron(Sys,ExpB,Opt);
 
 common = 2:10;

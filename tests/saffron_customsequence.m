@@ -11,10 +11,8 @@ tau = 0.080;  % µs
 t0 = 0;  % µs
 p90.Flip = pi/2;
 p180.Flip = pi;
-Exp.Sequence = {p90 tau p90 t0 p180 t0 p90 tau};
-Exp.nPoints = [200 200];
-Exp.Dim1 = {'d2' 0.1};
-Exp.Dim2 = {'d3' 0.1};
+[t1,t2] = ndgrid(t0+(0:199)*0.1);  % µs
+Exp.Sequence = {p90 tau p90 t1 p180 t2 p90 tau};
 Exp.Pathways = 'echo';
 
 Opt.Verbosity = 0;

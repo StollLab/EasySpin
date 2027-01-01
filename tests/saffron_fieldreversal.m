@@ -30,20 +30,20 @@ E = Base; E.Sequence = '2pESEEM'; E.dt = dt; E.nPoints = 16;
 Exps{1} = E;
 E = Base; E.Sequence = 'HYSCORE'; E.tau = 0.15; E.dt = dt; E.nPoints = [8 8];
 Exps{2} = E;
-E = Base; E.Sequence = {f90 0.1 f180 0.1}; E.Dim1 = {'d1,d2' dt}; E.nPoints = 16;
+tau = 0.1 + (0:15)*dt;  % µs
+E = Base; E.Sequence = {f90 tau f180 tau};
 Exps{3} = E;
-E = Base; E.Sequence = {p90 0.15 p90 0.1 p180 0.1 p90 0.15}; E.Dim1 = {'d3' dt}; E.nPoints = 16;
+E = Base; E.Sequence = {p90 0.15 p90 0.1 p180 tau p90 0.15};
 Exps{4} = E;
 % 2pESEEM as user-defined experiment, with a point-by-point first dimension
 E2p = Base;
-E2p.Sequence = {p90 0.12 p180 0.12};
 E2p.Pathways = '+-';
 E2p.DetPhase = -pi/2;
-E2p.nPoints = [4 16];
-E2p.Dim2 = {'d1,d2' dt};
-E = E2p; E.Dim1 = {'d1' 0.03};  % both dimensions increment the first interval
+[t1,t] = ndgrid((0:3)*0.03,(0:15)*dt);  % both dimensions change the first interval
+E = E2p; E.Sequence = {p90 0.12+t1+t p180 0.12+t};
 Exps{5} = E;
-E = E2p; E.Dim1 = {'d1' [0 0.03 0.1 0.25]};  % non-linear values
+[t1,t] = ndgrid([0 0.03 0.1 0.25],(0:15)*dt);  % uneven values
+E = E2p; E.Sequence = {p90 0.12+t1+t p180 0.12+t};
 Exps{6} = E;
 
 for k = 1:numel(Exps)
@@ -57,7 +57,8 @@ end
 
 % without the first dimension, the shortcut applies to this 2pESEEM, so
 % the cases above test that the point-by-point dimensions disable it
-E = E2p; E.nPoints = 16; E.Dim1 = E.Dim2; E = rmfield(E,'Dim2');
+tau = 0.12 + (0:15)*dt;
+E = E2p; E.Sequence = {p90 tau p180 tau};
 Opt.GridSymmetry = 'Ci';
 [~,~,info] = saffron(Sys,E,Opt);
 ok(end+1) = info.reversedField=="conj";

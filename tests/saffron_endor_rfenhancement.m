@@ -36,9 +36,7 @@ Exp.DetPhase = -pi/2;
 nuI = larmorfrq('1H',Exp.Field);
 z = [sin(0.6); 0; cos(0.6)];
 nuLine = @(mS) norm(mS*diag(Sys.A)*z - nuI*z);  % MHz
-Exp.rfFreq = nuLine(+1/2);
-Exp.nPoints = 2;
-Exp.Dim1 = {'rfFreq',nuLine(-1/2)-nuLine(+1/2)};
+Exp.rfFreq = [nuLine(+1/2) nuLine(-1/2)];
 
 % Flip and the equivalent B2
 rfB = rmfield(rf,'Flip');

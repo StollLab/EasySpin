@@ -31,8 +31,8 @@ Exp.DetWindow = [-0.05 0.05] + Chirp180.tp;
 Exp.DetTimeStep = 8e-5;  % µs
 Exp.DetPhase = 0;
 
-Exp.nPoints = 2;
-Exp.Dim1 = {'d1,d2' 0.5};
+tau = 0.25 + [0 0.5];  % µs
+Exp.Sequence = {Chirp90 tau Chirp180 tau};
 
 Opt.GridSize = 7;
 Opt.Method = 'fullspace';
@@ -42,9 +42,9 @@ Opt.Method = 'fullspace';
 data.x1 = x1;
 data.y1 = y1;
 
-Exp.nPoints = [3 2];
-Exp.Dim1 = {'d1,d2' 0.5};
-Exp.Dim2 = {'p1.Flip' pi/3};
+[tau,Flip] = ndgrid(0.25+(0:2)*0.5,pi/2+[0 pi/3]);
+Chirp90.Flip = Flip;
+Exp.Sequence = {Chirp90 tau Chirp180 tau};
 
 [x2, y2] = saffron(Sys,Exp,Opt);
 

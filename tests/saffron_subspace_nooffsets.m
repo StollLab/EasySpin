@@ -10,9 +10,8 @@ Sys.A = [2 6];  % MHz
 Exp.Field = 340;  % mT
 p90 = struct('Flip',pi/2,'tp',0.004);
 p180 = struct('Flip',pi,'tp',0.008);
-Exp.Sequence = {p90 0.15 p180 0.15};
-Exp.Dim1 = {'d1,d2' 0.02};
-Exp.nPoints = 4;
+tau = 0.15 + (0:3)*0.02;  % µs
+Exp.Sequence = {p90 tau p180 tau};
 
 [~,y0] = saffron(Sys,Exp);
 

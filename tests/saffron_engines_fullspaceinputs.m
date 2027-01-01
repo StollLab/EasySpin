@@ -30,24 +30,26 @@ E.Sequence = {IQPulse 0.1};
 ok(1) = strcmp(info.Method,'subspace');
 ok(2) = areequal(y,yFull,2e-3,'rel');
 
-% Indirect dimension over the frequency band of a chirp: one row per
-% point, or one row of band-edge increments
+% Sweep of the frequency band of a chirp: both engines, and the two band
+% edges against single points
 Chirp.Type = 'rectangular/linear';
 Chirp.tp = 0.1;  % µs
-Chirp.Frequency = [-20 20];  % MHz
+Chirp.Frequency = {[-20 20] [-25 25] [-30 30]};  % MHz
 Chirp.Flip = pi/2;
 OptC = Opt;
 OptC.IntTimeStep = 2e-6;  % µs, resolves the chirp
 E = Exp;
 E.Sequence = {Chirp 0.1};
-E.nPoints = 3;
-E.Dim1 = {'p1.Frequency' [0 0; -5 5; -10 10]};  % MHz
 [~,y1,info] = saffron(Sys,E,OptC);
 [~,yFull] = saffron(Sys,E,setfield(OptC,'Method','fullspace')); %#ok<SFLD>
 ok(3) = strcmp(info.Method,'subspace');
 ok(4) = areequal(y1,yFull,2e-3,'rel');
-E.Dim1 = {'p1.Frequency' [-5 5]};  % MHz
-[~,y2] = saffron(Sys,E,OptC);
+for k = 1:3
+  Chirp1 = Chirp;
+  Chirp1.Frequency = Chirp.Frequency{k};
+  E.Sequence = {Chirp1 0.1};
+  y2(k) = saffron(Sys,E,OptC); %#ok<AGROW>
+end
 ok(5) = areequal(y2,y1,1e-10,'rel');
 
 % A rectangular pulse without Flip, Amplitude or IQ is still an error

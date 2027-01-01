@@ -1,8 +1,8 @@
 % Three-pulse ESEEM with integrated echo transients (saffron)
 %==========================================================================
 % This example defines a three-pulse ESEEM experiment with rectangular
-% pulses (pulse sequence in Exp.Sequence, incrementation scheme in
-% Exp.nPoints and Exp.Dim1). For each point of the indirect dimension, the
+% pulses. The delay T between the second and the third pulse is swept: it is
+% an array of values instead of a single number. For each value of T, the
 % echo transient is detected in a window around the echo and integrated.
 
 clear
@@ -16,14 +16,13 @@ p90.Flip = pi/2; % flip angle, rad
 p90.tp = 0.02; % pulse length, µs
 
 Exp.Field = 350; % mT
-Exp.Sequence = {p90 tau p90 0.1 p90 tau};
+T = 0.1 + (0:99)*0.005; % swept delay, 100 points with steps of 5 ns, µs
+Exp.Sequence = {p90 tau p90 T p90 tau};
 Exp.mwFreq = 9.81; % GHz
 
 Exp.DetWindow = [-0.05 0.05]; % µs
 Exp.DetIntegrate = true;
 
-Exp.nPoints = 100; % 100 data points in indirect dimension
-Exp.Dim1 = {'d2', 0.005}; % increment of second delay by 5 ns per step
 
 % Phase cycles that keep only the stimulated echo. The four-step cycle on the
 % first pulse is needed because the simulation has no inhomogeneous

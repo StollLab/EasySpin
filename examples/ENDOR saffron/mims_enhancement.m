@@ -34,9 +34,7 @@ Exp.Field = 350;     % mT
 Exp.Sequence = {p90 tau p90 0.5 RF 0.5 p90 tau};
 Exp.Pathways = '+00-';  % stimulated echo
 Exp.DetPhase = -pi/2;   % stimulated echo along the real axis
-Exp.rfFreq = 4;      % MHz
-Exp.nPoints = 441;
-Exp.Dim1 = {'rfFreq',0.05};
+Exp.rfFreq = 4:0.05:26;  % MHz
 
 Opt.GridSize = 91;
 

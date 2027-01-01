@@ -1,7 +1,14 @@
 % Setting up indirect dimensions (saffron)
 %==========================================================================
-% This script shows how to set up a pulse sequence with several pulses and
-% then explains on three examples how to run multidimensional experiments
+% This example shows how to set up a pulse sequence with several pulses, and
+% how to sweep its parameters by giving arrays of values instead of single
+% numbers:
+%   1. one swept parameter: the flip angle of a pulse
+%   2. a delay that changes the length of the detected transient, which needs
+%      one simulation per value
+%   3. two sweeps along different dimensions, with arrays from ndgrid
+% The transient during the whole sequence is detected in all cases, as an
+% additional dimension of the output.
 
 clear
 
@@ -39,11 +46,12 @@ ylabel('<S_z>')
 axis tight
 ylim([-1 1])
 
-%% Two Dimensional Experiment - Increment the flip angle of the second pulse
-% The following code changes the flip angle of the second pulse by pi/4
-% Exp.nPoints times
-Exp.nPoints = 5;
-Exp.Dim1 = {'p2.Flip', pi/4}; % rad
+%% Two Dimensional Experiment - Sweep the flip angle of the second pulse
+% To sweep a parameter, give an array of values instead of a number. The
+% following code increases the flip angle of the second pulse in steps of pi/4
+PulseSweep = Pulse180;
+PulseSweep.Flip = pi + (0:4)*pi/4; % rad
+Exp.Sequence = {Pulse90 0.5 PulseSweep 0.5};
 
 [x, Signal] = saffron(Sys,Exp);
 
@@ -64,9 +72,9 @@ ylim([-1 1])
 
 %% Changing the inter pulse delay with a nonlinear increment
 % Increment the first delay by 100 and 250 ns. Since this changes the
-% length of the detected transient, it can't be done with an indirect
-% dimension. Instead, run one simulation per delay.
-Exp = rmfield(Exp,{'nPoints','Dim1'});
+% length of the detected transient, it can't be done with a sweep.
+% Instead, run one simulation per delay.
+Exp.Sequence = {Pulse90 0.5 Pulse180 0.5};
 increments = [0 0.1 0.25]; % µs
 
 figure(3)
@@ -84,10 +92,16 @@ axis tight
 ylim([-1 1])
 
 %% Three-dimensional experiment
-Exp.nPoints = [2 3]; % 2 steps in 1st and 3 in 2nd dimension
-Exp.Dim1 = {'p1.Phase,p2.Phase', pi/4}; % Changes the Phase of both pulses
-                                        % by pi/4 each step
-Exp.Dim2 = {'p2.Flip', pi/2};  % Change the flip angle of the second pulse
+% ndgrid gives arrays for sweeps along different dimensions: the phase of both
+% pulses changes along the 1st dimension (2 points), and the flip angle of the
+% second pulse along the 2nd dimension (3 points)
+[Phase,Flip] = ndgrid([0 pi/4],[pi 3*pi/2 2*pi]); % rad
+PulseA = Pulse90;
+PulseA.Phase = Phase;
+PulseB = Pulse180;
+PulseB.Phase = Phase;
+PulseB.Flip = Flip;
+Exp.Sequence = {PulseA 0.5 PulseB 0.5};
 
 % In order to see the influence of the phase, the detection is changed to
 % S^+, detected in the frame rotating at Exp.DetFreq (default Exp.mwFreq)

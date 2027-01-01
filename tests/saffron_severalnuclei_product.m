@@ -32,10 +32,8 @@ t0 = 0.05;  % µs
 dt = 0.03;  % µs
 nPoints = [6 5];
 E = Exp;
-E.Sequence = {p90 tau p90 t0 p180 t0 p90 tau};
-E.Dim1 = {'d2' dt};
-E.Dim2 = {'d3' dt};
-E.nPoints = nPoints;
+[t1grid,t2grid] = ndgrid(t0+(0:nPoints(1)-1)*dt,t0+(0:nPoints(2)-1)*dt);
+E.Sequence = {p90 tau p90 t1grid p180 t2grid p90 tau};
 E.Pathways = '+00-';
 E.DetPhase = pi/2;
 [~,y] = saffron(Sys,E);
@@ -58,11 +56,9 @@ yRef = yRef/4;  % echo amplitude without modulation
 ok(1) = areequal(y,yRef,tol,'rel');
 ok(2) = max(yRef(:))-min(yRef(:))>0.05*max(yRef(:));  % the echo is modulated
 
-% Two-pulse echo, d1 incremented
+% Two-pulse echo, first delay swept
 E = Exp;
-E.Sequence = {p90 0.1 p180 0.1};
-E.Dim1 = {'d1' 0.02};
-E.nPoints = 5;
+E.Sequence = {p90 0.1+(0:4)*0.02 p180 0.1};
 E.Pathways = '+-';
 Sys.lwAnisoG = [3 4 6];  % MHz
 [~,y] = saffron(Sys,E);

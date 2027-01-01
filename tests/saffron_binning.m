@@ -27,9 +27,8 @@ p180.Flip = pi;
 
 % Carr-Purcell, delays tau, 2*tau, tau
 CP = Exp;
-CP.Sequence = {p90 0.1 p180 0.2 p180 0.1};
-CP.nPoints = 100;
-CP.Dim1 = {'d1' 0.01; 'd2' 0.02; 'd3' 0.01};
+t = 0.1 + (0:99)*0.01;  % µs
+CP.Sequence = {p90 t p180 2*t p180 t};
 CP.Pathways = '-+-';
 [~,yStep,info] = saffron(Sys,CP,struct('Binning',false));
 ok(1) = isempty(info.binnedDims);
@@ -39,10 +38,8 @@ ok(3) = areequal(yBin,yStep,1e-4,'rel');
 
 % HYSCORE: both dimensions binned, one binned, none binned
 HY = Exp;
-HY.Sequence = {p90 0.136 p90 0.05 p180 0.05 p90 0.136};
-HY.nPoints = [40 40];
-HY.Dim1 = {'d2' 0.016};
-HY.Dim2 = {'d3' 0.016};
+[t1,t2] = ndgrid(0.05+(0:39)*0.016);  % µs
+HY.Sequence = {p90 0.136 p90 t1 p180 t2 p90 0.136};
 HY.Pathways = '+00-';
 [~,yStep,info] = saffron(Sys,HY,struct('Binning',false));
 ok(4) = isempty(info.binnedDims);
@@ -55,21 +52,25 @@ ok(7) = isequal(info.binnedDims,2) && areequal(yMix2,yStep,1e-5,'rel');
 
 % 'auto': up to 64 points exact, HYSCORE with many points binned
 E = CP;
-E.nPoints = 64;
+t = 0.1 + (0:63)*0.01;
+E.Sequence = {p90 t p180 2*t p180 t};
 [~,~,info] = saffron(Sys,E);
 ok(8) = isempty(info.binnedDims);
 E = HY;
-E.nPoints = [128 128];
+[t1,t2] = ndgrid(0.05+(0:127)*0.016);
+E.Sequence = {p90 0.136 p90 t1 p180 t2 p90 0.136};
 [~,~,info] = saffron(Sys,E);
 ok(9) = isequal(info.binnedDims,[1 2]);
 
 % invalid values
 E = HY;
-E.Dim2 = {'p3.Flip' pi/40};  % not a delay increment
+[t1,Flip] = ndgrid(0.05+(0:39)*0.016,pi+(0:39)*pi/40);
+pF = p180;
+pF.Flip = Flip;  % not a delay
+E.Sequence = {p90 0.136 p90 t1 pF 0.05 p90 0.136};
 CP5 = Exp;
-CP5.Sequence = {p90 0.1 p180 0.2 p180 0.2 p180 0.2 p180 0.1};
-CP5.nPoints = 100;
-CP5.Dim1 = {'d1' 0.01; 'd2,d3,d4' 0.02; 'd5' 0.01};
+t = 0.1 + (0:99)*0.01;
+CP5.Sequence = {p90 t p180 2*t p180 2*t p180 2*t p180 t};
 CP5.Pathways = '-+-+-';
 cases = {Sys,HY,struct('Binning','fast'),'must be ''auto''';
   Sys,HY,struct('Binning',[true false true]),'one true/false per dimension';

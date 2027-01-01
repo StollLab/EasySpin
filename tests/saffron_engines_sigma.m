@@ -32,9 +32,8 @@ Exp.mwFreq = 9.8;  % GHz
 Exp.Field = unitconvert(Exp.mwFreq,'GHz->mT',gfree);
 Exp.MolFrame = [0.3 0.7 0.1];
 Exp.CrystalSymmetry = 1;
-Exp.Sequence = {struct('Flip',pi/2) 0.15 struct('Flip',pi/2) 0.1 struct('Flip',pi/2) 0.15};
-Exp.Dim1 = {'d2' 0.05};  % µs
-Exp.nPoints = 32;
+T = 0.1 + (0:31)*0.05;  % µs
+Exp.Sequence = {struct('Flip',pi/2) 0.15 struct('Flip',pi/2) T struct('Flip',pi/2) 0.15};
 Exp.DetPhase = -pi/2;
 
 % subspace vs full-space engine; the full-space engine selects the

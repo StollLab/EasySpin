@@ -1,8 +1,7 @@
 function ok = test() %#ok<FNDEF>
 
-% An indirect dimension over the frequency band of a chirp pulse: a table
-% of bands gives the same result as a linear increment of both edges
-% (single orientation, Sz detected over the whole sequence)
+% Sweep of the frequency band of a chirp pulse, Sz detected over the whole
+% sequence, against single simulations of each band
 
 % System ------------------------
 Sys.S = 1/2;
@@ -14,27 +13,30 @@ Pulse.Qcrit = 7;
 Pulse.tp = 0.2;
 Pulse.Frequency = 1000* [-0.1 0.1];
 
-Exp.Sequence = {Pulse 0.5 Pulse};
+bands = {[-100 100] [-100.05 100.05] [-100.1 100.1]};  % MHz
 Exp.mwFreq = 33.5;
 Exp.Field = mhz2mt(33500);  % mT, resonance field for g = gfree
 Exp.MolFrame = [0 0 0];  % single orientation
 Exp.DetWindow = 'sequence';
 
-% To test I --------------------------
-Exp.nPoints = 3;
-Exp.Dim1 = {'p1.Frequency' [0 0; -0.05 0.05; -0.1 0.1]};
 
 % Options ---------------------------
 Exp.DetOperator = {'z1'};
 % simulation frame at the microwave frequency: long time steps
 Opt.SimFreq = 33.5;
 
-[~, signal1] = saffron(Sys,Exp,Opt);
 
 
-% To test II --------------------------
-Exp.Dim1 = {'p1.Frequency' [-0.05 0.05]};
+% Sweep and single simulations --------
+PulseS = Pulse;
+PulseS.Frequency = bands;
+Exp.Sequence = {PulseS 0.5 Pulse};
+[~, signal] = saffron(Sys,Exp,Opt);
+for k = 1:3
+  PulseS.Frequency = bands{k};
+  Exp.Sequence = {PulseS 0.5 Pulse};
+  signal1 = saffron(Sys,Exp,Opt);
+  ok(k) = areequal(signal(k,:),reshape(signal1,1,[]),1e-4,'abs'); %#ok<AGROW>
+end
 
-[~, signal2] = saffron(Sys,Exp,Opt);
 
-ok = areequal(signal1,signal2,1e-4,'abs');

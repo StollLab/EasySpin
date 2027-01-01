@@ -25,12 +25,10 @@ Exp.Field = 350;  % mT
 Exp.mwFreq = 9.8;  % GHz
 Exp.MolFrame = [0 0.3 0];
 Exp.CrystalSymmetry = 1;
-Exp.rfFreq = 13;  % MHz
+Exp.rfFreq = 13 + (0:10)*0.2;  % MHz
 Exp.Sequence = {p90 0.2 p90 0 rf 0.1 p90 0.2};
 Exp.Pathways = '+00-';
 Exp.DetPhase = -pi/2;
-Exp.nPoints = 11;
-Exp.Dim1 = {'rfFreq',0.2};
 [ok(1),ok(2)] = compareCycle(Sys,Exp,Opt,[zeros(N,2) phi zeros(N,2)],tol);
 
 % Two RF pulses with an incremented delay between them: they share the
@@ -39,10 +37,9 @@ rf2 = rf;
 rf2.B2 = rf.B2/2;
 Exp2 = Exp;
 Exp2.rfFreq = 13.4;  % MHz
-Exp2.Sequence = {p90 0.2 p90 0 rf2 0.3 rf2 0.1 p90 0.2};
+t = 0.3 + (0:3)*0.1;  % µs
+Exp2.Sequence = {p90 0.2 p90 0 rf2 t rf2 0.1 p90 0.2};
 Exp2.Pathways = '+000-';
-Exp2.nPoints = 4;
-Exp2.Dim1 = {'d3',0.1};
 [ok(3),ok(4)] = compareCycle(Sys,Exp2,Opt,[zeros(N,2) phi phi zeros(N,2)],tol);
 
 % 14N (I = 1): harmonics of the RF phase up to order 4. Without the
@@ -56,7 +53,7 @@ rfN.tp = 10;  % µs
 rfN.B2 = 0.5/(rfN.tp*larmorfrq('14N',1));  % mT
 ExpN = Exp;
 ExpN.Sequence{5} = rfN;
-ExpN.rfFreq = 7;  % MHz
+ExpN.rfFreq = 7 + (0:10)*0.2;  % MHz
 OptN = Opt;
 OptN.rfEnhancement = false;
 [ok(5),ok(6)] = compareCycle(SysN,ExpN,OptN,[zeros(N,2) phi zeros(N,2)],tol);
@@ -66,7 +63,7 @@ SysR = Sys;
 SysR.T1 = 20;  % µs
 SysR.T2 = 3;  % µs
 ExpR = Exp;
-ExpR.nPoints = 3;
+ExpR.rfFreq = Exp.rfFreq(1:3);
 [ok(7),ok(8)] = compareCycle(SysR,ExpR,Opt,[zeros(N,2) phi zeros(N,2)],tol);
 
 % NMR transitions at low frequencies: the RF pulse is stepped without the
@@ -81,7 +78,7 @@ SysN2.A = [5 5 7];  % MHz
 ExpN2 = ExpN;
 ExpN2.Sequence{5}.tp = 5;  % µs
 ExpN2.Sequence{5}.B2 = 2*rfN.B2;
-ExpN2.rfFreq = 2.5;  % MHz
+ExpN2.rfFreq = 2.5 + (0:10)*0.2;  % MHz
 M = 24;
 [ok(9),ok(10)] = compareCycle(SysN2,ExpN2,Opt,[zeros(M,2) 2*pi*(0:M-1).'/M zeros(M,2)],3e-4);
 
@@ -90,9 +87,9 @@ M = 24;
 % twice the order of a single RF pulse
 p180.Flip = pi;
 Exp3 = Exp2;
-Exp3.Sequence = {p90 0.2 p90 0 rf2 0.1 p180 0.1 rf2 0.1 p90 0.2};
+t = 0.1 + (0:3)*0.1;  % µs
+Exp3.Sequence = {p90 0.2 p90 0 rf2 0.1 p180 t rf2 0.1 p90 0.2};
 Exp3.Pathways = '+0000-';
-Exp3.Dim1 = {'d4',0.1};
 [ok(11),ok(12)] = compareCycle(Sys,Exp3,Opt,[zeros(N,2) phi zeros(N,1) phi zeros(N,2)],tol);
 
 % Exp.rfPhaseLocked must be true or false

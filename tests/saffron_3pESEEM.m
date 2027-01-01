@@ -30,13 +30,12 @@ data.y1 = y1;
 % pulses along x and detection phase -pi/2, as in the predefined experiment
 p90.Flip = pi/2;
 
-ExpManual.Sequence = {p90 tau p90 0 p90 tau};
+T = (0:nPoints-1)*dt;
+ExpManual.Sequence = {p90 tau p90 T p90 tau};
 ExpManual.DetPhase = -pi/2;
 ExpManual.Pathways = '+0-';
 ExpManual.Field = Field;
 
-ExpManual.nPoints = nPoints;
-ExpManual.Dim1 = {'d2' dt};
 
 [x2, y2] = saffron(Sys,ExpManual,Opt);
 

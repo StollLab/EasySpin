@@ -12,8 +12,7 @@ Sys.A = [2 6];  % MHz
 Exp.mwFreq = 9.5;  % GHz
 Exp.Field = unitconvert(Exp.mwFreq,'GHz->mT',gfree);
 Exp.Pathways = 'echo';
-Exp.nPoints = 2;
-Exp.Dim1 = {'d1,d2' 0.005};
+tau = [0.2 0.205];  % µs
 
 Opt.GridSize = 7;
 Opt.Method = 'subspace';
@@ -31,9 +30,9 @@ ratio = zeros(1,size(phases,1));
 for k = 1:size(phases,1)
   P90.Phase = phases(k,1); P180.Phase = phases(k,2);
   P90real.Phase = phases(k,1); P180real.Phase = phases(k,2);
-  Exp.Sequence = {P90 0.2 P180 0.2};
+  Exp.Sequence = {P90 tau P180 tau};
   yIdeal = saffron(Sys,Exp,Opt);
-  Exp.Sequence = {P90real 0.2 P180real 0.2};
+  Exp.Sequence = {P90real tau P180real tau};
   yReal = saffron(Sys,Exp,Opt);
   ratio(k) = yReal(1)/yIdeal(1);
 end

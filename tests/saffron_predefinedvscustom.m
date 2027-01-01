@@ -27,7 +27,8 @@ dt = 0.02;  % µs
 % 2pESEEM
 E = Base; E.Sequence = '2pESEEM'; E.tau = tau; E.dt = dt; E.nPoints = 8;
 yPredefined = saffron(Sys,E,Opt);
-E = Base; E.Sequence = {P90 tau P180 tau}; E.Dim1 = {'d1,d2' dt}; E.nPoints = 8;
+t = tau + (0:7)*dt;
+E = Base; E.Sequence = {P90 t P180 t};
 E.Pathways = '+-';
 E.DetPhase = -pi/2;
 yCustom = saffron(Sys,E,Opt);
@@ -36,7 +37,8 @@ ok(1) = areequal(yCustom,yPredefined,1e-10,'rel');
 % 3pESEEM
 E = Base; E.Sequence = '3pESEEM'; E.tau = tau; E.T = T; E.dt = dt; E.nPoints = 8;
 yPredefined = saffron(Sys,E,Opt);
-E = Base; E.Sequence = {P90 tau P90 T P90 tau}; E.Dim1 = {'d2' dt}; E.nPoints = 8;
+t = T + (0:7)*dt;
+E = Base; E.Sequence = {P90 tau P90 t P90 tau};
 E.Pathways = '+0-';
 E.DetPhase = -pi/2;
 yCustom = saffron(Sys,E,Opt);
@@ -45,7 +47,7 @@ ok(2) = areequal(yCustom,yPredefined,1e-10,'rel');
 % 4pESEEM
 E = Base; E.Sequence = '4pESEEM'; E.tau = tau; E.T = T; E.dt = dt; E.nPoints = 8;
 yPredefined = saffron(Sys,E,Opt);
-E = Base; E.Sequence = {P90 tau P90 T P180 T P90 tau}; E.Dim1 = {'d2,d3' dt}; E.nPoints = 8;
+E = Base; E.Sequence = {P90 tau P90 t P180 t P90 tau};
 E.Pathways = '+00-';
 E.DetPhase = pi/2;
 yCustom = saffron(Sys,E,Opt);
@@ -54,8 +56,8 @@ ok(3) = areequal(yCustom,yPredefined,1e-10,'rel');
 % HYSCORE
 E = Base; E.Sequence = 'HYSCORE'; E.tau = tau; E.t1 = T; E.t2 = T; E.dt = dt; E.nPoints = [4 4];
 yPredefined = saffron(Sys,E,Opt);
-E = Base; E.Sequence = {P90 tau P90 T P180 T P90 tau}; E.Dim1 = {'d2' dt}; E.Dim2 = {'d3' dt};
-E.nPoints = [4 4];
+[t1,t2] = ndgrid(T+(0:3)*dt);
+E = Base; E.Sequence = {P90 tau P90 t1 P180 t2 P90 tau};
 E.Pathways = '+00-';
 E.DetPhase = pi/2;
 yCustom = saffron(Sys,E,Opt);
@@ -64,7 +66,7 @@ ok(4) = areequal(yCustom,yPredefined,1e-10,'rel');
 % HYSCORE with pulses along y and Exp.DetPhase = pi
 P90y = P90; P90y.Phase = pi/2;
 P180y = P180; P180y.Phase = pi/2;
-E.Sequence = {P90y tau P90y T P180y T P90y tau};
+E.Sequence = {P90y tau P90y t1 P180y t2 P90y tau};
 E.DetPhase = pi;
 yCustom = saffron(Sys,E,Opt);
 ok(5) = areequal(yCustom,yPredefined,1e-10,'rel');

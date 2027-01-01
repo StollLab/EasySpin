@@ -3,10 +3,10 @@
 % Powder Davies ENDOR spectrum of an S=1/2 coupled to one proton. Instead of
 % using the predefined 'DaviesENDOR', this example defines the experiment
 % explicitly: the pulse sequence, with finite microwave pulses and an RF pulse,
-% in Exp.Sequence, and the sweep of the RF frequency in Exp.rfFreq,
-% Exp.nPoints and Exp.Dim1. The delays before and after the RF pulse do
-% not change the result, since relaxation is not modeled. The result is the
-% same as in the predefined experiment.
+% in Exp.Sequence, and the sweep of the RF frequency as an array of values in
+% Exp.rfFreq. The delays before and after the RF pulse do not change the
+% result, since relaxation is not modeled. The result is the same as in the
+% predefined experiment.
 
 clear, clc
 
@@ -42,9 +42,7 @@ Exp.Pathways = '00+-';
 Exp.DetPhase = -pi/2;  % rad, as in the predefined 'DaviesENDOR'
 
 % Sweep of the RF frequency
-Exp.rfFreq = 8;      % initial RF frequency, MHz
-Exp.nPoints = 281;
-Exp.Dim1 = {'rfFreq', 0.05};  % RF frequency step, MHz
+Exp.rfFreq = 8:0.05:22;  % MHz
 
 Opt.GridSize = 181;  % fine powder integration grid
 

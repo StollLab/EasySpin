@@ -58,8 +58,8 @@ pRF.tp = 1;               % RF pulse length, µs
 % Pulse sequence
 tau = 1.2;                % µs
 T = 1;                    % µs
-t0 = 0;                   % µs
-Exp.Sequence = {p90 tau p90 T pRF t0 pRF T p90 tau};
+t = (0:100)*0.5;          % swept delay between the two RF pulses, µs
+Exp.Sequence = {p90 tau p90 T pRF t pRF T p90 tau};
 
 Exp.mwFreq = 9.8;         % GHz
 Exp.Field = mhz2mt(Exp.mwFreq*1e3);      % mT, on resonance for g = 2.0023
@@ -68,10 +68,6 @@ Exp.rfFreq = larmorfrq('1H',Exp.Field);  % RF frequency = 1H Larmor frequency, M
 % Electron coherence transfer pathway and detection phase
 Exp.Pathways = '+000-';   % pathway for 3-pulse echo
 Exp.DetPhase = -pi/2;     % detection phase for real positive echo, rad
-
-% Increment the delay between the two RF pulses (third delay)
-Exp.Dim1 = {'d3', 0.5};   % time increment, µs
-Exp.nPoints = 101;
 
 Opt.GridSize = 31;        % powder integration grid
 

@@ -45,18 +45,22 @@ SysN.Nucs = '14N';
 SysN.A = [1.6 1.9 2.6];  % MHz
 SysN.Q = [0.9 0.6];  % MHz
 E = Exp;
-E.Sequence = {rect 0.1 sech 0.1};
-E.Dim1 = {'d1,d2' 0.05};
-E.nPoints = 5;
+tau = 0.1 + (0:4)*0.05;  % µs
+E.Sequence = {rect tau sech tau};
 E.DetFreq = Exp.mwFreq - 0.003;
 err(3) = compare(SysN,E);
 
 % Pulse parameters, also of the shape and of the frequency band
 E = Exp;
-E.Sequence = {rect 0.2 chirp 0.2};
-E.nPoints = 3;
-for Dim = {{'p2.Frequency' [-10 5]}, {'p2.Frequency(2)' 8}, {'p2.trise' 0.005}, {'p2.tp' 0.02}, {'p2.Flip' -pi/8}}
-  E.Dim1 = Dim{1};
+variants = cell(1,5);
+[variants{:}] = deal(chirp);
+variants{1}.Frequency = {[-60 50] [-70 55] [-80 60]};  % MHz
+variants{2}.Frequency = {[-60 50] [-60 58] [-60 66]};
+variants{3}.trise = chirp.trise + (0:2)*0.005;  % µs
+variants{4}.tp = chirp.tp + (0:2)*0.02;  % µs
+variants{5}.Flip = chirp.Flip - (0:2)*pi/8;
+for k = 1:numel(variants)
+  E.Sequence = {rect 0.2 variants{k} 0.2};
   E.DetFreq = Exp.mwFreq - 0.003;
   err(end+1) = compare(Sys,E); %#ok<AGROW>
 end
@@ -65,9 +69,9 @@ end
 % different lengths along a dimension
 iq = @(Pulse) waveform(Pulse,Exp.mwFreq);
 E = Exp;
-E.Sequence = {rect 0.2 chirp 0.2};
-E.Dim1 = {'p2.tp' 0.02};
-E.nPoints = 2;
+chirps = chirp;
+chirps.tp = chirp.tp + [0 0.02];  % µs
+E.Sequence = {rect 0.2 chirps 0.2};
 E.DetFreq = Exp.mwFreq - 0.003;
 [~,y0] = saffron(Sys,E,sub);
 long = chirp;
@@ -75,15 +79,12 @@ long.tp = chirp.tp + 0.02;
 W1 = iq(chirp);
 W2 = iq(long);
 E.Sequence{3} = struct('IQ',{{W1.IQ W2.IQ}},'t',{{W1.t W2.t}});
-E.Dim1 = {'p2.IQ' []};
 [~,y1] = saffron(Sys,E,sub);
 err(end+1) = max(abs(y1-y0))/max(abs(y0));
 
 % The same along two dimensions, length and flip angle
-E.nPoints = [2 2];
-E.Dim1 = {'p2.tp' 0.02};
-E.Dim2 = {'p2.Flip' -pi/4};
-E.Sequence{3} = chirp;
+[chirps.tp,chirps.Flip] = ndgrid(chirp.tp+[0 0.02],chirp.Flip-[0 pi/4]);
+E.Sequence{3} = chirps;
 [~,y0] = saffron(Sys,E,sub);
 IQ = cell(2,2);
 t = cell(2,2);
@@ -98,8 +99,6 @@ for i1 = 1:2
   end
 end
 E.Sequence{3} = struct('IQ',{IQ},'t',{t});
-E.Dim1 = {'p2.IQ' []};
-E.Dim2 = {'p2.IQ' []};
 [~,y1] = saffron(Sys,E,sub);
 err(end+1) = max(abs(y1(:)-y0(:)))/max(abs(y0(:)));
 
@@ -119,9 +118,7 @@ E = Exp;
 invert = struct('Type','gaussian','tp',0.2,'tFWHM',0.1,'Flip',pi,'Frequency',-12);
 rf = struct('Channel','rf','tp',5,'Flip',pi);
 E.Sequence = {invert 0.5 rf 0.5 rect 0.2 rect 0.2};
-E.rfFreq = 11;  % MHz
-E.nPoints = 5;
-E.Dim1 = {'rfFreq' 1.5};
+E.rfFreq = 11 + (0:4)*1.5;  % MHz
 E.Pathways = '00+-';
 err(end+1) = compare(Sys,E);
 

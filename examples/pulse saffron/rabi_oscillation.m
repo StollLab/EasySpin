@@ -1,7 +1,7 @@
 % Rabi oscillation (saffron)
 %==========================================================================
-% creates a rabi oscillation for a single spin, using a detection window of
-% length 0 and one indirect dimension
+% This example simulates the Rabi oscillation of a single spin, by sweeping
+% the length of a pulse and detecting a single point at its end.
 clear
 
 % Spin System
@@ -9,7 +9,7 @@ Sys.S = 1/2;
 
 % experiment setup
 Pulse.Type = 'rectangular';
-Pulse.tp = 0.001; % µs
+Pulse.tp = 0.001:0.001:0.099; % swept pulse length, µs
 Pulse.Amplitude = 30; % MHz
 
 Exp.Sequence = {Pulse};
@@ -19,9 +19,6 @@ Exp.MolFrame = [0 0 0]; % single orientation, molecular frame = lab frame
 
 Exp.DetWindow = 0;
 Exp.DetOperator = {'z1'};
-
-Exp.nPoints = 99;
-Exp.Dim1 = {'p1.tp' 0.001}; % µs
 
 saffron(Sys,Exp);
 ylim([-1 1])

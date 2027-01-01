@@ -34,9 +34,7 @@ Exp.mwFreq = 9.8;  % GHz
 Exp.Sequence = {p90 0.2 p90 0 rf 0.1 p90 0.2};
 Exp.Pathways = '+00-';
 Exp.DetPhase = -pi/2;
-Exp.rfFreq = 10;  % MHz
-Exp.nPoints = 51;
-Exp.Dim1 = {'rfFreq',0.2};
+Exp.rfFreq = 10 + (0:50)*0.2;  % MHz
 
 Opt.GridSymmetry = 'Dinfh';
 Opt.GridFrame = [0 0 0];
@@ -52,10 +50,8 @@ ok = false(1,0);
 for m = 1:2
   if m==2
     % full-space engine: a few RF frequencies around one ENDOR line
-    Exp.rfFreq = 17.4;  % MHz
-    Exp.nPoints = 5;
+    Exp.rfFreq = 17.4 + (0:4)*0.2;  % MHz
     ExpC.rfFreq = Exp.rfFreq;
-    ExpC.nPoints = Exp.nPoints;
     nRot = 16;
     rho = (0:nRot-1)*pi/nRot;
   end
@@ -80,9 +76,7 @@ SysC = Sys;
 SysC.A = [24 24 36];  % MHz, nuI = 14.9 MHz
 ExpN = Exp;
 ExpN.Sequence{5}.tp = 16;  % µs
-ExpN.rfFreq = 2;  % MHz
-ExpN.nPoints = 41;
-ExpN.Dim1 = {'rfFreq',1};
+ExpN.rfFreq = 2 + (0:40);  % MHz
 ExpNC = ExpN;
 ExpNC.CrystalSymmetry = 1;
 OptN = struct('Method','subspace','rfEnhancement',false);
@@ -94,8 +88,9 @@ yAverage = rotationAverage(SysC,ExpNC,grid,(0:31)*pi/32,OptN);
 yAlongY = rotationAverage(SysC,ExpNC,grid,0,OptN);
 ExpOff = ExpNC;
 ExpOff.Sequence{5}.Flip = 0;
-ExpOff.nPoints = 1;
+ExpOff.rfFreq = ExpOff.rfFreq(1:2);
 yOff = rotationAverage(SysC,ExpOff,grid,0,OptN);
+yOff = yOff(1);
 endorMax = max(abs(yOff-yAverage));
 ok(end+1) = areequal(yPowder,yAverage,1e-3*endorMax,'abs') && ...
   max(abs(yAlongY-yAverage))>0.05*endorMax;
@@ -122,12 +117,10 @@ SysS.A = [20 20 36];  % MHz, lines down to 2 MHz
 ExpS = Exp;
 ExpS.Sequence{4} = 0.1;  % µs
 ExpS.Sequence{5} = struct('Channel','rf','tp',2,'B2',2);  % mT
-ExpS.rfFreq = 2;  % MHz
-ExpS.nPoints = 11;
-ExpS.Dim1 = {'rfFreq',0.5};
+ExpS.rfFreq = 2 + (0:10)*0.5;  % MHz
 ExpOff = ExpS;
 ExpOff.Sequence{5}.B2 = 0;
-ExpOff.nPoints = 1;
+ExpOff.rfFreq = ExpOff.rfFreq(1);
 OptS = Opt;
 OptS.Method = 'fullspace';
 OptS.rfEnhancement = false;

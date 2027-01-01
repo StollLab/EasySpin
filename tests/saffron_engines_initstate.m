@@ -80,16 +80,14 @@ SysN.Q = [0.9 0.6];  % MHz
 ExpN = Exp;
 ExpN.Field = 324.9;  % mT
 ExpN.mwFreq = mt2mhz(ExpN.Field,SysN.g)/1e3;
-ExpN.Sequence = {p90 0.15 p180 0.15};
-ExpN.Dim1 = {'d1,d2' 0.05};  % µs
-ExpN.nPoints = 8;
+tau = 0.15 + (0:7)*0.05;  % µs
+ExpN.Sequence = {p90 tau p180 tau};
 SysT2 = SysT;
 SysT2.Nucs = '14N';
 SysT2.A = SysN.A; SysT2.AFrame = SysN.AFrame; SysT2.Q = SysN.Q;
 ExpT2 = ExpT;
 ExpT2.Pathways = 'echo';
-ExpT2.Dim1 = {'d1,d2' 0.05};  % µs
-ExpT2.nPoints = 8;
+ExpT2.Sequence = {a90 tau a180 tau};
 cases = {
   SysN, {[0.8 0.2],'eigen'}, ExpN, "conj"
   SysN, {[0.3 0.1-0.2i; 0.1+0.2i -0.3],'uncoupled'}, ExpN, "compute"

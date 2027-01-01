@@ -2,10 +2,11 @@
 %==========================================================================
 % This example defines a HYSCORE experiment with finite-length rectangular
 % pulses yourself, instead of using the predefined 'HYSCORE': the pulse
-% sequence in Exp.Sequence, and the incrementation scheme (t1 and t2) in
-% Exp.nPoints, Exp.Dim1 and Exp.Dim2. Sys.lwAnisoG gives the inhomogeneous
-% width of the EPR line, so that the pulses excite spins with a spread of
-% resonance offsets.
+% sequence in Exp.Sequence, with arrays of values for the swept delays t1
+% and t2. The arrays are generated with ndgrid, so that t1 changes along the
+% first and t2 along the second dimension of the output. Sys.lwAnisoG gives
+% the inhomogeneous width of the EPR line, so that the pulses excite spins
+% with a spread of resonance offsets.
 
 clear
 Sys.Nucs = '14N';
@@ -25,14 +26,10 @@ p180.tp = 0.01; % µs
 Exp.Field = 350; % mT
 
 % Pulse sequence: pi/2 - tau - pi/2 - t1 - pi - t2 - pi/2 - tau
-Exp.Sequence = {p90 tau p90 0 p180 0 p90 tau};
+[t1,t2] = ndgrid((0:100)*dt,(0:100)*dt); % µs
+Exp.Sequence = {p90 tau p90 t1 p180 t2 p90 tau};
 Exp.Pathways = '+00-'; % echo pathways of HYSCORE, as in the predefined 'HYSCORE'
 Exp.DetPhase = pi/2; % rad, real positive echo as in the predefined 'HYSCORE'
-
-% Incrementation scheme
-Exp.nPoints = [101 101]; % data points
-Exp.Dim1 = {'d2' dt}; % increment of t1 in dimension 1, µs
-Exp.Dim2 = {'d3' dt}; % increment of t2 in dimension 2, µs
 
 Opt.GridSize = 91;
 

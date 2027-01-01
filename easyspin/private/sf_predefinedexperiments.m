@@ -24,13 +24,13 @@
 %
 %   Output:
 %     Exp  experiment structure, with the parameters (tau, T, t1, t2,
-%          dt, tp, tprf) removed, and with the fields
-%       Sequence        pulse sequence: cell array of pulses and delays (µs)
-%       nPoints, Dim1, Dim2   incrementation scheme
+%          dt, tp, tprf) and nPoints removed, and with the fields
+%       Sequence        pulse sequence: cell array of pulses and delays (µs),
+%                       with arrays for swept delays
 %       Pathways        coherence pathway selection
 %       DetWindow, DetPhase   detection window and phase
-%       rfFreq          RF carrier frequency (MHz) at the first point, for
-%                       ENDOR (replaces the range)
+%       rfFreq          RF carrier frequencies (MHz) of the sweep, for ENDOR
+%                       (replaces the range)
 %       predefinedExp   name of the predefined experiment
 
 function Exp = sf_predefinedexperiments(Exp)
@@ -53,12 +53,8 @@ if isfield(Exp,'Pathways')
 end
 isENDOR = any(strcmp(name,{'MimsENDOR','DaviesENDOR'}));
 
-forbidden = {'Dim1','Dim2'};
-if ~isENDOR, forbidden{end+1} = 'rfFreq'; end
-for f = forbidden
-  if isfield(Exp,f{1})
-    error('Exp.%s cannot be used with predefined experiments. Use a user-defined experiment instead.',f{1});
-  end
+if ~isENDOR && isfield(Exp,'rfFreq')
+  error('Exp.rfFreq cannot be used with %s. It is only a parameter of the predefined ENDOR experiments.',name);
 end
 if isfield(Exp,'Range')
   if isENDOR
@@ -172,15 +168,14 @@ if isENDOR
   RF.Channel = 'rf';
   RF.Flip = pi;
   RF.tp = Exp.tprf;
-  Exp.rfFreq = rfRange(1);  % RF carrier, swept over the range
   if Exp.nPoints>1
-    rfStep = diff(rfRange)/(Exp.nPoints-1);
+    Exp.rfFreq = linspace(rfRange(1),rfRange(2),Exp.nPoints);  % RF carrier, swept over the range
   else
-    rfStep = 0;
+    Exp.rfFreq = rfRange(1);
   end
 end
 
-% Sequence, indirect dimensions, pathways, detection phase. The detection
+% Sequence with swept delays, pathways, detection phase. The detection
 % phase makes the echo real and positive for ideal pulses: the pulse
 % transfer prefactors of the echo pathways are -i/2 (2pESEEM), -i/8
 % (3pESEEM, Mims ENDOR) and +i/8 (4pESEEM, HYSCORE). The ENDOR signal is
@@ -189,35 +184,32 @@ end
 % pulse reduces the inversion.
 switch name
   case '2pESEEM'
-    Exp.Sequence = {P{1} Exp.tau P{2} Exp.tau};
-    Exp.Dim1 = {'d1,d2' Exp.dt};
+    tau = Exp.tau + (0:Exp.nPoints-1)*Exp.dt;
+    Exp.Sequence = {P{1} tau P{2} tau};
     Exp.Pathways = '+-';
     Exp.DetPhase = -pi/2;
   case '3pESEEM'
-    Exp.Sequence = {P{1} Exp.tau P{2} Exp.T P{3} Exp.tau};
-    Exp.Dim1 = {'d2' Exp.dt};
+    T = Exp.T + (0:Exp.nPoints-1)*Exp.dt;
+    Exp.Sequence = {P{1} Exp.tau P{2} T P{3} Exp.tau};
     Exp.Pathways = '+0-';
     Exp.DetPhase = -pi/2;
   case '4pESEEM'
-    Exp.Sequence = {P{1} Exp.tau P{2} Exp.T P{3} Exp.T P{4} Exp.tau};
-    Exp.Dim1 = {'d2,d3' Exp.dt};
+    T = Exp.T + (0:Exp.nPoints-1)*Exp.dt;
+    Exp.Sequence = {P{1} Exp.tau P{2} T P{3} T P{4} Exp.tau};
     Exp.Pathways = '+00-';
     Exp.DetPhase = +pi/2;
   case 'HYSCORE'
     dt = Exp.dt.*[1 1];
-    Exp.Sequence = {P{1} Exp.tau P{2} Exp.t1 P{3} Exp.t2 P{4} Exp.tau};
-    Exp.Dim1 = {'d2' dt(1)};
-    Exp.Dim2 = {'d3' dt(2)};
+    [t1,t2] = ndgrid(Exp.t1 + (0:Exp.nPoints(1)-1)*dt(1),Exp.t2 + (0:Exp.nPoints(2)-1)*dt(2));
+    Exp.Sequence = {P{1} Exp.tau P{2} t1 P{3} t2 P{4} Exp.tau};
     Exp.Pathways = '+00-';
     Exp.DetPhase = +pi/2;
   case 'MimsENDOR'
     Exp.Sequence = {P{1} Exp.tau P{2} Exp.T RF 0 P{3} Exp.tau};
-    Exp.Dim1 = {'rfFreq' rfStep};
     Exp.Pathways = '+00-';
     Exp.DetPhase = -pi/2;
   case 'DaviesENDOR'
     Exp.Sequence = {P{1} Exp.T RF 0 P{2} Exp.tau P{3} Exp.tau};
-    Exp.Dim1 = {'rfFreq' rfStep};
     Exp.Pathways = '00+-';
     Exp.DetPhase = -pi/2;
 end
@@ -227,6 +219,6 @@ end
 Exp.predefinedExp = name;
 
 % Remove parameters for predefined experiments
-Exp = rmfield(Exp,intersect(fieldnames(Exp),{'tau','T','t1','t2','dt','tp','tprf'}));
+Exp = rmfield(Exp,intersect(fieldnames(Exp),{'tau','T','t1','t2','dt','tp','tprf','nPoints'}));
 
 end

@@ -1,8 +1,9 @@
-% Moving a pulse with Exp.Dim (saffron)
+% Moving a pulse in a sequence (saffron)
 %==========================================================================
-% This script shows how to move a pulse around using Exp.Dim1 in
-% combination with the option 'Position'. The results are shown as the
-% trajectory of a single spin which is on resonance with the pulses
+% This example shows how to move a pulse: the delay before it gets longer,
+% and the delay after it gets shorter by the same time. The results are
+% shown as the trajectory of a single spin that is on resonance with the
+% pulses.
 
 clear
 
@@ -17,15 +18,14 @@ Pulse180.Type = 'rectangular';
 Pulse180.Flip = pi; % rad
 Pulse180.tp = 0.05; % µs
 
-% Create a pi/2 - tau1 - pi - tau2 - pi - tau3 sequence
-Exp.Sequence = {Pulse90 0.1 Pulse180 0.9 Pulse180 1};
+% Create a pi/2 - t1 - pi - t2 - pi - tau sequence, and move the center
+% pulse to the back in 100 ns steps
+t1 = 0.1:0.1:0.9; % µs
+t2 = 1 - t1;      % constant time between the first and the last pulse
+Exp.Sequence = {Pulse90 t1 Pulse180 t2 Pulse180 1};
 Exp.mwFreq = 9.5; % GHz
 Exp.Field = mhz2mt(9500);  % mT, resonance field for g = gfree at 9.5 GHz
 Exp.MolFrame = [0 0 0]; % single orientation, molecular frame = lab frame
-
-% Move the center pulse to the back in 100 ns steps
-Exp.nPoints = 9;
-Exp.Dim1 = {'p2.Position',0.1};
 
 % Detection during the whole sequence
 Exp.DetWindow = 'sequence';

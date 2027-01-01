@@ -12,15 +12,13 @@ Sys.A = [2 6];  % MHz
 
 p90 = struct('tp',0.016,'Flip',pi/2);
 p180 = struct('tp',0.032,'Flip',pi);
-tau = 0.1;  % µs
+tau = 0.1 + (0:2)*0.02;  % µs
 
 Exp.mwFreq = 9.5;  % GHz
 Exp.Field = unitconvert(Exp.mwFreq,'GHz->mT',gfree);
 Exp.MolFrame = [0 0 0];
 Exp.SampleFrame = [0 pi/4 0];
 Exp.Sequence = {p90 tau p180 tau};
-Exp.Dim1 = {'d1,d2' 0.02};
-Exp.nPoints = 3;
 
 ph = (0:3).'*pi/2;
 E1 = Exp; E1.PhaseCycle = [ph 0*ph -ph];

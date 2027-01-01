@@ -29,7 +29,7 @@
 <h1>Predefined experiments</h1>
 
 <p>
-<a class="esf" href="saffron.html">saffron</a> has predefined pulse experiments, selected via <code>Exp.Sequence</code>. Each of them is a shortcut for a user-defined experiment: a pulse sequence with its incrementation scheme, coherence pathway selection and detection phase. For each, this page lists its parameters and the equivalent user-defined experiment, which you can modify further. <a class="esf" href="saffron.html">saffron</a> also returns the equivalent user-defined experiment in <code>info.Exp</code>:
+<a class="esf" href="saffron.html">saffron</a> has predefined pulse experiments, selected via <code>Exp.Sequence</code>. Each of them is a shortcut for a user-defined experiment: a pulse sequence with its swept delays or swept RF frequency, coherence pathway selection and detection phase. For each, this page lists its parameters and the equivalent user-defined experiment, which you can modify further. <a class="esf" href="saffron.html">saffron</a> also returns the equivalent user-defined experiment in <code>info.Exp</code>:
 </p>
 
 <pre class="matlab">
@@ -60,7 +60,7 @@ Number of points. The defaults are given below.
 </div>
 
 <p>
-The following fields cannot be used with predefined experiments, since the experiments set them themselves: <code>Exp.Dim1</code>, <code>Exp.Dim2</code>, <code>Exp.Pathways</code>, <code>Exp.PhaseCycle</code> and <code>Exp.DetPhase</code>, and <code>Exp.rfFreq</code> except as the RF range of the ENDOR experiments. To change them, start from the equivalent user-defined experiment. Delay, increment and RF pulse length parameters that an experiment does not use (e.g. <code>Exp.T</code> for <code>'HYSCORE'</code>) give an error.
+The following fields cannot be used with predefined experiments, since the experiments set them themselves: <code>Exp.Pathways</code>, <code>Exp.PhaseCycle</code> and <code>Exp.DetPhase</code>, and <code>Exp.rfFreq</code> except as the RF range of the ENDOR experiments. To change them, start from the equivalent user-defined experiment. Delay, increment and RF pulse length parameters that an experiment does not use (e.g. <code>Exp.T</code> for <code>'HYSCORE'</code>) give an error.
 </p>
 
 <div class="subtitle">2pESEEM</div>
@@ -101,9 +101,8 @@ Equivalent user-defined experiment:
 <pre class="matlab">
 p90.Flip = pi/2;
 p180.Flip = pi;
-Exp.Sequence = {p90 0.1 p180 0.1};
-Exp.nPoints = 512;
-Exp.Dim1 = {'d1,d2' 0.01};
+tau = 0.1 + (0:511)*0.01;
+Exp.Sequence = {p90 tau p180 tau};
 Exp.Pathways = '+-';
 Exp.DetPhase = -pi/2;
 </pre>
@@ -151,9 +150,8 @@ Equivalent user-defined experiment:
 
 <pre class="matlab">
 p90.Flip = pi/2;
-Exp.Sequence = {p90 0.1 p90 0.08 p90 0.1};
-Exp.nPoints = 512;
-Exp.Dim1 = {'d2' 0.01};
+T = 0.08 + (0:511)*0.01;
+Exp.Sequence = {p90 0.1 p90 T p90 0.1};
 Exp.Pathways = '+0-';
 Exp.DetPhase = -pi/2;
 </pre>
@@ -202,9 +200,8 @@ Equivalent user-defined experiment. The pathway selection keeps only the echo fo
 <pre class="matlab">
 p90.Flip = pi/2;
 p180.Flip = pi;
-Exp.Sequence = {p90 0.1 p90 0.08 p180 0.08 p90 0.1};
-Exp.nPoints = 512;
-Exp.Dim1 = {'d2,d3' 0.01};
+T = 0.08 + (0:511)*0.01;
+Exp.Sequence = {p90 0.1 p90 T p180 T p90 0.1};
 Exp.Pathways = '+00-';
 Exp.DetPhase = pi/2;
 </pre>
@@ -254,10 +251,8 @@ Equivalent user-defined experiment:
 <pre class="matlab">
 p90.Flip = pi/2;
 p180.Flip = pi;
-Exp.Sequence = {p90 0.1 p90 0.08 p180 0.08 p90 0.1};
-Exp.nPoints = [256 256];
-Exp.Dim1 = {'d2' 0.01};
-Exp.Dim2 = {'d3' 0.01};
+[t1,t2] = ndgrid(0.08+(0:255)*0.01,0.08+(0:255)*0.01);
+Exp.Sequence = {p90 0.1 p90 t1 p180 t2 p90 0.1};
 Exp.Pathways = '+00-';
 Exp.DetPhase = pi/2;
 </pre>
@@ -313,9 +308,7 @@ RF.Channel = 'rf';
 RF.Flip = pi;
 RF.tp = 20;
 Exp.Sequence = {p90 0.1 p90 0 RF 0 p90 0.1};
-Exp.rfFreq = 10;
-Exp.nPoints = 21;
-Exp.Dim1 = {'rfFreq' 0.5};
+Exp.rfFreq = linspace(10,20,21);
 Exp.Pathways = '+00-';
 Exp.DetPhase = -pi/2;
 </pre>
@@ -383,9 +376,7 @@ RF.Channel = 'rf';
 RF.Flip = pi;
 RF.tp = 20;
 Exp.Sequence = {pinv 0 RF 0 p90 0.3 p180 0.3};
-Exp.rfFreq = 10;
-Exp.nPoints = 21;
-Exp.Dim1 = {'rfFreq' 0.5};
+Exp.rfFreq = linspace(10,20,21);
 Exp.Pathways = '00+-';
 Exp.DetPhase = -pi/2;
 </pre>

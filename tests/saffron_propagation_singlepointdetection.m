@@ -28,9 +28,8 @@ sigexpected = 1.0000;
 
 
 % two dimensions -----------------------
-Exp.nPoints = [2 3];
-Exp.Dim1 = {'p1.tp' 0.005};
-Exp.Dim2 = {'p1.Flip' 0.005};
+[Pulse.tp,Pulse.Flip] = ndgrid(0.03+[0 0.005],pi+(0:2)*0.005);
+Exp.Sequence = {Pulse};
 
 sig2 = saffron(Sys,Exp);
 

@@ -3,7 +3,7 @@
 % Powder Mims ENDOR spectrum of an S=1/2 coupled to one proton. Instead of
 % using the predefined 'MimsENDOR', this example defines the experiment
 % explicitly: the pulse sequence, with an RF pulse, in Exp.Sequence, and the
-% sweep of the RF frequency in Exp.rfFreq, Exp.nPoints and Exp.Dim1.
+% sweep of the RF frequency as an array of values in Exp.rfFreq.
 % The result is the same as in the predefined experiment.
 
 clear, clc
@@ -33,9 +33,7 @@ Exp.Pathways = '+00-';
 Exp.DetPhase = -pi/2;   % rad
 
 % Sweep of the RF frequency
-Exp.rfFreq = 11;     % initial RF frequency, MHz
-Exp.nPoints = 401;
-Exp.Dim1 = {'rfFreq', 0.02};  % RF frequency step, MHz
+Exp.rfFreq = 11:0.02:19;  % MHz
 
 Opt.GridSize = 91;
 

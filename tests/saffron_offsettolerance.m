@@ -22,14 +22,12 @@ Opt.Method = 'subspace';
 p90.Flip = pi/2;
 p180.Flip = pi;
 tau = 0.5;  % µs
-Exp.nPoints = 64;
 lineDecay = @(t,lw) exp(-(pi*lw*t).^2/(4*log(2)));
 
 % ideal pulses, around the echo
 dt = 0.1/63;  % µs
 d2 = tau - 0.05 + (0:63)*dt;
-Exp.Sequence = {p90 tau p180 d2(1)};
-Exp.Dim1 = {'d2' dt};
+Exp.Sequence = {p90 tau p180 d2};
 [~,y,info] = saffron(Sys,Exp,Opt);
 ok(1) = areequal(abs(y),lineDecay(d2-tau,lw)/2,1e-10,'abs') && info.nOffsets==1;
 
@@ -38,8 +36,7 @@ f90 = p90; f90.tp = 0.002;  % µs
 f180 = p180; f180.tp = 0.004;  % µs
 dt = 3/63;  % µs
 d2 = tau + (0:63)*dt;
-Exp.Sequence = {f90 tau f180 d2(1)};
-Exp.Dim1 = {'d2' dt};
+Exp.Sequence = {f90 tau f180 d2};
 [~,y,info] = saffron(Sys,Exp,Opt);
 ok(2) = max(abs(y(d2-tau>=1)))<1e-5 && info.nOffsets>1;
 
@@ -80,10 +77,8 @@ tau = 0.2;  % µs
 ExpE.Field = 350;  % mT
 ExpE.MolFrame = [0 0.3 0];
 ExpE.CrystalSymmetry = 1;
-ExpE.rfFreq = 12;  % MHz
+ExpE.rfFreq = 12 + (0:40)*0.1;  % MHz
 ExpE.Sequence = {p90 tau p90 0 rf 0 p90 tau};
-ExpE.Dim1 = {'rfFreq' 0.1};
-ExpE.nPoints = 41;
 ExpE.Pathways = '-00-';
 [~,yNarrow] = saffron(SysE,ExpE,Opt);
 SysE.lwAnisoG = 2;  % MHz

@@ -56,7 +56,7 @@ See also the <a href="examplesmain.html#pulse saffron">examples</a> and <a href=
 
 <ul>
 <li><code>Sys</code>: the <a href="#sys">spin system</a></li>
-<li><code>Exp</code>: the <a href="#exp">experiment</a>: magnetic field, microwave frequency, pulse sequence, incrementation scheme (indirect dimensions), detection</li>
+<li><code>Exp</code>: the <a href="#exp">experiment</a>: magnetic field, microwave frequency, pulse sequence with swept delays and pulse parameters, detection</li>
 <li><code>Opt</code>: <a href="#opt">simulation options</a> (optional)</li>
 </ul>
 
@@ -105,7 +105,7 @@ If no orientation selection is needed, the g tensor and <code>Exp.mwFreq</code> 
 <div class="subtitle2" id="user-defined">User-defined experiments</div>
 
 <p>
-For any other experiment, give the pulse sequence and the incrementation scheme. The pulse sequence goes into <code>Exp.Sequence</code>, as a cell array of pulses (structures) and delays (in µs). Delays go from the end of one pulse to the start of the next. The incrementation scheme gives the number of points (<code>Exp.nPoints</code>) and the delays and pulse parameters that change from point to point (<code>Exp.Dim1</code>, <code>Exp.Dim2</code>, ..., see <a href="#indirect_dimensions">indirect dimensions</a>). Without an incrementation scheme, <code>saffron</code> simulates the sequence once.
+For any other experiment, give the pulse sequence in <code>Exp.Sequence</code>, as a cell array of pulses (structures) and delays (in µs). Delays go from the end of one pulse to the start of the next. To sweep a delay or a pulse parameter, give an array of values instead of a single number (see <a href="#indirect_dimensions">sweeps</a>). If nothing is swept, <code>saffron</code> simulates the sequence once.
 </p>
 
 <pre class="matlab">
@@ -116,9 +116,8 @@ p180.tp = 0.032;
 
 Exp.Field = 350;            % mT
 Exp.mwFreq = 9.8;           % GHz
-Exp.Sequence = {p90 0.2 p180 0.2};
-Exp.nPoints = 100;
-Exp.Dim1 = {'d1,d2' 0.01};  % increment both delays by 10 ns per point
+tau = 0.2:0.01:1.2;         % swept delay, µs
+Exp.Sequence = {p90 tau p180 tau};
 
 [x,y] = saffron(Sys,Exp);
 </pre>
@@ -138,7 +137,7 @@ A pulse without length (<code>tp</code> absent or 0) is ideal: it rotates all sp
 </ul>
 
 <p>
-<b>Electron spins with S &gt; 1/2.</b> With several EPR transitions, a flip angle has no unique meaning: each transition nutates at its own frequency. For example, with &nu;<sub>1</sub> = <code>Amplitude</code>, at high field a transition between levels m and m&minus;1 nutates at &radic;(S(S+1)&minus;m(m&minus;1))&middot;&nu;<sub>1</sub>: &radic;2&nu;<sub>1</sub> for both transitions of S = 1, and 2&nu;<sub>1</sub> for the central and &radic;3&nu;<sub>1</sub> for the outer transitions of S = 3/2. Therefore, for spin systems with an electron spin S &gt; 1/2, microwave pulses need <code>tp</code> and <code>Amplitude</code>. <code>Flip</code>, <code>Qcrit</code>, ideal pulses, increments of flip angles, <code>Opt.IdealPulses</code> and predefined experiments are not available. To build the explicit sequence of a predefined experiment, run it for an S = 1/2 system and use <code>info.Exp</code> as a template.
+<b>Electron spins with S &gt; 1/2.</b> With several EPR transitions, a flip angle has no unique meaning: each transition nutates at its own frequency. For example, with &nu;<sub>1</sub> = <code>Amplitude</code>, at high field a transition between levels m and m&minus;1 nutates at &radic;(S(S+1)&minus;m(m&minus;1))&middot;&nu;<sub>1</sub>: &radic;2&nu;<sub>1</sub> for both transitions of S = 1, and 2&nu;<sub>1</sub> for the central and &radic;3&nu;<sub>1</sub> for the outer transitions of S = 3/2. Therefore, for spin systems with an electron spin S &gt; 1/2, microwave pulses need <code>tp</code> and <code>Amplitude</code>. <code>Flip</code>, <code>Qcrit</code>, ideal pulses, sweeps of flip angles, <code>Opt.IdealPulses</code> and predefined experiments are not available. To build the explicit sequence of a predefined experiment, run it for an S = 1/2 system and use <code>info.Exp</code> as a template.
 </p>
 
 <p id="carriers">
@@ -162,7 +161,7 @@ For RF pulses, this covers the common ways in which spectrometers generate them:
 </p>
 <ul>
 <li>RF source with an IQ mixer, or a two-channel AWG: give <code>Exp.rfFreq</code>, and the offsets of the pulses in <code>Pulse.Frequency</code>.</li>
-<li>Phase-continuous synthesizer at one frequency: give <code>Exp.rfFreq</code>, and no <code>Pulse.Frequency</code> (offset 0). For ENDOR, sweep <code>'rfFreq'</code>.</li>
+<li>Phase-continuous synthesizer at one frequency: give <code>Exp.rfFreq</code>, and no <code>Pulse.Frequency</code> (offset 0). For ENDOR, sweep <code>Exp.rfFreq</code>.</li>
 <li>Synthesizer whose phase restarts with each pulse, or an AWG at the RF frequency: give no <code>Exp.rfFreq</code>, and the absolute frequency in <code>Pulse.Frequency</code>.</li>
 </ul>
 
@@ -174,7 +173,7 @@ By default, a single point is detected at the end of the sequence. Use <code>Exp
 <div class="subtitle2">Starting from a predefined experiment</div>
 
 <p>
-A predefined experiment is a shortcut for a user-defined experiment: a pulse sequence (<code>Exp.Sequence</code>) with its incrementation scheme (<code>Exp.nPoints</code>, <code>Exp.Dim1</code>, ...), coherence pathways and detection phase. <code>saffron</code> returns this user-defined experiment in <code>info.Exp</code>. Use it as a starting point when you want to change details that the predefined experiment does not offer, e.g. pulse shapes or individual pulse lengths:
+A predefined experiment is a shortcut for a user-defined experiment. It sets the pulse sequence (<code>Exp.Sequence</code>), the values of the swept delays or of the swept RF frequency (<code>Exp.rfFreq</code>), the coherence pathways and the detection phase. <code>saffron</code> returns this user-defined experiment in <code>info.Exp</code>. Use it as a starting point when you want to change details that the predefined experiment does not offer, e.g. pulse shapes or individual pulse lengths:
 </p>
 
 <pre class="matlab">
@@ -240,7 +239,7 @@ Inhomogeneous width of the EPR line (see <a href="broadenings.html#lwanisog">bro
 
 <div class="optionfield"><code>lwEndor</code></div>
 <div class="optiondescr">
-Line widths (FWHM, in MHz) for ENDOR spectra, applied by convolution: <code>[Gaussian Lorentzian]</code>, or a single number for a Gaussian. The broadening is applied along every indirect dimension that sweeps an RF frequency, i.e. the RF carrier frequency (<code>'rfFreq'</code>) or the frequency of an RF pulse (e.g. <code>'p3.Frequency'</code>, an offset from <code>Exp.rfFreq</code> or an absolute frequency), for predefined and user-defined experiments. The RF frequencies must be equally spaced. The ends of the RF range are kept unchanged, as the echo without RF pulse, so the RF range should extend beyond the ENDOR lines by a few line widths. See <a href="broadenings.html">line width parameters</a>.
+Line widths (FWHM, in MHz) for ENDOR spectra, applied by convolution: <code>[Gaussian Lorentzian]</code>, or a single number for a Gaussian. The broadening is applied along every indirect dimension that sweeps an RF frequency, i.e. the RF carrier frequency (<code>Exp.rfFreq</code>) or the frequency of an RF pulse (<code>Pulse.Frequency</code>, an offset from <code>Exp.rfFreq</code> or an absolute frequency), for predefined and user-defined experiments. If <code>Exp.rfFreq</code> is not swept and several quantities change along the same dimension, the RF frequency must be the first of them in <code>Exp.Sequence</code>; otherwise, there is no broadening. The RF frequencies must be equally spaced. The ends of the RF range are kept unchanged, as the echo without RF pulse, so the RF range should extend beyond the ENDOR lines by a few line widths. See <a href="broadenings.html">line width parameters</a>.
 </div>
 
 <p>
@@ -332,7 +331,7 @@ Pulse.Frequency = 9.5e3 + [-50 50];  % chirp from 9.45 to 9.55 GHz, no Exp.mwFre
 <div class="optionfield"><code>Sequence</code></div>
 <div class="optiondescr">
 <p>
-The pulse sequence, as a cell array of pulses (structures, see <a href="#user-defined">above</a>) and delays (in µs). Alternatively, the name of a <a href="predefinedexperiments.html">predefined experiment</a> (<code>'2pESEEM'</code>, <code>'3pESEEM'</code>, <code>'4pESEEM'</code>, <code>'HYSCORE'</code>, <code>'MimsENDOR'</code>, <code>'DaviesENDOR'</code>), which sets both the pulse sequence and its incrementation scheme.
+The pulse sequence, as a cell array of pulses (structures, see <a href="#user-defined">above</a>) and delays (in µs), with arrays of values for <a href="#indirect_dimensions">sweeps</a>. Alternatively, the name of a <a href="predefinedexperiments.html">predefined experiment</a> (<code>'2pESEEM'</code>, <code>'3pESEEM'</code>, <code>'4pESEEM'</code>, <code>'HYSCORE'</code>, <code>'MimsENDOR'</code>, <code>'DaviesENDOR'</code>), which sets both the pulse sequence and its sweeps.
 </p>
 <pre class="matlab">
 Pulse1.Type = 'rectangular';  % pulse shape
@@ -357,28 +356,24 @@ Exp.Sequence = {Pulse1 0.2 Pulse2 0.4};
 
 <div class="optionfield"><code>rfFreq</code></div>
 <div class="optiondescr">
-RF carrier frequency in MHz, optional, for RF pulses (<code>Pulse.Channel = 'rf'</code>). The frequencies of RF pulses (<code>Pulse.Frequency</code>) are defined relative to <code>Exp.rfFreq</code>. Without it, they are absolute (see <a href="#carriers">pulse frequencies and carriers</a>). RF pulses need a length (<code>tp</code>) and a strength, given by <code>B2</code> or <code>Flip</code> (see below). To sweep the RF frequency (ENDOR), use an indirect dimension over <code>'rfFreq'</code>, or over the frequency of the RF pulse:
+RF carrier frequency in MHz, optional, for RF pulses (<code>Pulse.Channel = 'rf'</code>). The frequencies of RF pulses (<code>Pulse.Frequency</code>) are defined relative to <code>Exp.rfFreq</code>. Without it, they are absolute (see <a href="#carriers">pulse frequencies and carriers</a>). RF pulses need a length (<code>tp</code>) and a strength, given by <code>B2</code> or <code>Flip</code> (see below). To sweep the RF frequency (ENDOR), give an array of values, either for the carrier or for the frequency of the RF pulse:
 <pre class="matlab">
 RF.Channel = 'rf';
 RF.tp = 20;                   % µs
 RF.Flip = pi;
-Exp.rfFreq = 10;              % MHz
+Exp.rfFreq = 10:0.05:20;      % MHz
 Exp.Sequence = {p90 0.2 p90 1 RF 1 p90 0.2};
-Exp.nPoints = 201;
-Exp.Dim1 = {'rfFreq' 0.05};   % RF sweep from 10 MHz in steps of 50 kHz
 </pre>
 <p>
-The same sweep, without carrier, with the absolute frequency of the RF pulse (the third pulse). <code>Exp.rfFreq</code> must not be given, since <code>RF.Frequency</code> would then be an offset from it:
+The same sweep, without carrier, with the absolute frequency of the RF pulse. <code>Exp.rfFreq</code> must not be given, since <code>RF.Frequency</code> would then be an offset from it:
 </p>
 <pre class="matlab">
 Exp = rmfield(Exp,'rfFreq');  % no carrier
-RF.Frequency = 10;            % MHz
+RF.Frequency = 10:0.05:20;    % MHz
 Exp.Sequence = {p90 0.2 p90 1 RF 1 p90 0.2};
-Exp.nPoints = 201;
-Exp.Dim1 = {'p3.Frequency' 0.05};
 </pre>
 <p>
-For the predefined ENDOR experiments, <code>Exp.rfFreq = [min max]</code> gives the RF range.
+Note the difference for the predefined ENDOR experiments: there, <code>Exp.rfFreq = [min max]</code> gives the two ends of the RF range, and <code>Exp.nPoints</code> the number of points. In a user-defined experiment, the same input is a sweep with two points.
 </p>
 <p>
 <em>Strength of the RF field.</em> <code>B2</code> is the RF field amplitude in mT (B<sub>1</sub> denotes the microwave field). The RF field oscillates as 2&middot;B<sub>2</sub>&middot;cos(2&pi;&nu;t), so <code>B2</code> is half of its peak value. As usual in NMR, it is the part of the field that rotates with the nuclear spins: a bare nucleus with the gyromagnetic ratio &gamma; (in MHz/mT) nutates at &gamma;&middot;B<sub>2</sub>. Instead of <code>B2</code>, you can give a flip angle <code>Flip</code>. It refers to the first magnetic nucleus in <code>Sys.Nucs</code> (its most abundant isotope, scaled by <code>Sys.gnscale</code>), without any electron spin: <code>saffron</code> sets <code>B2</code> so that this bare nucleus turns by <code>Flip</code>. All nuclei then feel the same RF field. How fast each nuclear transition is driven follows from this field, the orientation of the nucleus, and, by default, the hyperfine enhancement (see <code>Opt.rfEnhancement</code>).
@@ -393,128 +388,110 @@ For the predefined ENDOR experiments, <code>Exp.rfFreq = [min max]</code> gives 
 <code>true</code> or <code>false</code> (default). Whether the RF carrier has the same phase in every shot of the experiment. In most ENDOR spectrometers, the RF source runs independently of the pulse timing, so its phase is different in each shot. With <code>false</code>, <code>saffron</code> averages the signal over this random phase. All RF pulses of a shot share the phase, so their phases relative to each other (<code>Pulse.Phase</code>, <code>Exp.PhaseCycle</code>) still matter. With <code>true</code>, the RF carrier starts with the same phase in every shot, as for the microwave carrier. The phase of the RF field then matters when the microwave pulses create nuclear coherences, e.g. in a single orientation.
 </div>
 
-<div class="subtitle2" id="indirect_dimensions">Indirect dimensions</div>
+<div class="subtitle2" id="indirect_dimensions">Sweeps (indirect dimensions)</div>
+
+<p>
+To sweep a delay, a pulse parameter or the RF frequency, give an array of values where you would otherwise give a single number. There is one rule:
+</p>
+<p>
+<em>All swept arrays have the same size, and this is the size of the output.</em> Point <code>y(i,j)</code> of the output is the signal for element <code>(i,j)</code> of each array. If you detect a transient, its time axis is an additional dimension of the output, after the swept ones.
+</p>
+<p>
+<em>One dimension.</em> Use vectors (rows or columns). If there are several, they change together. Since the values are ordinary arrays, you can calculate one from another:
+</p>
+<pre class="matlab">
+% two-pulse echo decay
+tau = 0.1:0.01:5;                              % µs
+Exp.Sequence = {p90 tau p180 tau};
+
+% moving pulse: constant time T between the first and the last pulse
+T = 2;                                         % µs
+t = 0.1:0.02:1.9;                              % µs
+Exp.Sequence = {p90 t pMove T-pMove.tp-t p180 0.5};
+
+% nutation: pulse length
+pNut.Amplitude = 10;                           % MHz
+pNut.tp = 0:0.002:0.4;                         % µs
+Exp.Sequence = {pNut 1 p90 0.2 p180 0.2};
+
+% phases of two pulses together
+phase = linspace(0,2*pi,9);                    % rad
+pExc = p90;   pExc.Phase = phase;
+pRef = p180;  pRef.Phase = -phase/2;
+Exp.Sequence = {pExc 0.2 pRef 0.2};
+</pre>
+<p>
+For a nutation, give the pulse strength as <code>Amplitude</code>. With <code>Flip</code>, the pulse gets weaker as it gets longer, so that the flip angle stays the same.
+</p>
+<p>
+<em>Two or more dimensions.</em> Use Matlab's <code>ndgrid</code> to generate the arrays. Its first argument gives the values along the first dimension of the output, the second argument those along the second dimension, etc.:
+</p>
+<pre class="matlab">
+% HYSCORE
+[t1,t2] = ndgrid(0.1:0.02:2,0.1:0.02:2);       % µs
+Exp.Sequence = {p90 0.12 p90 t1 p180 t2 p90 0.12};
+
+% HYSCORE at three tau values (three dimensions)
+[t1,t2,tau] = ndgrid(0.1:0.02:2,0.1:0.02:2,[0.1 0.14 0.18]);
+Exp.Sequence = {p90 tau p90 t1 p180 t2 p90 tau};
+
+% Mims ENDOR at several tau values
+[tau,nuRF] = ndgrid(0.1:0.05:0.5,10:0.1:20);   % µs, MHz
+Exp.rfFreq = nuRF;
+Exp.Sequence = {p90 tau p90 1 RF 1 p90 tau};
+</pre>
+<p>
+Values calculated from such arrays can depend on several dimensions. For example, in four-pulse DEER, the pump pulse moves along the first dimension, and the length of the sequence changes along the second:
+</p>
+<pre class="matlab">
+tau1 = 0.4;                                    % µs
+[t1,tau2] = ndgrid(0.2:0.02:1.2,[1 1.5 2]);    % µs
+t2 = tau1 + tau2 - pPump.tp - t1;
+Exp.Sequence = {p90 tau1 p180 t1 pPump t2 p180 tau2};
+</pre>
+<p>
+To change several parameters together that are given by lists, without a formula, sweep the point number and use it as an index:
+</p>
+<pre class="matlab">
+tpList = [0.01 0.02 0.03 0.05];                % µs
+nu1List = [25 14 8 6];                         % MHz
+[k,tau] = ndgrid(1:4,0.2:0.1:1);
+pCal.tp = tpList(k);
+pCal.Amplitude = nu1List(k);
+Exp.Sequence = {pCal tau p180 tau};
+</pre>
+<p>
+<em>Parameters with several numbers.</em> The band <code>[start end]</code> of a chirp pulse, the two orders in <code>n</code>, and the lists <code>A0</code>, <code>x0</code>, <code>FWHM</code>, <code>An</code> and <code>Bn</code> are swept with a cell array that has one cell per point. Two numbers in <code>Frequency</code> are always a band. For a sweep of a single frequency with just two points, use a cell array as well:
+</p>
+<pre class="matlab">
+chirp.Frequency = {[-50 50] [-40 60] [-30 70]};   % three bands, MHz
+pInv.Frequency = {10 20};                         % two frequencies, MHz
+
+% many bands, calculated from their centers
+center = (-100:10:100).';                         % MHz, column
+chirp.Frequency = num2cell(center+[-20 20],2);    % one band per cell
+</pre>
+<p>
+In the same way, give user-defined waveforms in a cell array <code>IQ</code>, with one time axis <code>t</code> for all of them, or a cell array of time axes.
+</p>
+<p>
+Notes:
+</p>
+<ul>
+<li><code>Exp.Sequence</code> contains a copy of the delays and pulses. If you change a variable such as <code>tau</code> or <code>p90</code> afterwards, define <code>Exp.Sequence</code> again.</li>
+<li>Two vectors of the same length change together, in one dimension. For two dimensions, use <code>ndgrid</code>. With <code>Opt.Verbosity = 1</code>, <code>saffron</code> lists what changes along each dimension.</li>
+<li>If you sweep pulse phases, the output contains the signal of each phase step. To combine the steps into a phase-cycled signal, use <code>Exp.PhaseCycle</code> instead.</li>
+<li>Swept delays and pulse lengths cannot be negative, so a moving pulse cannot pass another one.</li>
+<li>All points must have transients of the same length. This is not the case if you detect during the whole sequence (<code>Exp.DetWindow = 'sequence'</code>) and the length of the sequence changes. Then run one simulation per point.</li>
+<li>With the <em>full-space</em> method, a swept pulse length cannot be zero at some points and nonzero at others. Start a nutation with a short pulse instead of zero.</li>
+<li>To change the number, the order or the shape (<code>Type</code>) of the pulses, or other fields of <code>Exp</code> and <code>Sys</code>, run one simulation per value.</li>
+</ul>
 
 <div class="optionfield"><code>nPoints</code></div>
 <div class="optiondescr">
 <p>
-A vector that contains the number of points in each dimension, e.g. [10 150] corresponds to 10 points in the first and 150 points in the second dimension.
+The number of points of a predefined experiment, e.g. <code>Exp.nPoints = 256</code>, or <code>Exp.nPoints = [128 64]</code> for the two dimensions of <code>'HYSCORE'</code>. If omitted, default values are used, see <a href="predefinedexperiments.html">predefined experiments</a>. It cannot be used in user-defined experiments, where the arrays set the number of points.
 </p>
-<pre class="matlab">
-Exp.nPoints = [10 150]; 	% 10 points along the first indirect dimension, 150 along the second
-</pre>
-<p>
-If omitted for predefined experiments, default values are assumed, see <a href="predefinedexperiments.html">predefined experiments</a>.
-</p>
-</div>
-
-<div class="optionfield"><code>Dim1</code>, <code>Dim2</code>,... </div>
-<div class="optiondescr">
-<p>
-<code>Dim1</code>, <code>Dim2</code>,... provide the fields that are to be changed along the indirect dimensions. Each of them needs its number of points in <code>nPoints</code>.
-The first data point always uses the values defined initially in the experiment definition.
-All fields that appear in the pulse definition can be changed, e.g.:
-</p>
-<pre class="matlab">
-Exp.Dim1 = {'p2.Flip' pi/8};        % increments the flip angle of the second pulse by pi/8 each step
-</pre>
-<p>
-For delays only the length can be changed:
-</p>
-<pre class="matlab">
-Exp.Dim1 = {'d3' -0.1};             % decrements the length of the third delay by 100 ns each step
-</pre>
-<p>
-Several parameters can be changed in one dimension:
-</p>
-<pre class="matlab">
-Exp.Dim1 = {'p2.Flip' pi/8; 'd3' -0.1}; 	% changes flip angle of pulse and duration of delay
-Exp.Dim1 = {'p2.Flip,p3.Flip' pi/8};  		% flip angles of 2nd and 3rd pulse are simultaneously stepped
-</pre>
-<p>
-For experiments that involve one or several moving pulses, the identifier <code>Position</code> can be used.
-This is only possible for pulses that are not the first or last event in the sequence.
-Pulses are allowed to cross, but must not overlap.
-</p>
-<pre class="matlab">
-Exp.Dim2 = {'p2.Position' 0.1};   % moves the second pulse 100 ns back each step in the 2nd dimension
-</pre>
-<p>
-A list of increments can be used by providing vectors with the precomputed increments.
-All increments are always applied to the initial value of the field (as defined in the <code>Exp</code>) and are not related to each other.
-Hence, if the value in the experiment definition is desired as first data point of the indirect dimension, the first element has to be zero:
-</p>
-<pre class="matlab">
-Exp.nPoints = 4;
-
-% this
-Exp.Dim1 = {'d2' [0 0.1 0.2 0.3]};
-% is equal to:
-Exp.Dim1 = {'d2' 0.1};
-</pre>
-<p>
-Complete freedom is given when it comes to providing the list of increments.
-</p>
-<pre class="matlab">
-Exp.nPoints = 5;
-Exp.Dim1 = {'d2' [0 0.1 0.3 0.65 -0.2]};   % increment of the second delay
-</pre>
-<p>
-However, the program checks that changing lengths of events do not lead to overlapping pulses at any acquisition point.
-With a detection window, the detected events must keep their length: to vary the length of a detected event, run one simulation per point.
-</p>
-<p>
-A special case is the field <code>Frequency</code> in the pulse definition of a frequency-swept or of a monochromatic pulse that is defined by identical initial and final frequency.
-If one value is provided in <code>Exp.DimX</code>, this is going to be added to both elements in the <code>Frequency</code> field - the pulse is moved in the frequency domain:
-</p>
-<pre class="matlab">
-Exp.Dim1 = {'p1.Frequency' 5};   % changes both elements in Frequency by 5 MHz per step
-</pre>
-An equivalent input as the above is the following, where the increment for each element of <code>Frequency</code> is given:
-<pre class="matlab">
-Exp.Dim1 = {'p1.Frequency' [5 5]};   % changes both elements in Frequency by 5 MHz per step
-</pre>
-<p>
-This syntax can also be used to change the sweep width:
-</p>
-<pre class="matlab">
-Exp.Dim1 = {'p1.Frequency' [-5 5]};   			% increases sweep width by 10 MHz each step
-Exp.Dim1 = {'p1.Frequency' [0 5]};    			% increment only the final frequency of the frequency sweep
-</pre>
-<p>
-A list of increments can be provided as well, by using <code>';'</code> as separator:
-</p>
-<pre class="matlab">
-Exp.Dim1 = {'p1.Frequency' [0 0; 10 10; 30 30; 80 80]};  % vector increment for shifting the frequency range of the pulse
-Exp.Dim1 = {'p1.Frequency' [0 0; -10 0; 0 30; -80 80]};  % vector increment changing the excitation range of the pulse
-</pre>
-<p>
-For other pulse parameters that are defined by a vector (e.g., the order of an asymmetric hyperbolic secant (HS) pulse <code>Pulse.n</code> or the list of relative amplitudes of a Gaussian cascade <code>Pulse.A0</code>), selected elements can be incremented by adding an index to the field name:
-</p>
-<pre class="matlab">
-Exp.Dim1 = {'p1.A0(3)' 0.1; 'p1.A0(4)' -0.1};   % changes relative amplitudes of the third and fourth pulse in a Gaussian cascade
-Exp.Dim1 = {'p1.n(2)' 2};    % increases order of the falling flank of a hyperbolic secant pulse by 2 each step
-
-% Also possible for 'Frequency'
-Exp.Dim1 = {'p1.Frequency(2)' 5};    % changes only the final frequency of the pulse
-Exp.Dim1 = {'p1.Frequency' [0 5]};   % identical to the above and not a list of increments!
-</pre>
-<p>
-For user-defined waveforms, give one waveform per point in <code>Pulse.IQ</code> and <code>Pulse.t</code> (cell arrays), and <code>[]</code> as increment:
-</p>
-<pre class="matlab">
-Pulse.IQ = {IQ1 IQ2};
-Pulse.t = {t1 t2};
-Exp.nPoints = 2;
-Exp.Dim1 = {'p1.IQ' []};
-</pre>
-<p>
-Pulse phases can be stepped along an indirect dimension, too. The output then contains the signal of each step. To combine the steps into a phase-cycled signal, use <code>Exp.PhaseCycle</code> instead.
-</p>
-<pre class="matlab">
-Exp.nPoints = 4;
-Exp.Dim1 = {'p2.Phase,p3.Phase' pi/4};   % changes the phase of the 2nd and 3rd pulse by pi/4 each step
-</pre>
 </div>
 
 <div class="subtitle2">Coherence pathways and phase cycles</div>
@@ -631,7 +608,7 @@ To detect during the whole sequence, including the pulses, use
 Exp.DetWindow = 'sequence';   % detect everything, time axis from the start of the sequence
 </pre>
 <p>
-With the <em>full-space</em> method, <code>info.EventTimes</code> gives the start and end time of each element of <code>Exp.Sequence</code> (one row per element, in microseconds), on the same time axis as the transient: from the start of the sequence for <code>'sequence'</code>, and from the end of the sequence for detection windows. It includes the effect of resonator ringing and of moved pulses (<code>Position</code>). With indirect dimensions, the times are those of the first point.
+With the <em>full-space</em> method, <code>info.EventTimes</code> gives the start and end time of each element of <code>Exp.Sequence</code> (one row per element, in microseconds), on the same time axis as the transient: from the start of the sequence for <code>'sequence'</code>, and from the end of the sequence for detection windows. It includes the effect of resonator ringing and of moving pulses. With indirect dimensions, the times are those of the first point.
 </p>
 <p>
 To detect only some events of a sequence, use these settings:
@@ -959,7 +936,7 @@ For S &gt; 1/2: list of the EPR transitions to include, as rows of level pairs <
 <code>'auto'</code> (default), <code>true</code>, <code>false</code>, or one <code>true</code>/<code>false</code> per dimension</div>
 <div class="optiondescr">
 <p>
-How the subspace method computes dimensions in which delays change by fixed steps (delays, or pulses moved with <code>Position</code>). With binning, it computes the frequencies and amplitudes of all the peaks of the signal and builds the signal from a histogram of the peaks (see <code>Expand</code>). This is fast for most experiments, since the effort does not depend on the number of points, but it is approximate. Without binning, it computes the signal point by point, with the delays fixed at each point. This is exact, but takes longer for many points.
+How the subspace method computes dimensions in which only delays change, in even steps (this includes moving pulses). With binning, it computes the frequencies and amplitudes of all the peaks of the signal and builds the signal from a histogram of the peaks (see <code>Expand</code>). This is fast for most experiments, since the effort does not depend on the number of points, but it is approximate. Without binning, it computes the signal point by point, with the delays fixed at each point. This is exact, but takes longer for many points.
 </p>
 <p>
 With <code>'auto'</code>, signals with up to 64 points are computed point by point, and otherwise <code>saffron</code> uses whichever it estimates to be faster. The effort of binning grows steeply with the number of delays between pulses that change: e.g. for 2D-CP (four changing delays) and larger spin systems, point by point is faster. Binning is possible for at most two dimensions and at most four changing delays between pulses. <code>info.binnedDims</code> lists the binned dimensions.
@@ -1033,7 +1010,7 @@ For each pulse, the step is shortened slightly if needed, so that the pulse last
 
 <div class="optionfield"><code>x</code></div>
 <div class="optiondescr">
-The axes: for each indirect dimension, the values of the first parameter listed in <code>Exp.Dim1</code>, <code>Exp.Dim2</code>, ... (e.g. the delay in µs), followed by the time axis of the detected transient (in µs). With a single axis, <code>x</code> is a vector, otherwise a cell array of vectors. The time axis of a detection window starts at the end of the sequence; that of <code>'sequence'</code> at its start.
+The axes: for each indirect dimension, the values of <code>Exp.rfFreq</code> or of the first delay or pulse parameter in <code>Exp.Sequence</code> that changes along this dimension only (e.g. the delay in µs; for a moving band, its start), or the point numbers if there is none. The axes are followed by the time axis of the detected transient (in µs). With a single axis, <code>x</code> is a vector, otherwise a cell array of vectors. The time axis of a detection window starts at the end of the sequence; that of <code>'sequence'</code> at its start.
 </div>
 
 <div class="optionfield"><code>y</code></div>
@@ -1045,9 +1022,9 @@ The simulated signal, with the dimensions [indirect dimension 1, indirect dimens
 <div class="optiondescr">
 A structure with additional information:
 <ul>
-<li><code>info.Exp</code>: the experiment as simulated; for predefined experiments, the equivalent user-defined experiment (pulse sequence and incrementation scheme).</li>
+<li><code>info.Exp</code>: the experiment as simulated; for predefined experiments, the equivalent user-defined experiment (pulse sequence with swept delays).</li>
 <li><code>info.Method</code>, <code>info.MethodReason</code>: the simulation method used, and why the <em>full-space</em> method was needed.</li>
-<li><code>info.f</code>, <code>info.fd</code>: the frequency axis (in MHz) and the spectrum obtained by Fourier transform of the signal along delay increments (ESEEM); for 2D (HYSCORE), <code>info.f1</code>, <code>info.f2</code> and <code>info.fd</code>. For ENDOR, <code>info.f</code> is the RF axis and <code>info.fd</code> the spectrum.</li>
+<li><code>info.f</code>, <code>info.fd</code>: the frequency axis (in MHz) and the spectrum obtained by Fourier transform of the signal along evenly spaced delays (ESEEM); for 2D (HYSCORE), <code>info.f1</code>, <code>info.f2</code> and <code>info.fd</code>. For ENDOR, <code>info.f</code> is the RF axis and <code>info.fd</code> the spectrum.</li>
 <li><code>info.EventTimes</code>: start and end times of the elements of <code>Exp.Sequence</code> (<em>full-space</em> method, see <code>Exp.DetWindow</code>).</li>
 <li><code>info.Pathways</code>: the coherence transfer pathways that contribute to the signal, one row per pathway, in the form of <code>Exp.Pathways</code> (see there), sorted by echo time, with pathways without echo last. These are the selected pathways that the phase cycle and ideal pulses don't cancel, at the first point of the indirect dimensions (with <code>Opt.separate = 'pathways'</code>, at any point). Empty if the spin system has several electron spins, or (<em>full-space</em> method) an electron spin with S &gt; 1/2.</li>
 <li><code>info.EchoTimes</code>: for each row of <code>info.Pathways</code>, the time (in µs) after the end of the sequence at which the pathway forms its echo, at the first point; negative values are before the end. <code>NaN</code> for pathways without echo (e.g. a free induction decay).</li>
@@ -1068,9 +1045,9 @@ A structure with additional information:
 <table class="optionlist">
 <tr><th></th><th><em>subspace</em> (fast)</th><th><em>full-space</em> (general)</th></tr>
 <tr><td>Spin system</td><td>one electron spin with S = 1/2, with or without nuclei (S &gt; 1/2 only on request, approximately)</td><td>any number of electron spins and nuclei, any S, also without nuclei</td></tr>
-<tr><td>Microwave pulses</td><td>any shape: ideal, rectangular, shaped, frequency-swept, user-defined waveforms (with relaxation during shaped pulses only on request, neglecting it)</td><td>any shape: rectangular, shaped, frequency-swept, user-defined waveforms</td></tr>
+<tr><td>Microwave pulses</td><td>any shape: ideal, rectangular, shaped, frequency-swept, user-defined waveforms (with relaxation during shaped pulses only on request, neglecting it)</td><td>any shape: ideal (needs <code>Exp.mwFreq</code>), rectangular, shaped, frequency-swept, user-defined waveforms</td></tr>
 <tr><td>RF pulses</td><td>one rectangular RF pulse, with a sweep of <code>Exp.rfFreq</code> or of the frequency of the RF pulse; no electron coherence during the RF pulse (select the pathways with <code>Exp.Pathways</code>); random RF phase; the RF pulse changes nuclear populations and the nuclear coherences created by the microwave pulses; rotating-wave approximation for the RF field, with an error where it is not accurate enough; hyperfine enhancement (<code>Opt.rfEnhancement</code>)</td><td>yes; rotating-wave approximation for the RF field where it is accurate, otherwise time steps (see <code>Opt.SimFreq</code>); random or fixed RF phase (<code>Exp.rfPhaseLocked</code>); hyperfine enhancement (<code>Opt.rfEnhancement</code>)</td></tr>
-<tr><td>Indirect dimensions</td><td>delays, moving pulses (<code>Position</code>), any field of microwave pulses, also frequency bands and user-defined waveforms, RF frequency; pulses must not cross</td><td>any field, also frequency bands and user-defined waveforms; pulses may cross</td></tr>
+<tr><td>Sweeps</td><td>delays, moving pulses, any field of microwave pulses, also frequency bands and user-defined waveforms, RF frequency</td><td>any field, also frequency bands and user-defined waveforms, RF frequency</td></tr>
 <tr><td>Pathways, phase cycles</td><td>yes</td><td>yes</td></tr>
 <tr><td>Detection</td><td>single points and, without RF pulses, transients (<code>DetWindow</code>) and integrated echoes (<code>DetIntegrate</code>), <i>&Scirc;</i><sub>+</sub>, any detection frame (<code>DetFreq</code>)</td><td>also transients and integrated echoes with RF pulses, <code>'sequence'</code>, other detection operators</td></tr>
 <tr><td>Relaxation</td><td>scalar <code>T1</code>, <code>T2</code>, as decays during the delays, per element of the sequence</td><td>scalar or matrix <code>T1</code>, <code>T2</code>, <code>eqState</code>, per element of the sequence</td></tr>

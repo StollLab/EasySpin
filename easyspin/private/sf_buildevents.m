@@ -20,8 +20,7 @@
 %       mwPolarization      'linear' (default) or 'circular'
 %       ResonatorFrequency, ResonatorQL, FrequencyResponse, ResonatorMode
 %                           resonator, see resonator()
-%       Sequence, nPoints, Dim1, Dim2, ..., rfFreq   without Sim.Program
-%                           only, see sf_pulseprogram
+%       Sequence, rfFreq    without Sim.Program only, see sf_pulseprogram
 %     Opt  options structure, with fields
 %       rfEnhancement       true to include the hyperfine enhancement of RF
 %                           pulses; needed for RF pulses
@@ -79,6 +78,11 @@
 %                           of the changes in event lengths (µs), one row
 %                           per event and one column per point; empty if
 %                           no event lengths change
+%       CoupledLengths      cell array with one element per event: changes
+%                           of the event length (µs) in addition to those in
+%                           IncrementationTable, for delays that are not a
+%                           sum of changes along the dimensions; array over
+%                           all points, or empty
 %       Pulses              cell array with one element per pulse, empty if
 %                           the pulse is not varied; otherwise, a structure
 %                           with cell arrays over the points of IQs and ts
@@ -123,6 +127,10 @@ for k = 1:nPulses
     continue
   end
   if isIdeal(k) && ~isfield(Pulse,'Flip')
+    if Program.sweptLength(k)
+      error(['The full-space engine cannot simulate a pulse length sweep that starts at zero (pulse %d). ' ...
+        'Start with a short pulse instead.'],k);
+    end
     error('Ideal pulses (no tp) need a flip angle (Flip).');
   end
   if ~any(isfield(Pulse,{'Flip','Qcrit','Amplitude','B2'}))
@@ -526,6 +534,17 @@ if nDimensions>0
       Vary.IncrementationTable{d} = IncrementationTable;
     end
   end
+  Vary.CoupledLengths = cell(1,nEvents);
+  for C = Program.Coupled
+    switch C.type
+      case 'delay'
+        Vary.CoupledLengths{delayEvents(C.index)} = C.values;
+      case 'pulse'
+        changesPulse(C.index,C.dims) = true;
+      case 'rfCarrier'
+        changesPulse(isRF,C.dims) = true;
+    end
+  end
   
   % Each pulse that changes has its waveforms stored in Vary.Pulses{iPulse},
   % in cell arrays with the dimensionality of the points in the dimensions
@@ -595,6 +614,9 @@ if nDimensions>0
       if ~isempty(Vary.IncrementationTable{d})
         EventLengths = EventLengths + Vary.IncrementationTable{d}(:,point(d)).';
       end
+    end
+    for iEvent = find(~cellfun(@isempty,Vary.CoupledLengths))
+      EventLengths(iEvent) = EventLengths(iEvent) + Vary.CoupledLengths{iEvent}(sub{:});
     end
     
     % Reorder Sequence and check for pulse overlap

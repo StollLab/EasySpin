@@ -55,20 +55,17 @@ E.Sequence = {p90};
 [ok(end+1),info] = compare(Sys,E,Opt,tol);
 ok(end+1) = isequal(info.Pathways,'-');
 
-% Two incremented delays
+% Two swept delays
 E = Exp;
-E.Sequence = {p90 0.05 p120 0.1};
-E.nPoints = [2 3];
-E.Dim1 = {'d1' 0.02};  % µs
-E.Dim2 = {'d2' 0.03};  % µs
+[t1,t2] = ndgrid(0.05+[0 0.02],0.1+(0:2)*0.03);  % µs
+E.Sequence = {p90 t1 p120 t2};
 ok(end+1) = compare(SysL,E,Opt,tol);
 
-% Incremented delay and flip angle of an ideal pulse. All pathways except
+% Swept flip angle of an ideal pulse, and swept delay. All pathways except
 % '--' vanish at the first point (no pulse), and '--' at the last one (pi).
-E.Sequence = {p120 0.05 p120 0.1};
-E.nPoints = [3 2];
-E.Dim1 = {'p2.Flip' [-2*pi/3 -pi/6 pi/3]};
-E.Dim2 = {'d1' 0.02};  % µs
+pFlip = p120;
+[pFlip.Flip,t1] = ndgrid([0 pi/2 pi],0.05+[0 0.02]);  % rad, µs
+E.Sequence = {p120 t1 pFlip 0.1};
 [ok(end+1),info,y] = compare(SysL,E,Opt,tol);
 ok(end+1) = isequal(info.Pathways,['+-';'--';'0-']) && ...
   areequal(info.EchoTimes(1),-0.05,1e-12,'abs') && all(isnan(info.EchoTimes(2:3)));

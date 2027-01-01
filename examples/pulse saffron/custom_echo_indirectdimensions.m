@@ -1,8 +1,9 @@
 % Two-pulse chirp echo as a function of the flip angle (saffron)
 %==========================================================================
-% This example shows how to change a pulse parameter along an indirect
-% dimension. The echo of a two-pulse sequence with chirp pulses is
-% simulated as a function of the flip angle of the first pulse.
+% This example shows how to sweep a pulse parameter: give an array of
+% values instead of a single number. The echo of a two-pulse sequence with
+% chirp pulses is simulated as a function of the flip angle of the first
+% pulse.
 
 clear
 
@@ -14,7 +15,7 @@ Sys.Nucs = '14N';
 % Pulse definitions
 Chirp90.Type = 'quartersin/linear';
 Chirp90.tp = 0.200; % µs
-Chirp90.Flip = pi/2; % rad
+Chirp90.Flip = pi/2 - (0:9)*pi/20; % swept flip angle, rad
 Chirp90.Frequency = [-120 120]; % excitation band, MHz
 Chirp90.trise = 0.030; % rise time, µs
 
@@ -33,9 +34,6 @@ tau = 0.5;
 Exp.Sequence = {Chirp90 tau Chirp180 tau+Chirp180.tp};
 Exp.DetWindow = [-0.02 0.02]; % detection window, µs
 
-% Indirect dimensions
-Exp.nPoints = 10; % number of data points in indirect dimension
-Exp.Dim1 = {'p1.Flip' -pi/20}; % change flip angle of 1st pulse, in rad
 
 Opt.GridSize = 10; % increase for better accuracy
 Opt.Verbosity = 1; 

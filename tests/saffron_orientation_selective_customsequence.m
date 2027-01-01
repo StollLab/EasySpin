@@ -32,10 +32,9 @@ p90.tp = tp;
 p180.Flip = pi;
 p180.tp = tp;
 
+tau = tau + (0:nPoints-1)*dt;
 ExpManual.Sequence = {p90 tau p180 tau};
-ExpManual.nPoints = nPoints;
 ExpManual.Field = Field;
-ExpManual.Dim1 = {'d1,d2' dt};
 ExpManual.mwFreq = mwFreq;
 ExpManual.Pathways = '+-';
 ExpManual.DetPhase = -pi/2;

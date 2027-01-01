@@ -32,12 +32,14 @@ p180.Flip = pi;
 f90 = p90; f90.tp = 0.01;  % µs
 f180 = p180; f180.tp = 0.02;  % µs
 
-E2 = Exp; E2.Dim1 = {'d1,d2' 0.05}; E2.nPoints = 8; E2.DetPhase = -pi/2;
-E3 = Exp; E3.Dim1 = {'d2' 0.05}; E3.nPoints = 8; E3.DetPhase = -pi/2;
-Exps = {E2 E2 E3};
-Exps{1}.Sequence = {p90 0.2 p180 0.2};
-Exps{2}.Sequence = {f90 0.2 f180 0.2};
-Exps{3}.Sequence = {f90 0.2 f90 0.1 f90 0.2};
+tau = 0.2 + (0:7)*0.05;  % µs
+T = 0.1 + (0:7)*0.05;  % µs
+Exp1 = Exp;
+Exp1.DetPhase = -pi/2;
+Exps = {Exp1 Exp1 Exp1};
+Exps{1}.Sequence = {p90 tau p180 tau};
+Exps{2}.Sequence = {f90 tau f180 tau};
+Exps{3}.Sequence = {f90 0.2 f90 T f90 0.2};
 PhaseCycles = {sel2 sel2 sel3};
 tol = [1e-10 1e-3 1e-3];  % finite pulses: time step of the full-space engine
 
@@ -72,12 +74,10 @@ SysF.g = gfree*mhz2mt(9505)/mhz2mt(9500);
 ExpF.Field = mhz2mt(9500);  % mT
 ExpF.mwFreq = 9.5;  % GHz
 ExpF.MolFrame = [0 0 0];
-ExpF.Dim1 = {'d1' 0.01};  % µs
-ExpF.nPoints = 6;
 for tp = [0 0.02]  % ideal and finite pulse
   p.Flip = pi/2;
   p.tp = tp;
-  ExpF.Sequence = {p 0};
+  ExpF.Sequence = {p (0:5)*0.01};  % µs
   [~,ySub] = saffron(SysF,ExpF,struct('Method','subspace'));
   E = ExpF;
   E.DetWindow = 0;
@@ -90,9 +90,8 @@ SysN = SysF;
 SysN.Nucs = '1H';
 SysN.A = [1 2 4];  % MHz
 E = ExpF;
-E.Sequence = {f90 0.1 f180 0.1};
-E.Dim1 = {'d1,d2' 0.02};
-E.nPoints = 8;
+tau = 0.1 + (0:7)*0.02;  % µs
+E.Sequence = {f90 tau f180 tau};
 [~,ySub] = saffron(SysN,E,struct('Method','subspace'));
 E.DetWindow = 0;
 [~,yFull] = saffron(SysN,E,struct('Method','fullspace'));
@@ -106,15 +105,13 @@ SysL.g = gfree;
 SysL.lwAnisoG = lw;
 E = ExpF;
 E.Field = mhz2mt(9500);  % on resonance
-E.Dim1 = {'d1' 0.02};
-E.nPoints = 6;
-t = (0:E.nPoints-1)*0.02;  % µs
+t = (0:5)*0.02;  % µs
 p = struct('Flip',pi/2,'tp',0);
-E.Sequence = {p 0};
+E.Sequence = {p t};
 [~,y] = saffron(SysL,E,struct('Method','subspace'));
 ok(end+1) = areequal(abs(y)/abs(y(1)),exp(-(pi*lw*t).^2/(4*log(2))),1e-5,'abs');
 p.tp = 0.05;  % µs, window W = 20 MHz
-E.Sequence = {p 0};
+E.Sequence = {p t};
 [~,y] = saffron(SysL,E,struct('Method','subspace','IdealPulses',true));
 W = 1/p.tp;
 w = lw*W/sqrt(lw^2+W^2);

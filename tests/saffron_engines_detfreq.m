@@ -27,9 +27,8 @@ full = struct('Method','fullspace','SimFreq',9.7);
 p90.Flip = pi/2;
 p180.Flip = pi;
 E = Exp;
-E.Sequence = {0.05 p90 0.2 p180 0.2};
-E.nPoints = 16;
-E.Dim1 = {'d2,d3' 0.01};  % µs
+tau = 0.2 + (0:15)*0.01;  % µs
+E.Sequence = {0.05 p90 tau p180 tau};
 [t,ySub,info] = saffron(Sys,E,sub);
 yFull = saffron(Sys,E,full);
 ok(1) = strcmp(info.Method,'subspace') && areequal(ySub,yFull,1e-4,'rel');
@@ -41,28 +40,23 @@ tSeq = 0.05 + 2*t;  % µs, from the start of the sequence to detection (t: tau)
 ok(2) = areequal(ySub,y0.*exp(-2i*pi*delta*1e3*tSeq),1e-12,'abs') && ...
   max(abs(ySub-y0))>0.1*max(abs(y0));
 
-% Finite pulses, indirect dimension over the length of the first pulse
-p90f = struct('Flip',pi/2,'tp',0.01);  % µs
+% Finite pulses, sweep of the length of the first pulse
+p90f = struct('Flip',pi/2,'tp',0.01+(0:2)*0.002);  % µs
 p180f = struct('Flip',pi,'tp',0.02);  % µs
 E = Exp;
 E.Sequence = {p90f 0.2 p180f 0.2};
-E.nPoints = 3;
-E.Dim1 = {'p1.tp' 0.002};  % µs
 [~,ySub,info] = saffron(Sys,E,sub);
 yFull = saffron(Sys,E,full);
 ok(3) = strcmp(info.Method,'subspace') && areequal(ySub,yFull,1e-3,'rel');
 
 % Two dimensions (HYSCORE): the phase changes along both
 E = Exp;
-E.Sequence = {p90 0.12 p90 0 p180 0 p90 0.12};
-E.nPoints = [6 5];
-E.Dim1 = {'d2' 0.02};  % µs
-E.Dim2 = {'d3' 0.03};  % µs
+[t1,t2] = ndgrid(0.02*(0:5),0.03*(0:4));  % µs
+E.Sequence = {p90 0.12 p90 t1 p180 t2 p90 0.12};
 E.Pathways = '+00-';
 ySub = saffron(Sys,E,sub);
 yFull = saffron(Sys,E,full);
 y0 = saffron(Sys,rmfield(E,'DetFreq'),sub);
-[t1,t2] = ndgrid(0.02*(0:5),0.03*(0:4));
 tSeq = 0.24 + t1 + t2;  % µs
 ok(end+1) = isequal(size(ySub),[6 5]) && areequal(ySub,yFull,1e-4,'rel') && ...
   areequal(ySub,y0.*exp(-2i*pi*delta*1e3*tSeq),1e-12,'abs');

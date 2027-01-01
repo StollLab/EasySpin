@@ -1,8 +1,7 @@
 function ok = test()  %#ok<FNDEF>
 
-% saffron gives an error for inputs that would have no effect: dimensions
-% without number of points, parameters that the experiment does not use,
-% and unknown pulse fields
+% saffron gives an error for inputs that would have no effect: parameters
+% that the experiment does not use, and unknown pulse fields
 
 Sys.Nucs = '1H';
 Sys.A = [2 6];  % MHz
@@ -12,8 +11,6 @@ p90.Flip = pi/2;
 p180.Flip = pi;
 Custom.Field = 350;  % mT
 Custom.Sequence = {p90 0.1 p180 0.1};
-Custom.nPoints = 3;
-Custom.Dim1 = {'d1,d2' 0.02};
 
 Predefined.Field = 350;  % mT
 Predefined.tau = 0.1;  % µs
@@ -23,23 +20,11 @@ ok = logical([]);
 
 % Valid inputs give no error, also with empty fields
 E = Custom;
-E.Dim2 = [];
 E.tau = [];
 E.Sequence{1}.Shape = [];
 ok(end+1) = isempty(errorMessage(Sys,E,Opt));
-
-% Dimensions without number of points
-E = rmfield(Custom,'nPoints');
-ok(end+1) = contains(errorMessage(Sys,E,Opt),'Exp.Dim1 is given, but Exp.nPoints has 0');
-E = Custom;
-E.Dim2 = {'d2' 0.02};
-ok(end+1) = contains(errorMessage(Sys,E,Opt),'Exp.Dim2 is given, but Exp.nPoints has 1');
-E = rmfield(Custom,{'nPoints','Dim1'});
-E.Dim = {'d1' 0.02};
-ok(end+1) = contains(errorMessage(Sys,E,Opt),'Exp.Dim is not supported');
-
 % Parameters of predefined experiments in a user-defined experiment
-for f = {'tau','T','t1','t2','dt','tprf'}
+for f = {'tau','T','t1','t2','dt','tprf','nPoints'}
   E = Custom;
   E.(f{1}) = 0.1;
   ok(end+1) = contains(errorMessage(Sys,E,Opt),['Exp.' f{1} ' is only used by predefined']); %#ok<AGROW>

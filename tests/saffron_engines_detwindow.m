@@ -30,9 +30,8 @@ ok = false(1,0);
 p90.Flip = pi/2;
 p180.Flip = pi;
 E = Exp;
-E.Sequence = {p90 0.2 p180 0.2};
-E.nPoints = 16;
-E.Dim1 = {'d1,d2' 0.01};  % µs
+tau = 0.2 + (0:15)*0.01;  % µs
+E.Sequence = {p90 tau p180 tau};
 y0 = saffron(Sys,E,sub);
 for shift = [0.03 -0.03]
   E.DetWindow = shift;
@@ -45,11 +44,10 @@ end
 % The same point from a longer last delay, or from a delay after a final
 % pulse; two equal values are a single point
 E.DetWindow = -0.05;
-E.Sequence = {p90 0.2 p180 0.25};
+E.Sequence = {p90 tau p180 tau+0.05};
 y1 = saffron(Sys,E,sub);
 E.DetWindow = 0.2;
-E.Sequence = {p90 0.2 p180};
-E.Dim1 = {'d1' 0.01};
+E.Sequence = {p90 tau p180};
 y2 = saffron(Sys,E,sub);
 E.DetWindow = [0.2 0.2];
 y3 = saffron(Sys,E,sub);
@@ -78,9 +76,8 @@ ok(end+1) = isequal(info.Pathways,'+-') && areequal(info.EchoTimes,0.2,1e-12,'ab
 % (DetFreq): its phase includes the shift
 p90f = struct('Flip',pi/2,'tp',0.01);  % µs
 E = Exp;
-E.Sequence = {p90f 0.15 p90f 0.1 p90f 0.15};
-E.nPoints = 6;
-E.Dim1 = {'d2' 0.04};  % µs
+T = 0.1 + (0:5)*0.04;  % µs
+E.Sequence = {p90f 0.15 p90f T p90f 0.15};
 E.Pathways = '+0-';
 E.DetWindow = 0.02;
 [t,ySub,info] = saffron(Sys,E);

@@ -33,7 +33,7 @@
 %
 %   Output:
 %     y     signal, with one array dimension per indirect dimension
-%           (Exp.Dim1, Exp.Dim2, ...), then the transient time (if any),
+%           (see sf_pulseprogram), then the transient time (if any),
 %           normalized and phased (Exp.DetPhase). With seq.outputPathways,
 %           the pathways are an additional first dimension.
 %     info  structure with fields

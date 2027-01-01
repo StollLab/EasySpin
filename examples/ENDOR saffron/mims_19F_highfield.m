@@ -40,7 +40,6 @@ Exp.mwFreq = 263;    % GHz
 Exp.Sequence = {p90 tau p90 0.5 RF 0.5 p90 tau};
 Exp.Pathways = '+00-';  % stimulated echo
 Exp.DetPhase = -pi/2;   % stimulated echo along the real axis
-Exp.nPoints = 121;
 
 Opt.GridSize = 31;
 
@@ -50,19 +49,18 @@ B = planck*Exp.mwFreq*1e9/bmagn./Sys.g([1 3])*1e3;  % mT
 % The 19F Larmor frequency differs by about 1 MHz between the two fields,
 % so the RF range is centered at each field separately.
 nuF = larmorfrq('19F',B);  % MHz
-Exp.Dim1 = {'rfFreq',0.005};
+offset = -0.3:0.005:0.3;  % RF offset from the Larmor frequency, MHz
 
 endor = cell(1,2);
 for k = 1:2
   Exp.Field = B(k);
-  Exp.rfFreq = nuF(k) - 0.3;  % MHz
-  [rf,y] = saffron(Sys,Exp,Opt);
+  Exp.rfFreq = nuF(k) + offset;  % MHz
+  [~,y] = saffron(Sys,Exp,Opt);
   endor{k} = real(y(1)-y);  % change of the echo by the RF pulse
   endor{k} = endor{k}/max(abs(endor{k}));
 end
-dnu = rf - nuF(end);  % RF offset from the Larmor frequency
 
-plot(dnu,endor{1},dnu,endor{2});
+plot(offset,endor{1},offset,endor{2});
 axis tight
 grid on
 xlabel('RF frequency - \nu(^{19}F) (MHz)');
