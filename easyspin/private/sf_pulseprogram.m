@@ -30,6 +30,8 @@
 %       nPoints     number of points of each indirect dimension, optional
 %       Dim1, Dim2, ...   incrementation scheme
 %       rfFreq      RF carrier frequency (MHz), optional
+%       tau, T, t1, t2, dt, tprf   only checked: parameters of predefined
+%                   experiments, not allowed here
 %
 %   Output:
 %     Program  structure with fields
@@ -79,6 +81,15 @@ if ~iscell(Sequence) || isempty(Sequence)
   error('Exp.Sequence must be a cell array of pulses and delays.');
 end
 
+% Parameters of predefined experiments have no effect on a user-defined
+% sequence (sf_predefinedexperiments removes them from Exp)
+for f = {'tau','T','t1','t2','dt','tprf'}
+  if isfield(Exp,f{1}) && ~isempty(Exp.(f{1}))
+    error(['Exp.%s is only used by predefined experiments. In a user-defined experiment, give ' ...
+      'delays and pulses in Exp.Sequence, and increments in Exp.Dim1, Exp.Dim2, ...'],f{1});
+  end
+end
+
 Program.isPulse = reshape(cellfun(@isstruct,Sequence),1,[]);
 
 % Pulses
@@ -115,13 +126,22 @@ end
 Dims = struct('nPoints',{},'axis',{},'label',{},'Changes',{});
 nPoints = [];
 if isfield(Exp,'nPoints'), nPoints = Exp.nPoints; end
+if isfield(Exp,'Dim')
+  error('Exp.Dim is not supported. Number the dimensions, e.g. Exp.Dim1.');
+end
+% Every Exp.DimN needs its number of points
+for f = fieldnames(Exp).'
+  dimField = f{1};
+  d = str2double(regexp(dimField,'(?<=^Dim)\d+$','match','once'));  % NaN for other fields
+  if d>numel(nPoints) && ~isempty(Exp.(dimField))
+    error(['Exp.%s is given, but Exp.nPoints has %d element(s). Give the number of points ' ...
+      'of each indirect dimension in Exp.nPoints.'],dimField,numel(nPoints));
+  end
+end
 for d = 1:numel(nPoints)
   dimField = sprintf('Dim%d',d);
   dimName = ['Exp.' dimField];
   if ~isfield(Exp,dimField)
-    if isfield(Exp,'Dim')
-      error('Exp.Dim is not supported. Number the dimensions, e.g. Exp.Dim1.');
-    end
     error('%s is missing. Exp.nPoints has %d element(s), one per indirect dimension.',dimName,numel(nPoints));
   end
   Lines = Exp.(dimField);
@@ -165,6 +185,32 @@ if ~isscalar(Pulse)
   error('Simultaneous pulses (struct arrays in Exp.Sequence) are not supported yet.');
 end
 isGiven = @(f) isfield(Pulse,f) && ~isempty(Pulse.(f));
+
+% Custom excitation operators are not supported (all pulses act on the
+% total electron spin)
+if isfield(Pulse,'Operator')
+  error('Pulse field Operator is not supported. Pulses act on all electron spins; select spins by their resonance frequencies instead.');
+end
+
+% Unknown fields, e.g. misspelled ones
+knownFields = {'Channel','Type','tp','Flip','Amplitude','Qcrit','B2','Phase','Frequency',...
+  'IQ','t',...  % user-defined waveform
+  'TimeStep','tFWHM','trunc','zerocross','beta','n','nwurst','trise',...  % pulse shapes, see pulse()
+  'A0','x0','FWHM','An','Bn',...
+  'FrequencyResponse','ResonatorFrequency','ResonatorQL','mwFreq'};  % resonator compensation in pulse()
+for f = reshape(setdiff(fieldnames(Pulse),knownFields),1,[])
+  if ~isGiven(f{1}), continue; end
+  match = strcmpi(f{1},knownFields);
+  if any(match)
+    hint = sprintf('Use %s instead (field names are case-sensitive).',strjoin(knownFields(match),' or '));
+  else
+    hint = sprintf('The pulse fields are: %s.',strjoin(knownFields,', '));
+  end
+  error('Pulse %d: unknown field %s. %s',k,f{1},hint);
+end
+if isGiven('t') && ~isfield(Pulse,'IQ')
+  error('Pulse %d: t is the time axis of a user-defined waveform (IQ). Give the pulse length in tp.',k);
+end
 
 if ~isGiven('Channel'), Pulse.Channel = 'mw'; end
 Pulse.Channel = lower(char(Pulse.Channel));

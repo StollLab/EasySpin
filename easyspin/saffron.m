@@ -280,12 +280,6 @@ if highSpin
   checkHighSpinPulses(Program);
 end
 
-% Custom excitation operators are not supported (all pulses act on the
-% total electron spin)
-if any(cellfun(@(P) isfield(P,'Operator'),Program.Pulses))
-  error('Pulse field Operator is not supported. Pulses act on all electron spins; select spins by their resonance frequencies instead.');
-end
-
 % RF pulses act on nuclei
 hasRF = any(Program.isRF);
 if hasRF

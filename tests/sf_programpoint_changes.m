@@ -41,6 +41,7 @@ ok(6) = isequaln(P2.Dims,P.Dims(1:2)) && P2.rfCarrier==12 && areequal(P2.delays,
 p2.IQ = {1;2;3};
 p2.t = {10;20;30};
 Exp.Sequence{3} = p2;
+Exp = rmfield(Exp,{'Dim2','Dim3'});
 Exp.nPoints = 3;
 Exp.Dim1 = {'p2.IQ' []};
 P = runprivate('sf_pulseprogram',Exp);

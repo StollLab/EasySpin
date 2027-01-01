@@ -83,6 +83,7 @@ for k = 1:size(errorCases,1)
 end
 
 % Errors in parameters of indirect dimensions
+Exp = rmfield(Exp,'Dim2');
 Exp.nPoints = 3;
 errorCases = {
   {'d4' 0.1},                  'delay d4 does not exist'

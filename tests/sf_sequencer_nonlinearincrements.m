@@ -31,6 +31,7 @@ Exp.Dim2 = {'p1.t', [0 0.2 0.4]};
 % Second Test ---------------------------------------
 
 Exp.Sequence{end} = 0.8;
+Exp = rmfield(Exp,'Dim2');
 Exp.nPoints = 3;
 Exp.Dim1 = {'p2.Position', 0.2};
 

@@ -8,7 +8,6 @@ Sys.A = [2 9];
 
 Exp.Field = 350;
 Exp.tau = 0.1;
-Exp.T = 0.08;
 Exp.dt = 0.01;
 Exp.nPoints = 50;
 
@@ -28,6 +27,7 @@ ok(1) = areequal(y,y0.*exp(-2*(Exp.tau+t)/T2),tol,'rel');
 
 % Three-pulse ESEEM with only T2: constant factor
 Exp.Sequence = '3pESEEM';
+Exp.T = 0.08;
 [~,y0] = saffron(Sys,Exp,Opt);
 [~,y] = saffron(SysR,Exp,Opt);
 ok(2) = areequal(y,y0*exp(-2*Exp.tau/T2),tol,'rel');

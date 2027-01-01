@@ -68,6 +68,19 @@ if isfield(Exp,'Range')
   end
 end
 
+% Parameters that this experiment does not use
+switch name
+  case '2pESEEM', used = {'tau','dt'};
+  case {'3pESEEM','4pESEEM'}, used = {'tau','T','dt'};
+  case 'HYSCORE', used = {'tau','t1','t2','dt'};
+  case {'MimsENDOR','DaviesENDOR'}, used = {'tau','T','tprf'};
+end
+for f = setdiff({'tau','T','t1','t2','dt','tprf'},used,'stable')
+  if isfield(Exp,f{1}) && ~isempty(Exp.(f{1}))
+    error('Exp.%s is not a parameter of %s, which uses %s.',f{1},name,strjoin(strcat('Exp.',used),', '));
+  end
+end
+
 % Delays
 if ~isfield(Exp,'tau')
   if any(strcmp(name,{'2pESEEM'}))
