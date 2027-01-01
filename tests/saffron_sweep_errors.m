@@ -10,6 +10,11 @@ t = 0.1:0.1:0.5;
 Exp.Field = 350;  % mT
 set_ = @(S,f,v) setfield(S,f,v); %#ok<SFLD>
 
+bands = (0:10:30).' + [-20 20];  % MHz
+[tBands,~] = ndgrid(0.1:0.1:0.4,1:2);
+chirp = struct('Type','quartersin/linear','trise',0.01,'tp',0.05,'Flip',pi);
+wave = struct('IQ',ones(1,11),'t',(0:10)*1e-3);
+
 errorCases = {
   {p90 t p180 t(1:3)}                          'same size'
   {p90 t1 p180 t2.'}                           'use ndgrid'
@@ -20,12 +25,44 @@ errorCases = {
   {p90 0.1 set_(p180,'Frequency',{[1 2] 3}) 0.1}   'same number of values'
   {p90 0.1 set_(p180,'Frequency',{'a' 'b'}) 0.1}   'same number of values'
   {p90 [] p180 0.1}                            'nonnegative numbers'
+  {p90 0.1 set_(p180,'Frequency',bands) 0.1}   'one band per cell'
+  {p90 t p180 0.1 set_(p180,'Frequency',bands) 0.1}    'one band per cell'
+  {p90 tBands set_(chirp,'Frequency',bands) 0.1}       'one band per cell'
+  {set_(p90,'TimeStep',[1 2]*1e-4) 0.1 p180 0.1}       'TimeStep cannot be swept'
+  {set_(p90,'mwFreq',[9 10]) t p180 0.1}               'mwFreq cannot be swept'
+  {set_(p90,'Type',{'gaussian' 'sinc'}) 0.1}           'Type cannot be swept'
+  {set_(p90,'Type',["gaussian" "sinc"]) 0.1}           'Type cannot be swept'
+  {set_(wave,'Phase',t) 0.1}                   'Phase has no effect'
+  {set_(wave,'Phase',1) 0.1}                   'Phase and Amplitude have no effect'
+  {set_(wave,'Amplitude',5) 0.1}               'Phase and Amplitude have no effect'
+  {struct('IQ',{{1 1}},'t',{{[0 1] [0 1] [0 1]}}) 0.1}  'one per waveform'
   };
 ok = logical([]);
 for k = 1:size(errorCases,1)
   E = Exp;
   E.Sequence = errorCases{k,1};
   ok(end+1) = contains(errorMessage(Sys,E),errorCases{k,2}); %#ok<AGROW>
+end
+
+% Field and microwave frequency cannot be swept
+for f = {'Field','mwFreq'}
+  E = Exp;
+  E.Sequence = {p90 t(1:3) p180 0.1};
+  E.(f{1}) = [1 2 3];
+  ok(end+1) = contains(errorMessage(Sys,E),['Exp.' f{1} ' must be a single number']); %#ok<AGROW>
+end
+
+% The detection window must start after the last pulse at all points
+for w = {-0.2,[-0.2 0.2]}
+  E = Exp;
+  E.mwFreq = 9.8;  % GHz
+  E.DetWindow = w{1};  % µs
+  E.Sequence = {p90 flip(t) p180 flip(t)};
+  ok(end+1) = contains(errorMessage(Sys,E),'extends into a pulse'); %#ok<AGROW>
+  E.Sequence = {p90 flip(t)+0.1 p180 flip(t)+0.1};
+  for method = {'subspace','fullspace'}
+    ok(end+1) = isempty(errorMessage(Sys,E,struct('Method',method{1},'GridSize',7))); %#ok<AGROW>
+  end
 end
 
 % The old fields for sweeps are not supported anymore

@@ -315,6 +315,10 @@ else
   if ~isGiven('t')
     error('Pulse %d has a user-defined waveform (IQ), but its time axis is missing. Give it in Pulse.t.',k);
   end
+  if (isGiven('Phase') && any(Pulse.Phase~=0)) || isGiven('Amplitude')
+    error(['Pulse %d: Phase and Amplitude have no effect on a user-defined waveform (IQ). ' ...
+      'Include them in the waveform, and use Exp.PhaseCycle for phase cycles.'],k);
+  end
   if ~iscell(Pulse.IQ), Pulse.IQ = {Pulse.IQ}; end
   if ~iscell(Pulse.t), Pulse.t = {Pulse.t}; end
   if ~all(cellfun(@(IQ) isnumeric(IQ) && isvector(IQ),Pulse.IQ),'all')

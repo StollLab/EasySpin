@@ -472,7 +472,10 @@ center = (-100:10:100).';                         % MHz, column
 chirp.Frequency = num2cell(center+[-20 20],2);    % one band per cell
 </pre>
 <p>
-In the same way, give user-defined waveforms in a cell array <code>IQ</code>, with one time axis <code>t</code> for all of them, or a cell array of time axes.
+Bands given as the rows of a matrix with two columns give an error.
+</p>
+<p>
+In the same way, give user-defined waveforms in a cell array <code>IQ</code>, with one time axis <code>t</code> for all of them, or a cell array of time axes. Other fields, such as <code>Phase</code> and <code>Amplitude</code>, have no effect on a user-defined waveform; include them in the waveform.
 </p>
 <p>
 Notes:

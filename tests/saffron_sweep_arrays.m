@@ -113,4 +113,23 @@ for j = 1:2
   ok(end+1) = areequal(y(:,j).',y1,tol,'rel'); %#ok<AGROW>
 end
 
+% One user-defined waveform with one time axis per point
+scales = [1 0.5 0.6];
+pIQ.IQ = waves{1};
+pIQ.t = {tw*scales(1) tw*scales(2) tw*scales(3)};
+E.Sequence = {p90 [0.1 0.2 0.3] pIQ 0.2};
+[~,y] = saffron(Sys,E);
+for j = 1:3
+  pIQ.t = tw*scales(j);
+  E.Sequence = {p90 j*0.1 pIQ 0.2};
+  ok(end+1) = areequal(y(j),saffron(Sys,E),tol,'rel'); %#ok<AGROW>
+end
+
+% Frequencies on a grid with two points along the second dimension
+[td,f] = ndgrid([0.1 0.2 0.3],[10 20]);
+pF = p180;
+pF.Frequency = f;  % MHz
+E.Sequence = {p90 td pF 0.2};
+ok(end+1) = sweepagrees(Sys,E,struct,tol);
+
 end

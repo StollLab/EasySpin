@@ -252,6 +252,9 @@ end
 if ~isfield(Exp,'Field')
   error('Exp.Field is missing. Give a magnetic field in mT.');
 end
+if ~isnumeric(Exp.Field) || ~isscalar(Exp.Field)
+  error('Exp.Field must be a single number (in mT). It cannot be swept; run one simulation per value.');
+end
 if any(Exp.Field<0)
   error('Exp.Field cannot be negative.');
 end
@@ -259,6 +262,9 @@ end
 % Microwave carrier frequency, optional: empty is the same as not given
 if isfield(Exp,'mwFreq') && isempty(Exp.mwFreq)
   Exp = rmfield(Exp,'mwFreq');
+end
+if isfield(Exp,'mwFreq') && (~isnumeric(Exp.mwFreq) || ~isscalar(Exp.mwFreq))
+  error('Exp.mwFreq must be a single number (in GHz). It cannot be swept; run one simulation per value.');
 end
 
 % Exp.Sequence is a required field
@@ -353,8 +359,14 @@ elseif any(Exp.DetWindow<0)
   % The detection window must not overlap with a pulse
   if Program.isPulse(end)
     error('You provided Exp.DetWindow with a negative value, but the last element in Exp.Sequence is a pulse. Detection during a pulse is not possible. Please adapt your detection or append an appropriate free evolution event.')
-  elseif abs(min(Exp.DetWindow)) > Program.delays(end)
-    error('Your detection window is extending beyond the last free evolution into a pulse. Please shorten detection window or adapt the length of the free evolution.');
+  end
+  % The last delay must be long enough at all points
+  lastDelay = Program.delays(end) + sf_gridchange(Program,'delay',numel(Program.delays));
+  shortestDelay = min(lastDelay,[],'all');
+  if -min(Exp.DetWindow) > shortestDelay + 1e-12*max(1,max(lastDelay,[],'all'))
+    error(['The detection window (Exp.DetWindow) starts %g µs before the end of the sequence and extends into a pulse, ' ...
+      'since the last delay is only %g µs long (shortest value, if it is swept). Shorten the window or lengthen the delay.'],...
+      -min(Exp.DetWindow),shortestDelay);
   end
 end
 % Detection operators as a cell array; detection phases: one per operator

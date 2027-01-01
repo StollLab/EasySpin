@@ -14,7 +14,13 @@
 %   Pulse fields that consist of several numbers need one cell per point,
 %   e.g. {[10 20] [20 30]} for a band. Two numbers in Frequency are a band
 %   and two numbers in n the orders of the two flanks, not two points. Use
-%   cells for two points, e.g. Frequency = {10 20}.
+%   cells for two points, e.g. Frequency = {10 20}. Bands given as the rows of
+%   an N x 2 matrix give an error.
+%
+%   User-defined waveforms (IQ) are swept with a cell array of waveforms, of
+%   time axes (t), or both. The other fields of such a pulse have no effect,
+%   so sweeping them gives an error, as do arrays in fields that cannot be
+%   swept (e.g. Type).
 %
 %   Lengths that are negative by a rounding error are set to zero. Arrays of
 %   different sizes and invalid values give an error.
@@ -47,6 +53,8 @@ numberFields = {'tp','Flip','Amplitude','Qcrit','B2','Phase','Frequency',...
   'tFWHM','trunc','zerocross','beta','n','nwurst','trise'};
 twoNumberFields = {'Frequency','n'};
 listFields = {'A0','x0','FWHM','An','Bn'};
+% Pulse fields with a single value that cannot be swept
+fixedFields = {'Type','Channel','TimeStep','mwFreq','ResonatorFrequency','ResonatorQL'};
 
 % Collect the arrays as given (field array)
 Found = struct('type',{},'index',{},'field',{},'name',{},'array',{});
@@ -56,18 +64,34 @@ if isnumeric(rfFreq) && numel(rfFreq)>1
 end
 iPulse = 0;
 iDelay = 0;
+bandMatrices = [];  % elements of Found that are N x 2 arrays of frequencies
 for e = 1:numel(Sequence)
   element = Sequence{e};
   if isstruct(element)
     iPulse = iPulse + 1;
     if ~isscalar(element), continue; end  % error in sf_pulseprogram
-    if isfield(element,'IQ') && iscell(element.IQ) && numel(element.IQ)>1
-      if ~isfield(element,'t') || (iscell(element.t) && ~any(numel(element.t)==[1 numel(element.IQ)]))
+    for f = reshape(intersect(fieldnames(element),fixedFields,'stable'),1,[])
+      value = element.(f{1});
+      if ischar(value), nValues = size(value,1); else, nValues = numel(value); end
+      if nValues>1
+        error('Pulse %d: %s cannot be swept and needs a single value. Run one simulation per value.',iPulse,f{1});
+      end
+    end
+    hasIQ = isfield(element,'IQ');
+    if hasIQ
+      % A single waveform can have several time axes, and vice versa
+      IQ = element.IQ;
+      if ~iscell(IQ), IQ = {IQ}; end
+      nAxes = 1;
+      if isfield(element,'t') && iscell(element.t), nAxes = numel(element.t); end
+      if numel(IQ)>1 && (~isfield(element,'t') || ~any(nAxes==[1 numel(IQ)]))
         error('Pulse %d: give one time axis (t) for all waveforms (IQ), or one per waveform.',iPulse);
       end
-      Found(end+1) = struct('type','pulse','index',iPulse,'field','IQ',...
-        'name',sprintf('IQ of pulse %d',iPulse),'array',{element.IQ}); %#ok<*AGROW>
-      continue  % the other fields don't apply
+      if isscalar(IQ) && nAxes>1, IQ = repmat(IQ,size(element.t)); end
+      if numel(IQ)>1
+        Found(end+1) = struct('type','pulse','index',iPulse,'field','IQ',...
+          'name',sprintf('IQ of pulse %d',iPulse),'array',{IQ}); %#ok<*AGROW>
+      end
     end
     for f = reshape(intersect(fieldnames(element),[numberFields listFields],'stable'),1,[])
       field = f{1};
@@ -83,7 +107,14 @@ for e = 1:numel(Sequence)
         if strcmp(field,'tp'), value = clipLength(value); end
         firstValue = value(1);
       end
+      if swept && hasIQ
+        error('Pulse %d: %s has no effect on a user-defined waveform (IQ) and cannot be swept. Give one waveform per point in IQ.',...
+          iPulse,field);
+      end
       if swept
+        if strcmp(field,'Frequency') && isnumeric(value) && size(value,2)==2 && ismatrix(value)
+          bandMatrices(end+1) = numel(Found)+1;
+        end
         Found(end+1) = struct('type','pulse','index',iPulse,'field',field,...
           'name',sprintf('%s of pulse %d',field,iPulse),'array',{value});
       end
@@ -104,6 +135,25 @@ end
 Sweeps = struct('type',{},'index',{},'field',{},'element',{},'values',{},'dims',{},'name',{});
 nPoints = [];
 if isempty(Found), return; end
+
+% An N x 2 array of frequencies can be two dimensions, from ndgrid, or a
+% mistake for N bands [start end]. It is a mistake if the pulse is
+% frequency-swept, so that single frequencies make no sense. For other
+% microwave pulses, it is taken as a mistake if there is no other array of
+% this size. Other RF pulses never have a band.
+for k = bandMatrices
+  isPulse = cellfun(@isstruct,Sequence);
+  Pulses = Sequence(isPulse);
+  Pulse = Pulses{Found(k).index};
+  frequencySwept = isfield(Pulse,'Type') && contains(char(Pulse.Type),'/') && ~endsWith(char(Pulse.Type),'/none');
+  isRF = isfield(Pulse,'Channel') && strcmpi(Pulse.Channel,'rf');
+  others = Found([1:k-1 k+1:end]);
+  sameSize = arrayfun(@(F) isequal(size(F.array),size(Found(k).array)),others);
+  if frequencySwept || (~isRF && ~any(sameSize))
+    error(['%s is an array with two columns. For a sweep of bands [start end], give a cell array with one band per cell, ' ...
+      'e.g. num2cell(bands,2). For a two-dimensional sweep of a single frequency, use num2cell(frequencies).'],Found(k).name);
+  end
+end
 
 % Size of the grid
 isVector = @(s) nnz(s>1)==1;
