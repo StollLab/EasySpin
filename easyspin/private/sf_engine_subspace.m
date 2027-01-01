@@ -93,7 +93,9 @@
 %     electron coherence time Tnet, and the average over the line is
 %     exp(-(pi*sigma*Tnet)^2). This is used wherever the signal is neither
 %     binned nor integrated (single points, ENDOR).
-%     Otherwise, the average uses the trapezoid rule (offsetQuadrature).
+%     Otherwise, the average uses the trapezoid rule (offsetQuadrature),
+%     and pathways whose signal the line has fully dephased are pruned
+%     before the calculation (prunePathways).
 %   - RF pulses (ENDOR, one rectangular pulse in an electron population
 %     interval): the RF pulse propagates the nuclear state within the
 %     manifold, averaged over the RF phase. The RF operator is the nuclear
@@ -1074,6 +1076,8 @@ end
 %     nOff  number of resonance offsets
 function [y,nOff] = binnedSignal(E,seq,Rel,expandFactor)
 
+seq = prunePathways(seq,E.offWidth,E.offsetTolerance);
+
 % Incremented intervals and their incrementation scheme
 incIntervals = find(any(seq.incScheme~=0,2)).';
 incScheme = seq.incScheme(incIntervals,:);
@@ -1094,7 +1098,8 @@ end
 sigma = E.offWidth/(2*sqrt(log(2)));  % 1/e half width of the line (MHz)
 [offsets,offsetWeights] = offsetQuadrature(seq,E.offWidth,E.offsetTolerance);
 nOff = numel(offsets);
-offsetFree = ~seq.finitePulses & refocusedPathways(seq);
+[tMin,tMax] = netCoherenceRange(seq);
+offsetFree = tMin==0 & tMax==0;
 
 n = size(E.Ea,1);
 chunks = entryChunks(E,max(1,floor(4e6/n^2)));
@@ -1385,6 +1390,7 @@ sigma = E.offWidth/(2*sqrt(log(2)));  % 1/e half width of the line (MHz)
 
 exactLineAverage = ~seq.finitePulses && seq.tIntegrate==0;
 if ~exactLineAverage
+  seq = prunePathways(seq,E.offWidth,E.offsetTolerance);
   [offsets,offsetWeights] = offsetQuadrature(seq,E.offWidth,E.offsetTolerance);
 else
   offsets = 0; offsetWeights = 1;
@@ -1613,29 +1619,6 @@ Ed.Eb3 = reshape(Ed.Eb,Ed.n,1,Ed.K);
 end
 
 %-------------------------------------------------------------------------------
-% refocusedPathways  Find the pathways that refocus at the detection point
-%
-%   refocused = refocusedPathways(seq)
-%
-%   A pathway refocuses at the detection point, for every point of the
-%   incremented delays, if it has zero net electron coherence time over the
-%   free evolution (also during RF pulses) and in each incremented
-%   dimension. With ideal pulses, its signal does not depend on the
-%   resonance offset. If the signal is integrated over a detection window,
-%   no pathway is refocused during the whole window.
-%
-%   Input:
-%     seq        parsed sequence; uses t, tIntegrate and the fields used by
-%                netCoherenceTimes
-%
-%   Output:
-%     refocused  true for each refocused pathway, nPathways x 1
-function refocused = refocusedPathways(seq)
-[t0,tStep] = netCoherenceTimes(seq);
-refocused = abs(t0)<=1e-12*max([1 seq.t]) & all(tStep==0,2) & seq.tIntegrate==0;
-end
-
-%-------------------------------------------------------------------------------
 % netCoherenceTimes  Net electron coherence time of each pathway
 %
 %   [t0,tStep] = netCoherenceTimes(seq)
@@ -1662,68 +1645,144 @@ end
 end
 
 %-------------------------------------------------------------------------------
-% offsetQuadrature  Offsets and weights for the average over the EPR line
+% netCoherenceRange  Range of the net electron coherence time of each pathway
 %
-%   [x,w] = offsetQuadrature(seq,offWidth,tol)
-%
-%   Gives the resonance offsets and weights for averaging the signal over
-%   the inhomogeneous EPR line, with as few offsets as the accuracy tol
-%   allows for the timing of the sequence. If the signal
-%   does not depend on the offset (no inhomogeneous line, or ideal pulses
-%   with all pathways refocused at the detection point), it gives a single
-%   offset.
-%
-%   Method: the offsets of each entry have a Gaussian distribution,
-%   offCenter + x*sigma with weight exp(-x^2), where sigma =
-%   offWidth/(2*sqrt(log(2))) is the 1/e half width. The trapezoid rule
-%   samples x over |x| <= X with step h. X and h are chosen so that each of
-%   the two errors is of the order of tol times the signal amplitude:
-%   - Truncation: the weight beyond X is erfc(X), so X = erfcinv(tol).
-%   - Aliasing: the step h*sigma (MHz) adds copies of the signal of each
-%     pathway at net electron coherence times shifted by 1/(h*sigma). The
-%     signal extends over |t| <= Teff, the longest net coherence time of
-%     the free evolution plus the total length of the finite pulses (whose
-%     propagators vary with the offset on the scale of 1/tp). The decay
-%     exp(-(pi*sigma*t)^2) of the line widens this to Teff + c/(pi*sigma),
-%     with c = sqrt(log(1/tol)). So h <= 1/(sigma*Teff + c/pi), for the
-%     largest sigma.
+%   [tMin,tMax] = netCoherenceRange(seq)
 %
 %   Input:
-%     seq       parsed sequence; uses finitePulses, isRF, Pulse, nPointsInc,
-%               tIntegrate and the fields used by netCoherenceTimes
-%     offWidth  FWHM (MHz) of the offset distribution of each entry, 1 x nE
-%     tol       error target (Opt.OffsetTolerance)
+%     seq         parsed sequence; uses t, isRF, Pulse, nPointsInc,
+%                 tIntegrate and the fields used by netCoherenceTimes
 %
 %   Output:
-%     x    offsets in units of sigma, 1 x nOff
-%     w    weights, 1 x nOff, sum 1
-function [x,w] = offsetQuadrature(seq,offWidth,tol)
-sigma = max([offWidth 0])/(2*sqrt(log(2)));  % largest 1/e half width (MHz)
-offsetDependent = seq.finitePulses | ~refocusedPathways(seq);
-if sigma==0 || ~any(offsetDependent)
-  x = 0; w = 1;
+%     tMin, tMax  smallest and largest net coherence time (µs) over all points
+%                 and the detection window, widened by the total length of
+%                 the finite microwave pulses, nPathways x 1. Both are
+%                 exactly 0 for a pathway that is refocused at all points,
+%                 so that its signal does not depend on the resonance offset.
+function [tMin,tMax] = netCoherenceRange(seq)
+
+% Range over the incremented delays and the detection window
+[t0,tStep] = netCoherenceTimes(seq);
+dT = tStep.*(seq.nPointsInc(:).'-1);
+tMin = t0 + sum(min(dT,0),2) - seq.tIntegrate;  % decreases during detection (order -1)
+tMax = t0 + sum(max(dT,0),2);
+
+% Add total length of finite microwave pulses, since their propagators vary
+% with the offset on the scale of 1/tp
+tp = [seq.Pulse.tp];
+tPulses = sum(tp(~seq.isRF & ~[seq.Pulse.ideal]));
+tMin = tMin - tPulses;
+tMax = tMax + tPulses;
+
+% Remove rounding errors, so that refocused pathways have exactly 0
+tRounding = 1e-12*max([1 seq.t]);  % µs
+tMin(abs(tMin)<=tRounding) = 0;
+tMax(abs(tMax)<=tRounding) = 0;
+end
+
+%-------------------------------------------------------------------------------
+% prunePathways  Remove pathways that the inhomogeneous line fully dephases
+%
+%   seq = prunePathways(seq,offWidth,tol)
+%
+%   Removes the pathways whose signal is negligible at all points. They would
+%   need many offsets (see offsetQuadrature) without adding to the signal.
+%   If no pathway is left, one is kept, with zero amplitude.
+%
+%   Input:
+%     seq       parsed sequence; uses the fields with one row per pathway and
+%               those used by netCoherenceRange
+%     offWidth  FWHM (MHz) of the offset distribution of each entry, 1 x nE
+%     tol       largest remaining signal of a pruned pathway, relative to its
+%               signal without dephasing (Opt.OffsetTolerance)
+%
+%   Output:
+%     seq       parsed sequence without the pruned pathways
+function seq = prunePathways(seq,offWidth,tol)
+
+% The narrowest line dephases the slowest
+sigmaMin = min(offWidth)/(2*sqrt(log(2)));  % 1/e half width (MHz)
+if isempty(sigmaMin) || sigmaMin==0, return; end
+
+% The line makes the signal decay as exp(-(pi*sigma*t)^2) with the net
+% coherence time t. This drops to tol at tDephased.
+tDephased = sqrt(log(1/tol))/(pi*sigmaMin);
+[tMin,tMax] = netCoherenceRange(seq);
+prune = tMin>tDephased | tMax<-tDephased;
+if all(prune)
+  prune(1) = false;
+  seq.pathwayprefactor(1) = 0;
+end
+
+seq.ctp(prune,:) = [];
+seq.co(prune,:) = [];
+seq.echoTimes(prune) = [];
+seq.idxPulseL(prune,:) = [];
+seq.idxPulseR(prune,:) = [];
+seq.idxFreeL(prune,:) = [];
+seq.idxFreeR(prune,:) = [];
+seq.pathwayprefactor(prune) = [];
+seq.nPathways = numel(seq.pathwayprefactor);
+end
+
+%-------------------------------------------------------------------------------
+% offsetQuadrature  Offsets and weights for the average over the EPR line
+%
+%   [offsets,weights] = offsetQuadrature(seq,offWidth,tol)
+%
+%   Uses the trapezoid rule over the Gaussian line, with as few offsets as
+%   tol allows, and a single offset if the signal is offset-independent.
+%
+%   Input:
+%     seq       parsed sequence, from prunePathways; uses pathwayprefactor
+%               and the fields used by netCoherenceRange
+%     offWidth  FWHM (MHz) of the offset distribution of each entry, 1 x nE
+%     tol       error target (Opt.OffsetTolerance), relative to the signal
+%
+%   Output:
+%     offsets   offsets from the line center, in units of the 1/e half width
+%               sigma of each entry, 1 x nOffsets
+%     weights   weights, 1 x nOffsets, sum 1
+function [offsets,weights] = offsetQuadrature(seq,offWidth,tol)
+
+% Get largest 1/e half width (MHz)
+sigmaMax = max([offWidth 0])/(2*sqrt(log(2)));
+
+% Get longest net coherence time away from refocusing, over all pathways with
+% nonzero amplitude
+[tMin,tMax] = netCoherenceRange(seq);
+contributing = seq.pathwayprefactor~=0;
+Teff = max(abs([0; tMin(contributing); tMax(contributing)]));
+
+% Use only the line center if the signal is offset-independent
+if sigmaMax==0 || Teff==0
+  offsets = 0;
+  weights = 1;
   return
 end
 
-% Net electron coherence time of each pathway: from t0 at the first point,
-% it changes linearly by dT over the range of each incremented dimension,
-% so its extremes are tMin and tMax
-[t0,tStep] = netCoherenceTimes(seq);
-t0 = t0(offsetDependent);
-dT = tStep(offsetDependent,:).*(seq.nPointsInc(:).'-1);
-tMin = t0 + sum(min(dT,0),2) - seq.tIntegrate;  % decreases during detection (order -1)
-tMax = t0 + sum(max(dT,0),2);
-tp = [seq.Pulse.tp];
-Teff = max(abs([tMin; tMax])) + sum(tp(~seq.isRF & ~[seq.Pulse.ideal]));
+% Determine maximum offset in units of sigma, such that the total weight of
+% the two tails beyond it is tol
+offsetMax = erfcinv(tol);
 
-% Trapezoid rule
-X = erfcinv(tol);
+% Determine largest step in units of sigma that keeps the aliasing error of
+% the trapezoid rule at about tol. A step h adds copies of the signal,
+% shifted in net coherence time by 1/(h*sigma). The line makes the signal
+% decay as exp(-(pi*sigma*t)^2), which drops to tol at t = c/(pi*sigma).
+% The copies are negligible if they are shifted by at least
+% Teff + c/(pi*sigma). This is most restrictive for the largest sigma.
 c = sqrt(log(1/tol));
-nHalf = ceil(X*(sigma*Teff + c/pi));  % from h <= 1/(sigma*Teff + c/pi)
-x = linspace(-X,X,2*nHalf+1);
-w = exp(-x.^2);
-w([1 end]) = w([1 end])/2;
-w = w/sum(w);  % offset-independent signals exact (error erfc(X) otherwise)
+hMax = 1/(sigmaMax*Teff + c/pi);
+
+% Set up offsets, symmetric about the line center, with step <= hMax
+nHalf = ceil(offsetMax/hMax);  % number of steps on each side of the center
+nOffsets = 2*nHalf + 1;
+offsets = linspace(-offsetMax,offsetMax,nOffsets);
+
+% Calculate weights for the trapezoid rule, normalized to sum 1
+weights = exp(-offsets.^2);
+weights([1 end]) = weights([1 end])/2;  % end points belong to one interval only
+weights = weights/sum(weights);
 end
 
 %-------------------------------------------------------------------------------
@@ -2284,6 +2343,12 @@ if any(seq.ctp(:,iRF)>2)
   error(['The subspace engine simulates ENDOR only for pathways with electron coherence order 0 ' ...
     'during the RF pulse. Select them with Exp.Pathways (e.g. ''+00-'' for Mims ENDOR), ' ...
     'or use Opt.Method = ''fullspace''.']);
+end
+
+% With ideal pulses, the average over the inhomogeneous line is exact and
+% needs no offsets, so there is no need to prune
+if seq.finitePulses
+  seq = prunePathways(seq,E.offWidth,E.offsetTolerance);
 end
 
 % RF frames of the factors (E.rf), for the units of the manifolds that the

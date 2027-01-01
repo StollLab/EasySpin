@@ -4,8 +4,8 @@ function ok = test() %#ok<FNDEF>
 % - ideal pulses, 90-180 echo of an isolated electron spin on resonance:
 %   exact Gaussian echo shape exp(-(pi*lw*t)^2/(4*ln2)) at net coherence
 %   time t, without offset grid
-% - finite pulses, far from the echo: the signal stays zero (no aliased
-%   echoes from the offset grid)
+% - finite pulses, from the echo to far away from it: the signal decays and
+%   stays zero (no aliased echoes from the offset grid)
 % - convergence with Opt.OffsetTolerance (finite pulses): errors of the
 %   order of the tolerance; info.nOffsets grows as it decreases
 % - ideal pulses, unrefocused pathways: an ENDOR signal decays by
@@ -33,15 +33,15 @@ Exp.Dim1 = {'d2' dt};
 [~,y,info] = saffron(Sys,Exp,Opt);
 ok(1) = areequal(abs(y),lineDecay(d2-tau,lw)/2,1e-10,'abs') && info.nOffsets==1;
 
-% finite pulses, far from the echo: net coherence times 1 to 3 µs
+% finite pulses, net coherence times 0 to 3 µs
 f90 = p90; f90.tp = 0.002;  % µs
 f180 = p180; f180.tp = 0.004;  % µs
-dt = 2/63;  % µs
-d2 = tau + 1 + (0:63)*dt;
+dt = 3/63;  % µs
+d2 = tau + (0:63)*dt;
 Exp.Sequence = {f90 tau f180 d2(1)};
 Exp.Dim1 = {'d2' dt};
 [~,y,info] = saffron(Sys,Exp,Opt);
-ok(2) = max(abs(y))<1e-5 && info.nOffsets>1;
+ok(2) = max(abs(y(d2-tau>=1)))<1e-5 && info.nOffsets>1;
 
 % convergence: finite pulses, nucleus, anisotropic line
 SysN.g = gfree;
