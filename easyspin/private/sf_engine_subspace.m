@@ -95,7 +95,10 @@
 %     binned nor integrated (single points, ENDOR).
 %     Otherwise, the average uses the trapezoid rule (offsetQuadrature),
 %     and pathways whose signal the line has fully dephased are pruned
-%     before the calculation (prunePathways).
+%     before the calculation (prunePathways). Without binning, the signal
+%     of each pathway is also set to zero at the times when the line has
+%     dephased it, so the number of offsets does not increase with the
+%     length of the transient (directSignal).
 %   - RF pulses (ENDOR, one rectangular pulse in an electron population
 %     interval): the RF pulse propagates the nuclear state within the
 %     manifold, averaged over the RF phase. The RF operator is the nuclear
@@ -1351,16 +1354,22 @@ end
 %   time Tnet at t. With finite pulses, rho depends on the resonance offset,
 %   and with echo integration (seq.tIntegrate), Tnet changes during the
 %   window. The average is then over the offsets from offsetQuadrature.
+%   With finite pulses and without echo integration, the signal of a pathway
+%   is computed only at the times t when the line has not dephased it
+%   (dephasingTime), and is zero otherwise. Few offsets are then sufficient,
+%   also for long transients: with more time between the points of interest,
+%   the offsets would otherwise have to be closer, to keep the average from
+%   giving false echoes at times when the signal has vanished.
 %
 %   Echo integration uses a single point, with the operator from
 %   detectionOperator instead of M.
 %
-%   During detection, all pathways evolve in the same way, except for this
-%   decay with Tnet. So the rho of pathways with equal Tnet are added up
-%   before detection (all pathways, if there is no such decay). To get the
-%   signals of the pathways separately (seq.outputPathways), only the rho of
-%   pathways with the same coherence orders are added up. These pathways
-%   differ in the alpha and beta populations.
+%   During detection, all pathways evolve in the same way, except for the
+%   dephasing with Tnet. So the rho of pathways with equal Tnet are added up
+%   before detection (all pathways, without line or with echo integration).
+%   To get the signals of the pathways separately (seq.outputPathways), only
+%   the rho of pathways with the same coherence orders are added up. These
+%   pathways differ in the alpha and beta populations.
 %
 %   Input:
 %     E, seq, Rel   see pathwaySignal; a transient is the last kind-1
@@ -1388,15 +1397,21 @@ nT = seq.nPointsInc(end);
 t = (0:nT-1)*seq.dt(end);  % detection times (µs), from the start of the window
 sigma = E.offWidth/(2*sqrt(log(2)));  % 1/e half width of the line (MHz)
 
+% Average over the inhomogeneous line. The signal of a pathway is computed
+% where abs(Tnet) is at most tDephased (1 x nE, Inf: everywhere).
 exactLineAverage = ~seq.finitePulses && seq.tIntegrate==0;
-if ~exactLineAverage
-  seq = prunePathways(seq,E.offWidth,E.offsetTolerance);
-  [offsets,offsetWeights] = offsetQuadrature(seq,E.offWidth,E.offsetTolerance);
-else
+tDephased = Inf(size(sigma));
+if exactLineAverage
   offsets = 0; offsetWeights = 1;
+else
+  seq = prunePathways(seq,E.offWidth,E.offsetTolerance);
+  skipDephased = seq.tIntegrate==0;
+  if skipDephased, tDephased = dephasingTime(seq,sigma,E.offsetTolerance); end
+  [offsets,offsetWeights] = offsetQuadrature(seq,E.offWidth,E.offsetTolerance,skipDephased);
 end
 nOff = numel(offsets);
-lineDecay = exactLineAverage && any(sigma>0);  % decay with Tnet
+lineDephases = any(sigma>0) && seq.tIntegrate==0;  % depends on Tnet
+lineDecay = exactLineAverage && lineDephases;  % exact decay with Tnet
 
 % At each point of the other dimensions: sequence with fixed delays,
 % pathway amplitudes with relaxation until the start of the window, and
@@ -1414,12 +1429,17 @@ for iPt = 1:nPts
   if separatePathways
     [~,s.group] = ismember(seq.co,seq.outputPathways,'rows');
     s.Tnet = seq.outputPathways*s.t.';  % coherence orders times evolution times
-  elseif lineDecay
+  elseif lineDephases
     [s.Tnet,~,s.group] = uniquetol(t0 + tStep(:,stepDims)*k.',1e-12);
   else
     s.Tnet = 0;  % not used
     s.group = ones(seq.nPathways,1);
   end
+  % leave out pathways that are dephased at all detection times for all
+  % entries (pathways that vanish at this point might not have a group)
+  detected = any(abs(s.Tnet(:)-t)<=max([tDephased 0]),2);  % one per group
+  contributing = find(s.amplitude~=0);
+  s.amplitude(contributing(~detected(s.group(contributing)))) = 0;
   points{iPt} = s;
 end
 
@@ -1432,6 +1452,7 @@ for iChunk = 1:numel(chunks)
   Ed0 = addOffsets(Ed0,Ed0.offCenter);
   w = reshape(Ed0.w,1,1,[]);
   sigma_ = reshape(sigma(ec),1,1,[]);
+  tDephased_ = reshape(tDephased(ec),1,1,[]);
 
   % free evolution of the two manifolds during detection (n x nT x K), at
   % the center of the line
@@ -1457,14 +1478,24 @@ for iChunk = 1:numel(chunks)
         rho{s.group(p)} = rho{s.group(p)} + s.amplitude(p)*rhop;
       end
       for g = unique(s.group(contributing)).'
-        V = sum(evolveB.*pagemtimes(rho{g}.*overlap,evolveA),1);  % 1 x nT x K
-        V = w.*V.*offsetPhase;
+        % the detected coherence has order -1, so Tnet decreases with t
+        Tnet = s.Tnet(g) - t;
+        idx = abs(Tnet)<=max(tDephased_);  % times with signal from any entry
+        evolveA_ = evolveA; evolveB_ = evolveB; offsetPhase_ = offsetPhase;
+        if ~all(idx)  % indexing copies the arrays, avoid it if all times are needed
+          evolveA_ = evolveA(:,idx,:);
+          evolveB_ = evolveB(:,idx,:);
+          offsetPhase_ = offsetPhase(:,idx,:);
+        end
+        V = sum(evolveB_.*pagemtimes(rho{g}.*overlap,evolveA_),1);  % 1 x nnz(idx) x K
+        V = w.*V.*offsetPhase_;
         if lineDecay
-          % the detected coherence has order -1, so Tnet decreases with t
-          V = V.*exp(-(pi*sigma_.*(s.Tnet(g)-t)).^2);
+          V = V.*exp(-(pi*sigma_.*Tnet).^2);
+        else
+          V = V.*(abs(Tnet(idx))<=tDephased_);
         end
         if separatePathways, iOut = g; else, iOut = 1; end
-        y(iPt,:,iOut) = y(iPt,:,iOut) + offsetWeights(iOff)*sum(V,3);
+        y(iPt,idx,iOut) = y(iPt,idx,iOut) + offsetWeights(iOff)*sum(V,3);
       end
     end
   end
@@ -1647,7 +1678,7 @@ end
 %-------------------------------------------------------------------------------
 % netCoherenceRange  Range of the net electron coherence time of each pathway
 %
-%   [tMin,tMax] = netCoherenceRange(seq)
+%   [tMin,tMax,tPulses] = netCoherenceRange(seq)
 %
 %   Input:
 %     seq         parsed sequence; uses t, isRF, Pulse, nPointsInc,
@@ -1659,7 +1690,8 @@ end
 %                 the finite microwave pulses, nPathways x 1. Both are
 %                 exactly 0 for a pathway that is refocused at all points,
 %                 so that its signal does not depend on the resonance offset.
-function [tMin,tMax] = netCoherenceRange(seq)
+%     tPulses     total length (µs) of the finite microwave pulses
+function [tMin,tMax,tPulses] = netCoherenceRange(seq)
 
 % Range over the incremented delays and the detection window
 [t0,tStep] = netCoherenceTimes(seq);
@@ -1678,6 +1710,30 @@ tMax = tMax + tPulses;
 tRounding = 1e-12*max([1 seq.t]);  % µs
 tMin(abs(tMin)<=tRounding) = 0;
 tMax(abs(tMax)<=tRounding) = 0;
+end
+
+%-------------------------------------------------------------------------------
+% dephasingTime  Net coherence time at which the line has dephased a signal
+%
+%   tDephased = dephasingTime(seq,sigma,tol)
+%
+%   The line makes the signal decay as exp(-(pi*sigma*t)^2) with the net
+%   coherence time t, which drops to tol at t = sqrt(log(1/tol))/(pi*sigma).
+%   Finite pulses spread t by up to their total length.
+%
+%   Input:
+%     seq        parsed sequence; uses the fields used by netCoherenceRange
+%     sigma      1/e half widths (MHz) of the line
+%     tol        remaining signal, relative to the signal without dephasing
+%                (Opt.OffsetTolerance)
+%
+%   Output:
+%     tDephased  net coherence times (µs) of the free evolution above which
+%                the signal is below tol, same size as sigma; Inf for
+%                sigma = 0
+function tDephased = dephasingTime(seq,sigma,tol)
+[~,~,tPulses] = netCoherenceRange(seq);
+tDephased = sqrt(log(1/tol))./(pi*sigma) + tPulses;
 end
 
 %-------------------------------------------------------------------------------
@@ -1729,6 +1785,7 @@ end
 % offsetQuadrature  Offsets and weights for the average over the EPR line
 %
 %   [offsets,weights] = offsetQuadrature(seq,offWidth,tol)
+%   [offsets,weights] = offsetQuadrature(seq,offWidth,tol,skipDephased)
 %
 %   Uses the trapezoid rule over the Gaussian line, with as few offsets as
 %   tol allows, and a single offset if the signal is offset-independent.
@@ -1738,21 +1795,32 @@ end
 %               and the fields used by netCoherenceRange
 %     offWidth  FWHM (MHz) of the offset distribution of each entry, 1 x nE
 %     tol       error target (Opt.OffsetTolerance), relative to the signal
+%     skipDephased  true if the caller sets the signal of a pathway to zero
+%               at net coherence times beyond dephasingTime, so that the
+%               average has to be accurate only up to there (default false)
 %
 %   Output:
 %     offsets   offsets from the line center, in units of the 1/e half width
 %               sigma of each entry, 1 x nOffsets
 %     weights   weights, 1 x nOffsets, sum 1
-function [offsets,weights] = offsetQuadrature(seq,offWidth,tol)
+function [offsets,weights] = offsetQuadrature(seq,offWidth,tol,skipDephased)
+if nargin<4, skipDephased = false; end
 
 % Get largest 1/e half width (MHz)
 sigmaMax = max([offWidth 0])/(2*sqrt(log(2)));
 
 % Get longest net coherence time away from refocusing, over all pathways with
 % nonzero amplitude
-[tMin,tMax] = netCoherenceRange(seq);
+[tMin,tMax,tPulses] = netCoherenceRange(seq);
 contributing = seq.pathwayprefactor~=0;
 Teff = max(abs([0; tMin(contributing); tMax(contributing)]));
+
+% Limit it to the times at which the signal is needed. The pulses spread the
+% net coherence time around these by up to their total length. The step
+% below is then still most restrictive for the largest sigma.
+if skipDephased
+  Teff = min(Teff,dephasingTime(seq,sigmaMax,tol)+tPulses);
+end
 
 % Use only the line center if the signal is offset-independent
 if sigmaMax==0 || Teff==0
