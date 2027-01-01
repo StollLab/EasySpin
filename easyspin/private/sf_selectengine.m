@@ -36,6 +36,8 @@
 %       IdealPulses  true: treat finite pulses as ideal
 %       crystalSample  true for crystals (from p_sampletype)
 %     Program  pulse program, from sf_pulseprogram
+%     detOrders  detected electron coherence orders, passed on to
+%                sf_parsesequence
 %
 %   Output:
 %     method   engine to use, 'subspace' or 'fullspace'
@@ -47,7 +49,7 @@
 %              sequence is not parsed and only spin system features are
 %              listed
 
-function [method,reason,seq,reasons] = sf_selectengine(Sys,Exp,Opt,Program)
+function [method,reason,seq,reasons] = sf_selectengine(Sys,Exp,Opt,Program,detOrders)
 
 if ~isfield(Opt,'Method') || isempty(Opt.Method)
   Opt.Method = 'auto';
@@ -62,7 +64,7 @@ relaxedShapedPulse = false;
 if ~strcmp(requested,'fullspace')
   relaxation = [];  % not given: set for each spin system (see saffron_single)
   if isfield(Opt,'Relaxation'), relaxation = Opt.Relaxation; end
-  [seq,reasons] = sf_parsesequence(Exp,Program,Opt.IdealPulses,relaxation);
+  [seq,reasons] = sf_parsesequence(Exp,Program,Opt.IdealPulses,relaxation,detOrders);
 
   % Shaped microwave pulses with relaxation switched on. They can be long,
   % and the subspace engine has no relaxation during pulses.

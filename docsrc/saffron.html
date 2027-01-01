@@ -474,7 +474,7 @@ Notes:
 
 <div class="optionfield" id="pathways"><code>Pathways</code></div>
 <div class="optiondescr">
-Selects the coherence transfer pathways that contribute to the signal, in both methods. A pathway gives the electron coherence order after each pulse (<code>+1</code>, <code>-1</code> or <code>0</code>) and must end in <code>-1</code>, the detected coherence. For ESEEM and ENDOR experiments, <code>'echo'</code> is usually the right choice.
+Selects the coherence transfer pathways that contribute to the signal, in both methods. A pathway gives the electron coherence order after each pulse (<code>+1</code>, <code>-1</code> or <code>0</code>) and must end in an order that is detected. This is <code>-1</code> for the default detection of <i>&Scirc;</i><sub>+</sub>; see <a href="#pathways_detoperator">below</a> for other detection operators. For ESEEM and ENDOR experiments, <code>'echo'</code> is usually the right choice.
 <ul>
 <li><code>'all'</code> (default): all pathways, as in an experiment without phase cycle.</li>
 <li><code>'echo'</code>: the pathways whose echo forms within the detection window (<code>Exp.DetWindow</code>) at all points of the experiment, or exactly at the detection point for single-point detection. Finite pulses shift echoes slightly, so with finite microwave pulses, echoes up to the total length of these pulses outside the window are also included. <code>'echo'</code> cannot be used with <code>Exp.DetWindow = 'sequence'</code>. If several echoes form at the same time, all of them are included. This is the case for <a href="pulseexperiments.html#eseem4p">four-pulse ESEEM</a>, which needs <code>'+00-'</code>.</li>
@@ -485,6 +485,17 @@ Selects the coherence transfer pathways that contribute to the signal, in both m
 Exp.Pathways = '+-';     % two-pulse echo
 Exp.Pathways = '+0-';    % stimulated echo
 </pre>
+<p id="pathways_detoperator">
+Each pathway has a mirror pathway with all signs reversed, e.g. <code>'-+'</code> for <code>'+-'</code>. Its signal is the complex conjugate and contains the same information, so it is not needed with the default detection. With other detection operators (<code>Exp.DetOperator</code>), the last order depends on the operator:
+</p>
+<ul>
+<li><i>&Scirc;</i><sub>+</sub> detects <code>-1</code>, and <i>&Scirc;</i><sub>&minus;</sub> detects <code>+1</code>, e.g. <code>'-+'</code>.</li>
+<li><i>&Scirc;<sub>x</sub></i> and <i>&Scirc;<sub>y</sub></i> detect both. Give a pathway together with its mirror pathway, e.g. <code>['+-';'-+']</code>, since the signal of only one of them is complex. <code>'echo'</code> includes both.</li>
+<li><i>&Scirc;<sub>z</sub></i> and nuclear spin operators detect <code>0</code>, e.g. <code>'+0'</code>. <code>'echo'</code> does not include such pathways.</li>
+</ul>
+<p>
+With <code>Exp.DetWindow = 'sequence'</code> and <code>Exp.DetOperator</code>, pathways can end in any order.
+</p>
 With <code>'echo'</code>, the echo position can be given in <code>Exp.Sequence</code> or in <code>Exp.DetWindow</code>. These two give the same stimulated echo, 100 ns after the third pulse:
 <pre class="matlab">
 Exp.Pathways = 'echo';
@@ -610,7 +621,7 @@ Exp.DetOperator = {[0 1; 0 0] [1/2 0; 0 -1/2]};  % S+ and Sz for S = 1/2, as mat
 Exp.DetOperator = 'z1';                      % same as {'z1'}
 </pre>
 <p>
-The signal of an operator is its expectation value, divided by the squared norm of the operator. For example, S<sub>z</sub> of an electron spin starts at -1 in thermal equilibrium. Signals of Hermitian operators such as <i>&Scirc;<sub>x</sub></i> are real. With several operators, the signal has one column (last dimension) per operator.
+The signal of an operator is its expectation value, divided by the squared norm of the operator. For example, S<sub>z</sub> of an electron spin starts at -1 in thermal equilibrium. Signals of Hermitian operators such as <i>&Scirc;<sub>x</sub></i> are real, unless <code>Exp.Pathways</code> selects a pathway without its mirror pathway (see <a href="#pathways_detoperator">Pathways</a>). With several operators, the signal has one column (last dimension) per operator.
 </p>
 </div>
 

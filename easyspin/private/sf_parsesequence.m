@@ -2,6 +2,7 @@
 %
 %   [seq,reasons] = sf_parsesequence(Exp,Program,idealPulses)
 %   [seq,reasons] = sf_parsesequence(Exp,Program,idealPulses,relaxation)
+%   [seq,reasons] = sf_parsesequence(Exp,Program,idealPulses,relaxation,detOrders)
 %
 %   Converts a pulse program (from sf_pulseprogram) into the representation
 %   used by the subspace engine (sf_engine_subspace). Each interval is a
@@ -51,8 +52,11 @@
 %                        dimensions, from sf_pulseprogram
 %     idealPulses        true: treat finite pulses as ideal
 %     relaxation         relaxation on/off per element of Exp.Sequence
-%                        (Opt.Relaxation); a single value or omitted: on
-%                        during all delays
+%                        (Opt.Relaxation); a single value, empty or omitted:
+%                        on during all delays
+%     detOrders          electron coherence orders that are detected, a
+%                        subset of [-1 0 1]; default -1 (detection of S+).
+%                        The pathways end in one of these orders.
 %
 %   Output:
 %     seq  sequence structure (N intervals, nPathways pathways), with fields
@@ -111,8 +115,9 @@
 %                        zero prefactor are removed (empty otherwise)
 %       echoTimes        echo time of each pathway (µs): its net electron
 %                        coherence time at the end of the sequence, at the
-%                        first point, so the echo forms this long after the
-%                        end; NaN for pathways without +1 coherence
+%                        first point (with opposite sign for pathways that
+%                        end in +1), so the echo forms this long after the
+%                        end; NaN for pathways without echo
 %       idxPulseL, idxPulseR   propagator blocks (1 = aa, 2 = bb, 3 = ab,
 %                        4 = ba) of the pulses, nPathways x N
 %       idxFreeL, idxFreeR   manifolds (1 = alpha, 2 = beta) of the free
@@ -122,7 +127,9 @@
 %     reasons   cell array of strings that list the features the subspace
 %               engine does not support (empty if it supports all of them)
 
-function [sequence,reasons] = sf_parsesequence(Exp,Program,idealPulses,relaxation)
+function [sequence,reasons] = sf_parsesequence(Exp,Program,idealPulses,relaxation,detOrders)
+
+if nargin<5, detOrders = -1; end
 
 reasons = {};
 sequence = struct;
@@ -460,7 +467,12 @@ if isfield(Exp,'Pathways') && ~isempty(Exp.Pathways)
 else
   pathways = 'all';
 end
-[ctp,co,sequence.echoOrders,tNet] = selectPathways(pathways,sequence,Program,detWindow);
+if isnumeric(pathways) && any(abs(pathways(:))>1 & isfinite(pathways(:)))
+  % not among the pathways of a single EPR transition
+  reasons{end+1} = 'coherence orders beyond 1 (Exp.Pathways)';
+  pathways = 'all';
+end
+[ctp,co,sequence.echoOrders,tNet] = selectPathways(pathways,sequence,Program,detWindow,detOrders);
 nPathways = size(ctp,1);
 
 % Detection point: the last interval ends detShift after the end of the
@@ -548,8 +560,8 @@ if any(rmv)
 end
 
 % Echo time of each pathway: its net electron coherence time at the end of
-% the sequence; NaN for pathways without echo (no +1 coherence)
-tNet(~any(co==+1,2)) = NaN;
+% the sequence; NaN for pathways without echo
+tNet(~formsEcho(co)) = NaN;
 
 sequence.ctp = ctp;
 sequence.co = co;
@@ -670,7 +682,7 @@ end
 %-------------------------------------------------------------------------------
 % selectPathways  Coherence transfer pathways selected by Exp.Pathways
 %
-%   [ctp,co,echoOrders,tNet] = selectPathways(pathways,sequence,Program,detWindow)
+%   [ctp,co,echoOrders,tNet] = selectPathways(pathways,sequence,Program,detWindow,detOrders)
 %
 %   Enumerates the pathways that can be detected and applies Exp.Pathways.
 %
@@ -678,7 +690,7 @@ end
 %   evolution times, each multiplied by the coherence order. During
 %   detection, the last interval has order -1, so the net coherence time
 %   decreases and the echo of the pathway forms tNet after the end of the
-%   sequence.
+%   sequence. For pathways that end in order +1, all signs are reversed.
 %
 %   With 'echo', selects the pathways with at least one coherence order
 %   inversion whose echo forms within the detection window at all points
@@ -697,26 +709,33 @@ end
 %     detWindow   detection window [start end] (µs) relative to the end of
 %                 the sequence, start = end for a single point; empty for
 %                 detection during the whole sequence
+%     detOrders   electron coherence orders that are detected, a subset of
+%                 [-1 0 1]
 %
 %   Output:
 %     ctp         coherence transfer pathways, nPathways x nPulses
 %     co          electron coherence orders, nPathways x nPulses
 %     echoOrders  co for Exp.Pathways = 'echo', otherwise empty
 %     tNet        net electron coherence time (µs) of each pathway at the
-%                 end of the sequence, at the first point, nPathways x 1
+%                 end of the sequence, at the first point, with opposite
+%                 sign for pathways that end in +1, 0 for pathways that end
+%                 in 0, nPathways x 1
 
-function [ctp,co,echoOrders,tNet] = selectPathways(pathways,sequence,Program,detWindow)
+function [ctp,co,echoOrders,tNet] = selectPathways(pathways,sequence,Program,detWindow,detOrders)
 
 nPulses = sequence.N;
 isRF = sequence.isRF;  % whether a pulse is an RF pulse
 
-% Enumerate all pathways that end in electron coherence order -1 (S-, detected
-% by S+). Encoding: 1=aa (Salpha), 2=bb (Sbeta), 3=ab (S+), 4=ba (S-).
+% Enumerate all pathways that end in a detected electron coherence order, e.g.
+% -1 (S-) for the detection of S+. Encoding: 1=aa (Salpha), 2=bb (Sbeta),
+% 3=ab (S+), 4=ba (S-).
 ctp = 2;  % Sbeta (= identity/2-Sz) before first pulse
 for p = 1:nPulses-1  % loop over pulses
   ctp = [repelem(ctp,4,1) repmat((1:4).',size(ctp,1),1)];  % each pulse gives 4 new states
 end
-ctp(:,nPulses+1) = 4;  % S- after last pulse
+ordersOfStates = [0 0 +1 -1];
+finalStates = find(ismember(ordersOfStates,detOrders)).';
+ctp = [repelem(ctp,numel(finalStates),1) repmat(finalStates,size(ctp,1),1)];
 
 % RF pulses don't change the electron state
 keep = all(ctp(:,[false isRF])==ctp(:,[isRF false]),2);
@@ -742,8 +761,11 @@ for k = find(sequence.delayInterval>0)  % delays before the first pulse have no 
 end
 
 % Net electron coherence time at the end of the sequence (first point): the
-% echo of a pathway forms tNet after the end of the sequence
-tNet = co*cellfun(@(t) t(1),t(:));
+% echo of a pathway forms tNet after the end of the sequence. Pathways that
+% end in +1 are the mirror pathways (all orders reversed) of those that end
+% in -1, and form their echo at the same time.
+coEcho = -co(:,end).*co;  % orders relative to a final order of -1
+tNet = coEcho*cellfun(@(t) t(1),t(:));
 
 echoOrders = [];
 
@@ -755,13 +777,18 @@ elseif strcmp(pathways,'echo')
     error(['Exp.Pathways = ''echo'' needs a detection window or a single detection point. ' ...
       'With Exp.DetWindow = ''sequence'', give the pathways explicitly.']);
   end
+  if ~any(abs(detOrders)==1)
+    error(['Exp.Pathways = ''echo'' needs a detection operator that detects electron ' ...
+      'coherence, such as S+ or Sx. For other operators (Exp.DetOperator), e.g. Sz, ' ...
+      'give the pathways explicitly, e.g. ''+0''.']);
+  end
   % Range of the echo time over all points
   tMin = zeros(size(tNet));
   tMax = zeros(size(tNet));
   for k = 1:size(co,1)
     tEcho = 0;
     for p = 1:nPulses
-      tEcho = tEcho + co(k,p)*t{p};
+      tEcho = tEcho + coEcho(k,p)*t{p};
     end
     tMin(k) = min(tEcho,[],'all');
     tMax(k) = max(tEcho,[],'all');
@@ -771,8 +798,7 @@ elseif strcmp(pathways,'echo')
   finiteMW = ~isRF & tpMax>0 & ~sequence.idealPulses;
   tol = sum(tpMax(finiteMW));
   threshold = 1e-12*max([1 cellfun(@(t) max(abs(t),[],'all'),t)]);
-  echo = any(co==+1,2);
-  selected = echo & tMin>=detWindow(1)-tol-threshold & tMax<=detWindow(2)+tol+threshold;
+  selected = formsEcho(co) & tMin>=detWindow(1)-tol-threshold & tMax<=detWindow(2)+tol+threshold;
   if ~any(selected)
     error('No pathway has its echo within the detection window (Exp.DetWindow) at all points of this experiment.');
   end
@@ -810,9 +836,34 @@ ctp = ctp(selected,:);
 co = co(selected,:);
 tNet = tNet(selected);
 if isempty(ctp)
-  error('No coherence transfer pathway is detectable (ending in -1) with Exp.Pathways.');
+  if isequal(detOrders,-1)
+    error(['No coherence transfer pathway is detectable with Exp.Pathways. With the detection of S+, ' ...
+      'pathways must end in -1. The mirror pathways, which end in +1 (e.g. ''-+'' ' ...
+      'instead of ''+-''), contain the same information.']);
+  else
+    error(['No coherence transfer pathway is detectable with Exp.Pathways. With the given detection ' ...
+      'operators (Exp.DetOperator), pathways must end in %s.'],strjoin(compose('%d',detOrders),' or '));
+  end
 end
 
+end
+
+%-------------------------------------------------------------------------------
+% formsEcho  Determine which pathways form an echo during detection
+%
+%   echo = formsEcho(co)
+%
+%   A pathway forms an echo if it ends in electron coherence (+1 or -1) and
+%   has the opposite coherence order at an earlier time.
+%
+%   Input:
+%     co    electron coherence orders, nPathways x nPulses
+%
+%   Output:
+%     echo  true for pathways that form an echo, nPathways x 1
+
+function echo = formsEcho(co)
+echo = co(:,end)~=0 & any(co==-co(:,end),2);
 end
 
 %-------------------------------------------------------------------------------

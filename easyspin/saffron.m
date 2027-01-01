@@ -447,7 +447,8 @@ end
 % Choose the simulation engine
 %===============================================================================
 autoMethod = ~isfield(Opt,'Method') || isempty(Opt.Method) || strcmp(Opt.Method,'auto');
-[method,methodReason,seq,engineReasons] = sf_selectengine(Sys,Exp,Opt,Program);
+detOrders = detectedOrders(Sys,Exp,Opt.IsoCutoff);
+[method,methodReason,seq,engineReasons] = sf_selectengine(Sys,Exp,Opt,Program,detOrders);
 if autoMethod && ~isempty(engineReasons)
   logmsg(1,'Simulation engine: %s, since the subspace engine does not support',method);
   for iReason = 1:numel(engineReasons)
@@ -506,7 +507,7 @@ else
   % Pathways of a single EPR transition (info.Pathways): one electron spin
   % with S = 1/2 in each component
   spinHalf = all(cellfun(@(S_) ~isfield(S_,'S') || isequal(S_.S,1/2),SysList));
-  [Sim.pathwayOrders,pathwaySeq] = sf_pathwayorders(Exp,Program,Opt.IdealPulses,spinHalf);
+  [Sim.pathwayOrders,pathwaySeq] = sf_pathwayorders(Exp,Program,Opt.IdealPulses,spinHalf,detOrders);
 end
 
 % Contributing coherence pathways and their echo times. If they are
@@ -721,9 +722,70 @@ end
 
 
 %===============================================================================
+% detectedOrders  Electron coherence orders that are detected
+%
+%   orders = detectedOrders(Sys,Exp,IsoCutoff)
+%
+%   The signal of an operator D is trace(D*sigma) = sum_ab D(a,b)*sigma(b,a).
+%   An element D(a,b) therefore detects the coherence order mS(b)-mS(a) of the
+%   density matrix sigma: S+ detects -1, S- detects +1, Sx and Sy detect both,
+%   and Sz and nuclear spin operators detect 0.
+%
+%   Input:
+%     Sys        spin system, or cell array of components (not validated)
+%     Exp        experiment; uses DetOperator (cell array), DetWindow
+%     IsoCutoff  isotopologue abundance cutoff (Opt.IsoCutoff)
+%
+%   Output:
+%     orders     orders detected by any of the operators, a subset of
+%                [-1 0 1] (row vector); all three if the final order of a
+%                pathway does not tell whether it is detected
+function orders = detectedOrders(Sys,Exp,IsoCutoff)
+if ~isfield(Exp,'DetOperator') || isempty(Exp.DetOperator)
+  orders = -1;  % S+
+  return
+end
+allOrders = [-1 0 1];
+
+% Detection during the whole sequence also covers the earlier orders
+if ~isnumeric(Exp.DetWindow)
+  orders = allOrders;
+  return
+end
+
+if ~iscell(Sys), Sys = {Sys}; end
+orders = [];
+for c = 1:numel(Sys)
+  isoList = isotopologues(Sys{c},IsoCutoff);
+  for k = 1:numel(isoList)
+    [Sys_,err] = validatespinsys(isoList(k));
+    error(err);
+    mS = 0;  % total electron mS of each basis state
+    for e = 1:Sys_.nElectrons
+      mS = mS + full(diag(sop(Sys_.Spins,[e,3])));
+    end
+    order = round(mS.'-mS);  % order detected by each matrix element
+    for iOp = 1:numel(Exp.DetOperator)
+      D = Exp.DetOperator{iOp};
+      if ischar(D) || isstring(D), D = sop(Sys_.Spins,char(D)); end
+      if ~isequal(size(D),size(order)), continue; end  % error in the engine
+      orders = [orders; order(abs(D)>1e-10*max(abs(D(:))))]; %#ok<AGROW>
+    end
+  end
+end
+orders = unique(orders).';
+
+% Orders beyond 1 (e.g. double-quantum coherence of two electron spins) are
+% not included in the pathways of a single EPR transition (sf_parsesequence)
+if isempty(orders) || any(abs(orders)>1)
+  orders = allOrders;
+end
+end
+
+%===============================================================================
 % sf_pathwayorders  Electron coherence orders of the selected pathways
 %
-%   [orders,seq] = sf_pathwayorders(Exp,Program,idealPulses,spinHalf)
+%   [orders,seq] = sf_pathwayorders(Exp,Program,idealPulses,spinHalf,detOrders)
 %
 %   Converts the pathway selection in Exp.Pathways to the numeric form used
 %   by the full-space engine.
@@ -736,6 +798,7 @@ end
 %     Program     pulse program, from sf_pulseprogram
 %     idealPulses passed on to sf_parsesequence
 %     spinHalf    true if the spin system has one electron spin with S = 1/2
+%     detOrders   detected electron coherence orders, from detectedOrders
 %
 %   Output:
 %     orders  electron coherence order after each pulse (+1, -1, 0, NaN =
@@ -745,7 +808,7 @@ end
 %             transition (from sf_parsesequence), for info.Pathways; empty
 %             if the spin system has other electron spins or the selection
 %             has coherence orders beyond 1
-function [orders,seq] = sf_pathwayorders(Exp,Program,idealPulses,spinHalf)
+function [orders,seq] = sf_pathwayorders(Exp,Program,idealPulses,spinHalf,detOrders)
 orders = [];
 seq = [];
 pw = 'all';
@@ -762,7 +825,7 @@ if higherOrders
     error('Exp.Pathways has %d entries per pathway, but the sequence has %d pulses.',size(pw,2),nPulses);
   end
 elseif ~strcmp(pw,'all') || (spinHalf && any(Program.isPulse))
-  seq = sf_parsesequence(Exp,Program,idealPulses);
+  seq = sf_parsesequence(Exp,Program,idealPulses,[],detOrders);
 end
 
 if strcmp(pw,'all')
