@@ -892,7 +892,25 @@ The following options are only used by the <em>subspace</em> method:
 
 <div class="optionfield"><code>IdealPulses</code></div>
 <div class="optiondescr">
-<code>false</code> (default) or <code>true</code>. If <code>true</code>, finite pulses are treated as ideal pulses, with orientation selection by an excitation window of width 1/<code>tp</code>. This is faster, but less accurate than the simulation of the finite pulses. Not available for electron spins S &gt; 1/2.
+<p>
+<code>false</code> (default) or <code>true</code>. Determines how rectangular microwave pulses with a length (<code>tp</code> &gt; 0) are simulated.
+</p>
+<ul>
+<li><code>false</code>: The finite pulses are simulated, including their limited excitation bandwidth. This is the more accurate choice.</li>
+<li><code>true</code>: The pulses are treated as ideal (infinitely short) rotations. Orientation selection is approximated by a Gaussian excitation window centered at <code>Exp.mwFreq</code>, with a full width at half maximum of 1/<code>tp</code>, where <code>tp</code> is the length of the shortest microwave pulse. For example, 16 ns gives 62.5 MHz. Without <code>Exp.mwFreq</code>, there is no orientation selection.</li>
+</ul>
+<p>
+Use <code>true</code> to speed up simulations with a broad EPR line (<code>Sys.lwAnisoG</code>), for example in fitting. Without <code>Sys.lwAnisoG</code>, there is often little gain. Modulation depths and relative peak intensities can differ substantially from those with finite pulses, so compare with a simulation using <code>false</code> before relying on the result.
+</p>
+<p>
+With <code>true</code>, nuclei with a hyperfine coupling larger than 1/<code>tp</code> don't contribute to the modulation, unless they are listed in <code>Opt.Nuclei</code>.
+</p>
+<p>
+This option is different from setting <code>tp = 0</code>. Pulses with <code>tp = 0</code> are always ideal and excite all orientations equally, without an excitation window.
+</p>
+<p>
+Not available for shaped pulses, for pulses with a frequency offset (<code>Pulse.Frequency</code>), for electron spins S &gt; 1/2, and with the <em>full-space</em> method.
+</p>
 </div>
 
 <div class="optionfield"><code>OffsetTolerance</code></div>
@@ -907,7 +925,7 @@ Orientations that are excited less than this fraction of the maximum are skipped
 
 <div class="optionfield"><code>Nuclei</code></div>
 <div class="optiondescr">
-List of the nuclei (indices in <code>Sys.Nucs</code>) whose modulations are simulated. By default, all nuclei are included.
+List of the nuclei (indices in <code>Sys.Nucs</code>) whose modulations are simulated. By default, all nuclei are included, except strongly coupled nuclei if <code>IdealPulses</code> is <code>true</code>.
 </div>
 
 <div class="optionfield"><code>Transitions</code></div>

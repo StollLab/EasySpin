@@ -309,12 +309,16 @@ The pulses are then rectangular. If your field and microwave frequency are far f
 </p>
 
 <p>
-Simulating finite pulses is exact, but slower than ideal pulses. A faster approximation is to treat the pulses as ideal, but to excite only orientations within an excitation window of width 1/<code>tp</code> around the microwave frequency:
+Simulating finite pulses can be slow if the EPR line is broad (<code>Sys.lwAnisoG</code>). A faster approximation is to treat the pulses as ideal, but to excite only orientations within an excitation window of width 1/<code>tp</code> around the microwave frequency:
 </p>
 
 <pre class="matlab">
 Opt.IdealPulses = true;   % ideal pulses with an excitation window
 </pre>
+
+<p>
+Without <code>Sys.lwAnisoG</code>, this is often not much faster. The approximation can change modulation depths and peak intensities substantially, so compare with a simulation of the finite pulses before relying on the result.
+</p>
 
 <p>
 The width of the EPR line, which matters for which spins are excited, can be given in <code>Sys.lwAnisoG</code> (see <a href="broadenings.html#lwanisog">broadenings</a>).

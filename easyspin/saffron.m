@@ -65,9 +65,10 @@
 %
 %  Opt fields:
 %     Method         'auto' (default), 'subspace', 'fullspace'
-%     IdealPulses    treat finite pulses as ideal, with orientation
-%                    selection by an excitation window of width 1/tp
-%                    (subspace)
+%     IdealPulses    true: approximate finite pulses as ideal, with an
+%                    excitation window of width 1/tp for orientation
+%                    selection (faster with Sys.lwAnisoG); false (default):
+%                    simulate the finite pulses (subspace)
 %     Relaxation     relaxation on/off, a single value or one per element
 %                    of Exp.Sequence
 %     GridSize, GridSymmetry, GridFrame, Sites
@@ -300,6 +301,21 @@ logDimensions(Program);
 
 if highSpin
   checkHighSpinPulses(Program);
+end
+
+% The excitation window of Opt.IdealPulses is centered at Exp.mwFreq, so
+% finite microwave pulses cannot have a frequency offset, at any point
+if Opt.IdealPulses
+  for iP = find(~Program.isRF)
+    tp = Program.Pulses{iP}.tp + sf_gridchange(Program,'pulse',iP,'tp');
+    for edge = 1:2  % band edges [start end]
+      offset = Program.Pulses{iP}.Frequency(edge) + sf_gridchange(Program,'pulse',iP,'Frequency',edge);
+      if any(tp>0 & offset~=0,'all')
+        error(['Pulse %d: Opt.IdealPulses = true does not support microwave pulses with a frequency ' ...
+          'offset (Pulse.Frequency). Use finite pulses (Opt.IdealPulses = false).'],iP);
+      end
+    end
+  end
 end
 
 % RF pulses act on nuclei
