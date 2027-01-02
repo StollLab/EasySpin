@@ -52,12 +52,13 @@
 %     point, e.g. Frequency = {[10 20] [20 30]} for two bands.
 %
 %  Pulse fields: Flip, tp (0 or absent: ideal pulse), Phase, Type,
-%     Frequency (MHz, or [start end] for chirps), Amplitude, Channel ('mw'
-%     or 'rf'), B2 (RF field, mT: the linearly polarized RF field is
-%     2*B2*cos(2*pi*nu*t), and a bare nucleus nutates at gamma*B2), and
-%     the parameters of pulse(). On both channels, Frequency is the offset
-%     from the carrier (Exp.mwFreq or Exp.rfFreq), or the absolute
-%     frequency if the carrier is not given.
+%     Frequency (MHz, or [start end] for chirps), Amplitude (nutation
+%     frequency, MHz), Channel ('mw' or 'rf'), and the parameters of
+%     pulse(). On both channels, Frequency is the offset from the carrier
+%     (Exp.mwFreq or Exp.rfFreq), or the absolute frequency if the carrier
+%     is not given. For RF pulses, Flip and Amplitude refer to the first
+%     magnetic nucleus in Sys.Nucs, without any electron spin: for an RF
+%     field B2 in mT, use e.g. Amplitude = larmorfrq('1H',B2).
 %     The carrier phase runs continuously from the start of the sequence.
 %     For electron spins S > 1/2, microwave pulses need tp and Amplitude
 %     (nutation frequency in MHz, pulse Hamiltonian Amplitude*Sx); Flip and
@@ -492,8 +493,8 @@ Sim = struct;
 Sim.method = method;
 Sim.Program = Program;
 
-% Reference gyromagnetic ratio (MHz/mT) for nominal RF flip angles, the same
-% for all components and isotopologues (one RF field B2)
+% Reference gyromagnetic ratio (MHz/mT) for the strength of RF pulses, the
+% same for all components and isotopologues (one RF field B2)
 if iscell(Sys), Sys1 = Sys{1}; else, Sys1 = Sys; end
 Sim.rfGammaRef = rfReferenceGamma(Sys1);
 
@@ -613,9 +614,9 @@ end
 %       method             engine, 'subspace' or 'fullspace'
 %       Program            pulse program: pulses, delays and indirect
 %                          dimensions, from sf_pulseprogram
-%       rfGammaRef         gyromagnetic ratio (MHz/mT) for nominal RF flip
-%                          angles, from rfReferenceGamma; empty if there is
-%                          no magnetic nucleus
+%       rfGammaRef         gyromagnetic ratio (MHz/mT) for the strength of
+%                          RF pulses, from rfReferenceGamma; empty if there
+%                          is no magnetic nucleus
 %       rwaThreshold       largest rotating-wave error of RF pulses
 %      subspace engine only:
 %       seq                parsed sequence, from sf_parsesequence; with
@@ -1053,12 +1054,14 @@ end
 end
 
 %===============================================================================
-% rfReferenceGamma  Gyromagnetic ratio for nominal RF flip angles
+% rfReferenceGamma  Gyromagnetic ratio for the strength of RF pulses
 %
 %   gamma = rfReferenceGamma(Sys)
 %
-%   An RF pulse given by its flip angle (Pulse.Flip) has the nominal field
-%   B2 = Flip/(2*pi*tp*gamma). gamma is the gyromagnetic ratio of the first
+%   The RF field (mT) of an RF pulse is B2 = nu1/gamma, where nu1 is its
+%   nutation frequency (MHz), given by Pulse.Amplitude or by the flip angle
+%   as Pulse.Flip/(2*pi*tp). The RF field is linearly polarized,
+%   2*B2*cos(2*pi*nu*t). gamma is the gyromagnetic ratio of the first
 %   nucleus in Sys.Nucs that has a magnetic isotope, for its most abundant
 %   magnetic isotope (with Sys.Abund, if given), times its gnscale. The
 %   chemical shielding is not included.

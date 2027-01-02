@@ -17,7 +17,7 @@ function ok = test() %#ok<FNDEF>
 % - 14N with deep ESEEM (A close to 2*nuI, Q mixing), tilted crystal: 0.1.
 %   The deviation is the rotating-wave error of the subspace engine (0.004
 %   here, the deviation is 1.4 times that relative to the echo, and both
-%   shrink with B2), while the full-space engine steps the RF pulse, since
+%   shrink with the RF field), while the full-space engine steps the RF pulse, since
 %   its RF frame, fixed for all RF frequencies, leaves out the
 %   double-quantum transition. With population transfer alone,
 %   without the change of the nuclear coherences by the RF pulse, the
@@ -30,12 +30,12 @@ Exp.CrystalSymmetry = 1;
 Exp.MolFrame = [0 0 0];
 Exp.Pathways = '+00-';
 Exp.DetPhase = -pi/2;
-B2H = 0.5/(2*0.04258);  % mT, pi pulse of 2 µs for a bare proton
+B2H = 0.5/(2*larmorfrq('1H',1));  % mT, pi pulse of 2 µs for a bare proton
 
 % two near-equivalent 1H
 Sys = struct('Nucs','1H,1H','A',[2; 2.02]);
 ExpA = Exp;
-ExpA.Sequence = {p90 0.25 p90 0 struct('Channel','rf','tp',10,'B2',B2H/5) 0.1 p90 0.25};
+ExpA.Sequence = {p90 0.25 p90 0 struct('Channel','rf','tp',10,'Amplitude',larmorfrq('1H',B2H/5)) 0.1 p90 0.25};
 ExpA.rfFreq = 13.9 + (0:60)*0.02;  % MHz
 ok(1) = compareEngines(Sys,ExpA,1e-2);
 
@@ -48,7 +48,7 @@ ok(2) = compareEngines(Sys,ExpA,1e-2);
 Sys = struct('Nucs','19F,19F','A',[1 1 2; 1.2 1.2 2.4],'nn',0.05);
 ExpF = Exp;
 ExpF.MolFrame = [0 0.4 0];
-ExpF.Sequence = {p90 0.3 p90 0 struct('Channel','rf','tp',10,'B2',B2H/5) 0.1 p90 0.3};
+ExpF.Sequence = {p90 0.3 p90 0 struct('Channel','rf','tp',10,'Amplitude',larmorfrq('19F',B2H/5)) 0.1 p90 0.3};
 ExpF.rfFreq = 12.4 + (0:60)*0.02;  % MHz
 ok(3) = compareEngines(Sys,ExpF,2e-3);
 
@@ -70,7 +70,7 @@ ok(5) = compareEngines(Sys,ExpD,3e-3);
 Sys = struct('Nucs','14N','A',[2 2 3],'Q',[-1 -1 2]*0.8);
 ExpN = Exp;
 ExpN.MolFrame = [0 0.7 0];
-ExpN.Sequence = {p90 0.2 p90 0 struct('Channel','rf','tp',20,'B2',B2H/8) 0.1 p90 0.2};
+ExpN.Sequence = {p90 0.2 p90 0 struct('Channel','rf','tp',20,'Amplitude',larmorfrq('14N',B2H/8)) 0.1 p90 0.2};
 ExpN.rfFreq = 0.5 + (0:50)*0.1;  % MHz
 ok(6) = compareEngines(Sys,ExpN,0.1);
 
@@ -81,8 +81,8 @@ end
 % largest ENDOR effect.
 function ok = compareEngines(Sys,Exp,tol)
 Eoff = Exp;
-if isfield(Eoff.Sequence{5},'B2')
-  Eoff.Sequence{5}.B2 = 0;
+if isfield(Eoff.Sequence{5},'Amplitude')
+  Eoff.Sequence{5}.Amplitude = 0;
 else
   Eoff.Sequence{5}.Flip = 0;
 end

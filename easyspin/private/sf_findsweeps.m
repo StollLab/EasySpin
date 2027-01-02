@@ -49,7 +49,7 @@
 function [Sequence,rfFreq,Sweeps,nPoints] = sf_findsweeps(Sequence,rfFreq)
 
 % Pulse fields that can be swept. Those in listFields are lists of numbers.
-numberFields = {'tp','Flip','Amplitude','Qcrit','B2','Phase','Frequency',...
+numberFields = {'tp','Flip','Amplitude','Qcrit','Phase','Frequency',...
   'tFWHM','trunc','zerocross','beta','n','nwurst','trise'};
 twoNumberFields = {'Frequency','n'};
 listFields = {'A0','x0','FWHM','An','Bn'};

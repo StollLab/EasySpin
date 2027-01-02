@@ -3,8 +3,8 @@ function ok = test() %#ok<FNDEF>
 % ENDOR with one rectangular RF pulse: the subspace engine (RF propagator
 % per entry and electron manifold) and the full-space engine (propagation
 % of the RF pulse in the full spin space) agree, with and without the
-% hyperfine enhancement (Opt.rfEnhancement), for RF pulses given by B2 or
-% by Flip.
+% hyperfine enhancement (Opt.rfEnhancement), for RF pulses given by
+% Amplitude or by Flip.
 % Tolerances, relative to the largest ENDOR effect (measured deviations
 % about 3 times smaller):
 % - field along the hyperfine axis, 1H: 1e-3, including the side lobes of
@@ -14,10 +14,9 @@ function ok = test() %#ok<FNDEF>
 % - Davies ENDOR with selective microwave pulses, tilted hyperfine tensor:
 %   5e-3, for the same reason, with the larger hyperfine coupling
 % - 14N with A close to 2*nuI (strong enhancement), field along the tensor
-%   axes: 1e-2. The RF pulse is given by B2, weak enough for the
-%   rotating-wave approximation at these frequencies: Flip = pi would refer
-%   to the gyromagnetic ratio of 14N, a field so strong that the subspace
-%   engine cannot be used.
+%   axes: 1e-2. The RF field is weak enough for the rotating-wave
+%   approximation at these frequencies: Flip = pi would give a field so
+%   strong that the subspace engine cannot be used.
 
 Sys.Nucs = '1H';
 Sys.A = [1 1 3];  % MHz
@@ -26,7 +25,7 @@ Sys.g = 2.0023;
 p90.Flip = pi/2;
 rf.Channel = 'rf';
 rf.tp = 2;  % µs
-rf.B2 = 0.5/(2*0.04258);  % mT, pi pulse for a bare proton
+rf.Amplitude = 0.5/rf.tp;  % MHz, pi pulse for a bare proton
 
 Exp.Field = 350;  % mT
 Exp.mwFreq = 9.8;  % GHz
@@ -44,11 +43,11 @@ ok(4) = areequal(y1off,y2off,1e-4,'rel') && max(abs(y1off-y1))>0.1*abs(y1off);
 
 % the sign of the RF field does not change the population transfer
 Eneg = Exp;
-Eneg.Sequence{5}.B2 = -rf.B2;
+Eneg.Sequence{5}.Amplitude = -rf.Amplitude;
 [~,y1neg] = saffron(Sys,Eneg,struct('Method','subspace'));
 ok(5) = areequal(y1neg,y1,1e-10,'rel');
 
-% Tilted hyperfine tensor, RF pulse with B2 and with Flip, crystal and
+% Tilted hyperfine tensor, RF pulse with Amplitude and with Flip, crystal and
 % small powder
 SysT = Sys;
 SysT.A = [-1 -1 5];  % MHz
@@ -80,7 +79,7 @@ SysN.A = [2 2 3];  % MHz
 SysN.Q = [-1 -1 2]*0.8;  % MHz
 ExpN = ExpT;
 ExpN.MolFrame = [0 0 0];
-ExpN.Sequence{5} = struct('Channel','rf','tp',12,'B2',rf.B2/2);
+ExpN.Sequence{5} = struct('Channel','rf','tp',12,'Amplitude',larmorfrq('14N',2.94));  % 2.94 mT
 ExpN.rfFreq = 3 + (0:50)*0.05;  % MHz
 ok(10) = compareEngines(SysN,ExpN,struct(),1e-2);
 
@@ -88,13 +87,13 @@ end
 
 % ENDOR effects (reduction of the echo by the RF pulse) of both engines,
 % with and without hyperfine enhancement, agree within tol relative to the
-% largest ENDOR effect. The echo without RF field (B2 or Flip zero) is the
+% largest ENDOR effect. The echo without RF field (Amplitude or Flip zero) is the
 % same at all RF frequencies, so the first two points suffice.
 function [ok,x,y1,y1off,y2off,info1,info2] = compareEngines(Sys,Exp,Opt,tol)
 iRF = find(cellfun(@(p) isstruct(p) && isfield(p,'Channel'),Exp.Sequence));
 Eoff = Exp;
-if isfield(Eoff.Sequence{iRF},'B2')
-  Eoff.Sequence{iRF}.B2 = 0;
+if isfield(Eoff.Sequence{iRF},'Amplitude')
+  Eoff.Sequence{iRF}.Amplitude = 0;
 else
   Eoff.Sequence{iRF}.Flip = 0;
 end

@@ -103,12 +103,12 @@
 %     interval): the RF pulse propagates the nuclear state within the
 %     manifold, averaged over the RF phase. The RF operator is the nuclear
 %     Zeeman interaction and, by default, the hyperfine enhancement
-%     (Opt.rfEnhancement), with the RF field B2 (Pulse.B2, or nominal from
-%     Pulse.Flip). The RF propagator is computed in a frame that rotates
-%     at the RF frequency (rotating-wave approximation), chosen at each RF
-%     frequency so that the transitions near resonance are driven. Without
-%     nuclear-nuclear couplings, it is the Kronecker product of the
-%     propagators of the nuclei. In powders, the signal is averaged over
+%     (Opt.rfEnhancement), with the RF field B2 (from the flip angle of the
+%     reference nucleus, Pulse.Flip). The RF propagator is computed in a
+%     frame that rotates at the RF frequency (rotating-wave approximation),
+%     chosen at each RF frequency so that the transitions near resonance are
+%     driven. Without nuclear-nuclear couplings, it is the Kronecker product
+%     of the propagators of the nuclei. In powders, the signal is averaged over
 %     the RF field direction in the plane perpendicular to the static field
 %     (see endorSweep).
 %   - Relaxation: exp(-t/T2) for intervals with electron coherence and
@@ -256,16 +256,12 @@ if isfield(Opt,'Expand') && ~isempty(Opt.Expand), expandFactor = Opt.Expand; end
 if isempty(kind3), seq = pulseSteps(seq,E,Exp); end
 
 if isENDOR
-  % RF field amplitude B2 (mT): given, or nominal from the flip angle for
-  % the reference nucleus (Sim.rfGammaRef)
-  rfPulse = seq.Pulse(seq.isRF);
-  if ~isempty(rfPulse.B2)
-    rf.B2 = rfPulse.B2;
-  elseif ~isempty(Sim.rfGammaRef)
-    rf.B2 = rfPulse.Flip/(2*pi*rfPulse.tp*Sim.rfGammaRef);
-  else
-    error('RF pulses need B2 (in mT), or a nucleus to define a nominal flip angle.');
+  % RF field amplitude B2 (mT), from the flip angle of the reference nucleus
+  if isempty(Sim.rfGammaRef)
+    error('RF pulses need a magnetic nucleus in Sys.Nucs, which their Flip or Amplitude refers to.');
   end
+  rfPulse = seq.Pulse(seq.isRF);
+  rf.B2 = rfPulse.Flip/(2*pi*rfPulse.tp*Sim.rfGammaRef);
   rf.tp = rfPulse.tp;
   rf.averageDirections = ~Opt.crystalSample;
   rf.rwaThreshold = Sim.rwaThreshold;

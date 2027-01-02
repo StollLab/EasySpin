@@ -228,7 +228,7 @@ end
 %     str    description, e.g. 'delay 2 (µs)'
 function str = axisDescription(Sweep)
 units = struct('tp','µs','Flip','rad','Phase','rad','Amplitude','MHz','Frequency','MHz',...
-  'B2','mT','tFWHM','µs','trise','µs','zerocross','µs');
+  'tFWHM','µs','trise','µs','zerocross','µs');
 str = Sweep.name;
 if strcmp(Sweep.type,'delay')
   str = sprintf('%s (µs)',str);
@@ -265,7 +265,7 @@ if isfield(Pulse,'Operator')
 end
 
 % Unknown fields, e.g. misspelled ones
-knownFields = {'Channel','Type','tp','Flip','Amplitude','Qcrit','B2','Phase','Frequency',...
+knownFields = {'Channel','Type','tp','Flip','Amplitude','Qcrit','Phase','Frequency',...
   'IQ','t',...  % user-defined waveform
   'TimeStep','tFWHM','trunc','zerocross','beta','n','nwurst','trise',...  % pulse shapes, see pulse()
   'A0','x0','FWHM','An','Bn',...
@@ -290,6 +290,11 @@ if ~any(strcmp(Pulse.Channel,{'mw','rf'}))
   error('Pulse %d: Channel must be ''mw'' or ''rf''.',k);
 end
 isRF = strcmp(Pulse.Channel,'rf');
+
+% Strength: one of the two would have no effect
+if isGiven('Flip') && isGiven('Amplitude')
+  error('Pulse %d: both Flip and Amplitude are given. Give only one of them.',k);
+end
 
 % Length, and user-defined waveforms
 if ~isfield(Pulse,'IQ')

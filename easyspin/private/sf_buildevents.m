@@ -36,8 +36,8 @@
 %                           array with one element per pulse, one phase
 %                           (radians, added to Pulse.Phase) per row;
 %                           default 0
-%       rfGammaRef          gyromagnetic ratio (MHz/mT) for nominal RF flip
-%                           angles, needed for RF pulses without B2
+%       rfGammaRef          gyromagnetic ratio (MHz/mT) for the strength of
+%                           RF pulses, needed for RF pulses
 %       maxTransitionFreq   upper bound on the transition frequencies (MHz)
 %                           of the spin systems; needed for RF pulses in the
 %                           lab frame with rfEnhancement (see rfTimeStep)
@@ -133,7 +133,7 @@ for k = 1:nPulses
     end
     error('Ideal pulses (no tp) need a flip angle (Flip).');
   end
-  if ~any(isfield(Pulse,{'Flip','Qcrit','Amplitude','B2'}))
+  if ~any(isfield(Pulse,{'Flip','Qcrit','Amplitude'}))
     error('Flip angle for pulse no. %d is missing.',k)
   end
   if strcmp(Pulse.Type,'rectangular') && Pulse.Frequency(1)~=Pulse.Frequency(2)
@@ -697,8 +697,8 @@ end
 %       Resonator          arguments of resonator() after mwFreq, cell array;
 %                          empty without resonator
 %       Mixer              options for rfmixer(), except the time step dt
-%       rfGammaRef         gyromagnetic ratio (MHz/mT) for RF pulses without
-%                          B2, can be empty
+%       rfGammaRef         gyromagnetic ratio (MHz/mT) for the strength of
+%                          RF pulses, can be empty without RF pulses
 %       maxTransitionFreq  see rfTimeStep
 %
 %   Output:
@@ -758,9 +758,9 @@ end
 %     if the carrier is 0) in units of the RF field (mT). In a shifted
 %     simulation frame (Pulse.rfFrame), the envelope relative to the center
 %     frequency f0 of Pulse.Frequency instead, i.e. without the carrier and
-%     with exp(-2i*pi*f0*t). Without B2, the amplitude is nominal: the flip
-%     angle of a bare nucleus with the gyromagnetic ratio Settings.rfGammaRef
-%     (MHz/mT).
+%     with exp(-2i*pi*f0*t). The flip angle or amplitude of the pulse
+%     refers to a bare nucleus with the gyromagnetic ratio
+%     Settings.rfGammaRef (MHz/mT).
 %   - Finite microwave pulses, also user-defined waveforms: from
 %     sf_mwwaveform, shifted from the frame of the carrier to the simulation
 %     frame and resampled with the integration time step.
@@ -773,7 +773,6 @@ end
 %                         RF pulses
 %       rfFrame           true for the envelope in the nuclear RF frame,
 %                         RF pulses
-%       B2                RF field amplitude (mT), RF pulses, optional
 %     Settings          see pulseWaveforms
 %
 %   Output:
@@ -788,19 +787,13 @@ if Pulse.isIdeal
   return
 end
 Par = rmfield(Pulse,intersect(fieldnames(Pulse),{'isIdeal','isRF','rfCarrier','maxTransitionFreq',...
-  'rfFrame','Detected','B2','Channel'}));  % parameters for pulse()
+  'rfFrame','Detected','Channel'}));  % parameters for pulse()
 if Pulse.isRF
-  if isfield(Pulse,'B2') && ~isempty(Pulse.B2)
-    Par = rmfield(Par,intersect(fieldnames(Par),{'Flip','Qcrit'}));
-    Par.Amplitude = Pulse.B2;  % mT
-    [t,IQ] = pulse(Par);
-  else
-    if isempty(Settings.rfGammaRef)
-      error('RF pulses in the full-space engine need B2 (in mT), or a nucleus to define a nominal flip angle.');
-    end
-    [t,IQ] = pulse(Par);
-    IQ = IQ/Settings.rfGammaRef;  % MHz -> mT
+  if isempty(Settings.rfGammaRef)
+    error('RF pulses need a magnetic nucleus in Sys.Nucs, which their Flip or Amplitude refers to.');
   end
+  [t,IQ] = pulse(Par);
+  IQ = IQ/Settings.rfGammaRef;  % MHz -> mT
   if Pulse.rfFrame
     % envelope relative to the center frequency f0 of the pulse
     IQ = IQ.*exp(-2i*pi*mean(Pulse.Frequency([1 end]))*t);

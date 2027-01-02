@@ -62,9 +62,9 @@
 %     seq  sequence structure (N intervals, nPathways pathways), with fields
 %       N                number of intervals (number of pulses)
 %       Pulse            1xN structure array, with fields Phase, tp,
-%                        Frequency, Flip, ideal, B2 (RF pulses), shaped (true
-%                        for finite microwave pulses that are not rectangular
-%                        with a single frequency, including user-defined
+%                        Frequency, Flip, ideal, shaped (true for finite
+%                        microwave pulses that are not rectangular with a
+%                        single frequency, including user-defined
 %                        waveforms), and Par (their parameters, as in Program)
 %       idealPulses      true: finite pulses treated as ideal (input)
 %       t                delay after each pulse (µs), 1xN; the last one
@@ -215,17 +215,15 @@ for k = 1:nPulses
         reasons{end+1} = 'frequency-swept RF pulses';
       end
       Pulses(k).ideal = false;
-      Pulses(k).Flip = [];
-      Pulses(k).B2 = [];
-      if isfield(pulse_,'B2') && ~isempty(pulse_.B2)
-        Pulses(k).B2 = pulse_.B2;
+      if isfield(pulse_,'Amplitude') && ~isempty(pulse_.Amplitude)
+        Pulses(k).Flip = 2*pi*pulse_.Amplitude*pulse_.tp;
       elseif isfield(pulse_,'Flip') && ~isempty(pulse_.Flip)
         Pulses(k).Flip = pulse_.Flip;
       else
         % placeholder: shaped RF pulses are not supported, and RF pulses
-        % with other amplitude fields (Amplitude) need the full-space engine
+        % with other amplitude fields (Qcrit) need the full-space engine
         if rect
-          reasons{end+1} = 'RF pulses without Flip or B2';
+          reasons{end+1} = 'RF pulses without Flip or Amplitude';
         end
         Pulses(k).Flip = pi;
       end

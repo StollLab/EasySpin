@@ -11,7 +11,7 @@ p1.Frequency = [-50 50];  % MHz
 p2.Flip = pi;
 rf.Channel = 'RF';
 rf.tp = 10;  % µs
-rf.B2 = 1;  % mT
+rf.Amplitude = 0.04;  % MHz
 Exp.Sequence = {p1 0.3 p2 0.5 rf 0.2};
 Exp.rfFreq = 12;  % MHz
 

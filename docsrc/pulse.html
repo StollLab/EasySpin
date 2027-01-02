@@ -110,7 +110,7 @@ Additional parameters are required to fully specify the various AM and FM functi
 
 <div class="optionfield"><code>Flip</code></div>
 <div class="optiondescr">
-Pulse flip angle, in radians. For example, <code>Par.Flip = pi</code> specifies a 180-degree pulse.
+Pulse flip angle, in radians. For example, <code>Par.Flip = pi</code> specifies a 180-degree pulse. If <code>Par.Amplitude</code> or <code>Par.Qcrit</code> is given, <code>Par.Flip</code> is ignored. One of the three is required.
 
 <p>
 <code>Flip</code> is used to calculate the pulse amplitude. For amplitude-modulated pulses, it is calculated via the integral of the amplitude modulation function. For frequency-modulated pulses, the procedure described in Jeschke, G., Pribitzer, S., Doll, A. Coherence Transfer by Passage Pulses in Electron Paramagnetic Resonance Spectroscopy. <i>J. Phys. Chem. B</i> 119, 13570–13582 (<b>2015</b>) (DOI: <a href="https://doi.org/10.1021/acs.jpcb.5b02964">10.1021/acs.jpcb.5b02964</a>) is used.
@@ -118,7 +118,7 @@ Pulse flip angle, in radians. For example, <code>Par.Flip = pi</code> specifies 
 
 <div class="optionfield"><code>Amplitude</code></div>
 <div class="optiondescr">
-Pulse amplitude, in MHz. If <code>Par.Flip</code> is given, <code>Par.Amplitude</code> is ignored.
+Pulse amplitude, in MHz. If <code>Par.Amplitude</code> is given, <code>Par.Flip</code> is ignored.
 </div>
 
 <div class="optionfield"><code>Qcrit</code>

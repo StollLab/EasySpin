@@ -5,8 +5,12 @@ function ok = test() %#ok<FNDEF>
 % nucleus. By default, both engines include this to first order in 1/nu_e;
 % with Opt.rfEnhancement = false, the RF field acts only through the
 % nuclear Zeeman interaction.
-% - A flip angle (Flip) sets the nominal field B2 for the first nucleus,
-%   so it gives the same signal as that B2, with and without enhancement.
+% - Flip and the equivalent Amplitude give the same signal, with and
+%   without enhancement.
+% - Amplitude refers to the first nucleus: the same RF field, converted for
+%   the nucleus that comes first, gives the same signal for both orders of
+%   the nuclei.
+% - Flip or Amplitude need a magnetic nucleus, and there is no field B2.
 % - The enhancement changes the ENDOR lines substantially for 1H with A
 %   comparable to nuI.
 % - Full-space engine: the first-order operator in the shifted frame agrees with
@@ -15,7 +19,7 @@ function ok = test() %#ok<FNDEF>
 % - Subspace engine with nuclei in the core system (here 14N, Opt.Nuclei):
 %   the enhancement from the tilt of the core eigenstates agrees with the
 %   two-manifold model.
-% - Natural-abundance nuclei (Sys.Nucs = 'H') define the nominal B2 by
+% - Natural-abundance nuclei (Sys.Nucs = 'H') define the RF field by
 %   their most abundant isotope.
 
 p90.Flip = pi/2;
@@ -38,11 +42,11 @@ z = [sin(0.6); 0; cos(0.6)];
 nuLine = @(mS) norm(mS*diag(Sys.A)*z - nuI*z);  % MHz
 Exp.rfFreq = [nuLine(+1/2) nuLine(-1/2)];
 
-% Flip and the equivalent B2
-rfB = rmfield(rf,'Flip');
-rfB.B2 = rf.Flip/(2*pi*rf.tp*larmorfrq('1H',1));  % mT
-ExpB = Exp;
-ExpB.Sequence{5} = rfB;
+% Flip and the equivalent Amplitude
+rfA = rmfield(rf,'Flip');
+rfA.Amplitude = rf.Flip/(2*pi*rf.tp);  % MHz
+ExpA = Exp;
+ExpA.Sequence{5} = rfA;
 methods = {'subspace','fullspace'};
 ok = false(1,0);
 y = cell(2,2);
@@ -50,8 +54,8 @@ for m = 1:2
   for enh = [true false]
     Opt = struct('Method',methods{m},'rfEnhancement',enh);
     [~,yFlip] = saffron(Sys,Exp,Opt);
-    [~,yB2] = saffron(Sys,ExpB,Opt);
-    ok(end+1) = areequal(yFlip,yB2,1e-8,'rel'); %#ok<AGROW>
+    [~,yA] = saffron(Sys,ExpA,Opt);
+    ok(end+1) = areequal(yFlip,yA,1e-8,'rel'); %#ok<AGROW>
     y{m,2-enh} = yFlip;
   end
   % the enhancement changes the signal by much more than the tolerances below
@@ -100,6 +104,43 @@ SysH.Nucs = 'H';
 for m = 1:2
   [~,yH] = saffron(SysH,Exp,struct('Method',methods{m}));
   ok(end+1) = areequal(yH,y{m,1},1e-3,'rel'); %#ok<AGROW>
+end
+
+% By default, RF pulses with Amplitude use the subspace engine
+[~,~,info] = saffron(Sys,ExpA);
+ok(end+1) = strcmp(info.Method,'subspace');
+
+% Same RF field, both orders of the nuclei
+B2 = 4;  % mT
+SysHC = struct('Nucs','1H,13C','A',[4 4 10; 1 1 2]);
+SysCH = struct('Nucs','13C,1H','A',[1 1 2; 4 4 10]);
+ExpHC = ExpA;
+ExpHC.Sequence{5}.Amplitude = larmorfrq('1H',B2);
+ExpCH = ExpA;
+ExpCH.Sequence{5}.Amplitude = larmorfrq('13C',B2);
+for m = 1:2
+  Opt = struct('Method',methods{m});
+  [~,yHC] = saffron(SysHC,ExpHC,Opt);
+  [~,yCH] = saffron(SysCH,ExpCH,Opt);
+  ok(end+1) = areequal(yHC,yCH,1e-8,'rel'); %#ok<AGROW>
+end
+
+% No magnetic nucleus, and no field B2
+for m = 1:2
+  try
+    saffron(struct('Nucs','16O','A',1),ExpA,struct('Method',methods{m}));
+    ok(end+1) = false; %#ok<AGROW>
+  catch err
+    ok(end+1) = contains(err.message,'need a magnetic nucleus'); %#ok<AGROW>
+  end
+end
+ExpB2 = ExpA;
+ExpB2.Sequence{5} = struct('Channel','rf','tp',2,'B2',B2);
+try
+  saffron(Sys,ExpB2);
+  ok(end+1) = false;
+catch err
+  ok(end+1) = contains(err.message,'unknown field B2');
 end
 
 % Opt.rfEnhancement must be true or false

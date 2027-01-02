@@ -13,8 +13,8 @@ function ok = test() %#ok<FNDEF>
 %   gnscale*sigma_zz*nuI -+ A/2 and the RF nutation frequency is
 %   gnscale*sigma_yy*gamma*B2 (RF field along y(Lab), without the
 %   hyperfine enhancement), so a pi
-%   pulse there gives the same ENDOR effect as for a bare proton; a
-%   nominal Flip includes gnscale
+%   pulse there gives the same ENDOR effect as for a bare proton; Flip and
+%   Amplitude include gnscale, but not the shielding
 % The shielding values are far larger than real ones, to make the effects
 % clearly visible.
 
@@ -93,9 +93,9 @@ ExpR.CrystalSymmetry = 1;
 ExpR.Pathways = '+00-';
 ExpR.DetPhase = -pi/2;
 nuLine = @(s) s*gamma*ExpR.Field + SysR.A/2;  % upper NMR transition, MHz
-B2pi = @(s) 1/(2*rf.tp*s*gamma);  % RF field (mT) for a pi pulse
-eRef = rfEffect(SysRef,ExpR,rf,p90,nuLine(1),B2pi(1));
-eR = rfEffect(SysR,ExpR,rf,p90,nuLine(1.1*0.8),B2pi(1.1*1.3));
+nu1pi = @(s) 1/(2*rf.tp*s);  % Amplitude (MHz) for a pi pulse, with shielding s
+eRef = rfEffect(SysRef,ExpR,rf,p90,nuLine(1),nu1pi(1));
+eR = rfEffect(SysR,ExpR,rf,p90,nuLine(1.1*0.8),nu1pi(1.3));
 ok(5) = abs(eRef)>0.1 && areequal(eR,eRef,1e-3,'rel');
 
 % nominal Flip = pi refers to the first nucleus, with gnscale
@@ -106,16 +106,16 @@ ok(6) = areequal(eG,eRef,1e-3,'rel');
 
 end
 
-% ENDOR effect of an RF pulse at frequency nuRF (MHz), with RF field B2
-% (mT) or, for empty B2, Flip = pi: echo without minus echo with RF field,
+% ENDOR effect of an RF pulse at frequency nuRF (MHz), with Amplitude nu1
+% (MHz) or, for empty nu1, Flip = pi: echo without minus echo with RF field,
 % in Mims ENDOR (full-space engine, nuclear Zeeman RF operator)
-function e = rfEffect(Sys,Exp,rf,p90,nuRF,B2)
-if isempty(B2)
+function e = rfEffect(Sys,Exp,rf,p90,nuRF,nu1)
+if isempty(nu1)
   rf.Flip = pi;
   rfOff = rf; rfOff.Flip = 0;
 else
-  rf.B2 = B2;
-  rfOff = rf; rfOff.B2 = 0;
+  rf.Amplitude = nu1;
+  rfOff = rf; rfOff.Amplitude = 0;
 end
 Exp.rfFreq = nuRF;
 Opt.Method = 'fullspace';

@@ -33,7 +33,7 @@ for m = 1:numel(methods)
   ok(m,3) = throwsWith(@() saffron(SysE,E,O),'Qcrit'); %#ok<AGROW>
   E = Exp; p = rmfield(rect,'tp'); E.Sequence = {p 0.2};
   ok(m,4) = throwsWith(@() saffron(SysE,E,O),'ideal pulses'); %#ok<AGROW>
-  E = Exp; p = rect; p.Flip = pi/2+(0:2)*0.1; E.Sequence = {rect 0.2 p 0.2};
+  E = Exp; p = rmfield(rect,'Amplitude'); p.Flip = pi/2+(0:2)*0.1; E.Sequence = {rect 0.2 p 0.2};
   ok(m,5) = throwsWith(@() saffron(SysE,E,O),'Flip is not accepted'); %#ok<AGROW>
   E = Exp; E.Sequence = {rect 0.2 rect 0.2};
   ok(m,6) = throwsWith(@() saffron(SysE,E,setfield(O,'IdealPulses',true)),'IdealPulses'); %#ok<AGROW>

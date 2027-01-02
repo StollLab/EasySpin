@@ -127,7 +127,7 @@ A pulse without length (<code>tp</code> absent or 0) is ideal: it rotates all sp
 </p>
 
 <ul>
-<li><code>Flip</code>: flip angle, in radians. Alternatively, give <code>Amplitude</code>: the nutation frequency &nu;<sub>1</sub> in MHz, which sets the pulse Hamiltonian &nu;<sub>1</sub><i>&Scirc;</i><sub>x</sub>.</li>
+<li><code>Flip</code>: flip angle, in radians. Alternatively, give <code>Amplitude</code>: the nutation frequency &nu;<sub>1</sub> in MHz, which sets the pulse Hamiltonian &nu;<sub>1</sub><i>&Scirc;</i><sub>x</sub>. Giving both is an error. For RF pulses, both refer to a nucleus (see <a href="#rfstrength">strength of RF pulses</a>).</li>
 <li><code>tp</code>: pulse length, in µs.</li>
 <li><code>Phase</code>: pulse phase, in radians. <code>Phase = 0</code> is along x.</li>
 <li><code>Type</code>: pulse shape, e.g. <code>'rectangular'</code> (default), <code>'gaussian'</code>, <code>'quartersin/linear'</code> or <code>'sech/tanh'</code>, with their parameters as in <a class="esf" href="pulse.html">pulse</a>.</li>
@@ -335,7 +335,7 @@ Exp.Sequence = {Pulse1 0.2 Pulse2 0.4};
 
 <div class="optionfield"><code>rfFreq</code></div>
 <div class="optiondescr">
-RF carrier frequency in MHz, optional, for RF pulses (<code>Pulse.Channel = 'rf'</code>). The frequencies of RF pulses (<code>Pulse.Frequency</code>) are defined relative to <code>Exp.rfFreq</code>. Without it, they are absolute (see <a href="#carriers">pulse frequencies and carriers</a>). RF pulses need a length (<code>tp</code>) and a strength, given by <code>B2</code> or <code>Flip</code> (see below). To sweep the RF frequency (ENDOR), give an array of values, either for the carrier or for the frequency of the RF pulse:
+RF carrier frequency in MHz, optional, for RF pulses (<code>Pulse.Channel = 'rf'</code>). The frequencies of RF pulses (<code>Pulse.Frequency</code>) are defined relative to <code>Exp.rfFreq</code>. Without it, they are absolute (see <a href="#carriers">pulse frequencies and carriers</a>). RF pulses need a length (<code>tp</code>) and a strength, given by <code>Flip</code> or <code>Amplitude</code>, as for microwave pulses (see below). To sweep the RF frequency (ENDOR), give an array of values, either for the carrier or for the frequency of the RF pulse:
 <pre class="matlab">
 RF.Channel = 'rf';
 RF.tp = 20;                   % µs
@@ -355,8 +355,18 @@ Exp.Sequence = {p90 0.2 p90 1 RF 1 p90 0.2};
 <p>
 Two values, e.g. <code>Exp.rfFreq = [10 20]</code>, are a sweep with two points, not a range.
 </p>
+<p id="rfstrength">
+<em>Strength of RF pulses.</em> As for microwave pulses, give either the flip angle <code>Flip</code> (in radians) or the nutation frequency <code>Amplitude</code> (in MHz). For RF pulses, they refer to the first magnetic nucleus in <code>Sys.Nucs</code> (its most abundant isotope, scaled by <code>Sys.gnscale</code>; with several components, that of the first one), as if there were no electron spin. This nucleus sets the strength of the RF field, and all nuclei then feel the same field. Therefore, the RF field can change if you change the order of the nuclei. How fast each nuclear transition is actually driven follows from this field, the orientation of the nucleus, and, by default, the hyperfine enhancement (see <code>Opt.rfEnhancement</code>).
+</p>
 <p>
-<em>Strength of the RF field.</em> <code>B2</code> is the RF field amplitude in mT (B<sub>1</sub> denotes the microwave field). The RF field oscillates as 2&middot;B<sub>2</sub>&middot;cos(2&pi;&nu;t), so <code>B2</code> is half of its peak value. As usual in NMR, it is the part of the field that rotates with the nuclear spins: a bare nucleus with the gyromagnetic ratio &gamma; (in MHz/mT) nutates at &gamma;&middot;B<sub>2</sub>. Instead of <code>B2</code>, you can give a flip angle <code>Flip</code>. It refers to the first magnetic nucleus in <code>Sys.Nucs</code> (its most abundant isotope, scaled by <code>Sys.gnscale</code>), without any electron spin: <code>saffron</code> sets <code>B2</code> so that this bare nucleus turns by <code>Flip</code>. All nuclei then feel the same RF field. How fast each nuclear transition is driven follows from this field, the orientation of the nucleus, and, by default, the hyperfine enhancement (see <code>Opt.rfEnhancement</code>).
+If you know the RF field B<sub>2</sub> in mT (B<sub>1</sub> denotes the microwave field), convert it to the nutation frequency of the first nucleus with <a class="esf" href="larmorfrq.html">larmorfrq</a>:
+</p>
+<pre class="matlab">
+B2 = 0.5;                            % mT
+RF.Amplitude = larmorfrq('1H',B2);   % MHz, if the first nucleus is 1H
+</pre>
+<p>
+Here, B<sub>2</sub> is half of the peak value of the oscillating RF field, 2&middot;B<sub>2</sub>&middot;cos(2&pi;&nu;t). As usual in NMR, it is the part of the field that rotates with the nuclear spins.
 </p>
 <p>
 <em>Direction of the RF field.</em> The RF field is linearly polarized, perpendicular to the static field. In crystals, it is along the y axis of the lab frame, perpendicular to the microwave field (along x). In powders, <code>saffron</code> averages the signal over all directions of the RF field in the plane perpendicular to the static field, as the rotation of the molecules about the field requires. <code>info.nRFDirections</code> gives the number of directions used.
@@ -536,7 +546,7 @@ Exp.PhaseCycle = [ph1(:) 0*ph1(:) ph3(:) -ph1(:)-ph3(:)];
 </pre>
 With a detection window or <code>'sequence'</code> (see <code>DetWindow</code>), the whole detected signal is phase-cycled, including the signal before and during the cycled pulses. Signal that is the same in all steps is removed if the receiver phases cancel it.
 Both methods support phase cycles. The <em>full-space</em> method simulates a nested phase cycle about as fast as a single step. Other phase cycles are propagated step by step, which takes longer, but the steps share the pulse propagators.
-To remove all signal that does not depend on a pulse, as with a pulse switched on and off on a spectrometer, simulate the experiment a second time with the strength of that pulse set to zero (whichever of <code>Flip</code>, <code>Amplitude</code> or <code>B2</code> the pulse uses), and subtract the two signals.
+To remove all signal that does not depend on a pulse, as with a pulse switched on and off on a spectrometer, simulate the experiment a second time with the strength of that pulse set to zero (<code>Flip</code> or <code>Amplitude</code>, whichever the pulse uses), and subtract the two signals.
 </div>
 
 <div class="subtitle2">Detection</div>
