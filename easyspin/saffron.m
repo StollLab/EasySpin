@@ -538,6 +538,15 @@ elseif separatePathways
 else
   [pathwayOrders,echoTimes] = contributingPathways(pathwaySeq);
 end
+if isempty(pathwaySeq)
+  pathways = [];
+else
+  symbols = '-0+';
+  pathways = reshape(symbols(pathwayOrders+2),size(pathwayOrders));
+end
+if subspaceEngine
+  logPathways(pathways,echoTimes);
+end
 
 %===============================================================================
 % Loop over components and isotopologues
@@ -561,12 +570,8 @@ info.Exp = Exp;
 info.Method = method;
 info.MethodReason = methodReason;
 
-info.Pathways = [];
+info.Pathways = pathways;
 info.EchoTimes = echoTimes;
-if ~isempty(pathwaySeq)
-  symbols = '-0+';
-  info.Pathways = reshape(symbols(pathwayOrders+2),size(pathwayOrders));
-end
 info = rmfield(info,'transientAxis');
 if isfield(info,'decayRates')
   decayAdded = ~isempty(info.decayRates) && any(info.decayRates(:)>0);
@@ -1027,6 +1032,38 @@ for d = 1:numel(Program.Dims)
   isCoupled = arrayfun(@(C) any(C.dims==d),Program.Coupled);
   names = unique([{Program.Dims(d).Changes.name} {Program.Coupled(isCoupled).name}],'stable');
   logmsg(1,'  dimension %d: %d points, %s',d,Program.Dims(d).nPoints,strjoin(names,', '));
+end
+end
+
+%===============================================================================
+% logPathways  Log the contributing coherence pathways and their echo times
+%
+%   logPathways(pathways,echoTimes)
+%
+%   Input:
+%     pathways   coherence pathways, one row per pathway, e.g. ['+0-'; '-+-']
+%     echoTimes  echo times (µs) after the end of the sequence at the first
+%                point, NaN without echo
+%
+%   Output:
+%     none; prints one line per pathway at log level 1. Long lists (many
+%     pulses without pathway selection) are only printed in full at log
+%     level 2.
+function logPathways(pathways,echoTimes)
+nPathways = size(pathways,1);
+logmsg(1,'  coherence pathways: %d (echo times after end of sequence, at first point)',nPathways);
+nListed = nPathways;
+if logmsg<2, nListed = min(nPathways,20); end
+for k = 1:nListed
+  if isnan(echoTimes(k))
+    logmsg(1,'    %s  no echo',pathways(k,:));
+  else
+    t = round(echoTimes(k),6) + 0;  % remove rounding errors, and the sign of -0
+    logmsg(1,'    %s  echo at %g us',pathways(k,:),t);
+  end
+end
+if nListed<nPathways
+  logmsg(1,'    ... and %d more (Opt.Verbosity = 2 lists all)',nPathways-nListed);
 end
 end
 

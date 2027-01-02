@@ -522,7 +522,7 @@ Exp.Pathways = 'echo';
 info.Pathways                % '+0-', '-+-', '0+-', '++-'
 info.EchoTimes               % 0.1, 0.4, 0.5, 0.6 µs
 </pre>
-<code>info.Pathways</code> has the same form as <code>Exp.Pathways</code>, so it can be used as a starting point for an explicit selection, e.g. <code>Exp.Pathways = info.Pathways(1,:)</code> for the stimulated echo alone. To get the transients of all pathways separately in one simulation, use <code>Opt.separate = 'pathways'</code>.
+<code>info.Pathways</code> has the same form as <code>Exp.Pathways</code>, so it can be used as a starting point for an explicit selection, e.g. <code>Exp.Pathways = info.Pathways(1,:)</code> for the stimulated echo alone. To get the transients of all pathways separately in one simulation, use <code>Opt.separate = 'pathways'</code>. With <code>Opt.Verbosity = 1</code>, the <em>subspace</em> method also prints the pathways and their echo times.
 </div>
 
 <div class="optionfield"><code>PhaseCycle</code></div>
